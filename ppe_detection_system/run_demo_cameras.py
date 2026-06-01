@@ -1,22 +1,16 @@
 """
-Register demo cameras and process all configured videos in parallel.
+Run PPE detection for cameras registered in Camera Setup (camera_policies.json).
 
 Run (with server.py already running in another terminal):
     python run_demo_cameras.py
 
-Each video runs in its own process. Violations are saved under that camera's
-location_name so they appear under the correct camera in Dashboard -> All Cameras.
+Uses whatever cameras you saved in Camera Setup — does NOT re-add cameras you deleted.
+On a fresh install with no cameras, seeds once from config.py DEMO_CAMERAS.
 """
 import multiprocessing as mp
 import os
 
 import camera_policies as cam_policies
-from config import DEMO_CAMERAS
-
-
-def sync_demo_cameras():
-    """Ensure camera_policies.json has one entry per DEMO_CAMERA (matched by location)."""
-    cam_policies.sync_demo_cameras_from_config()
 
 
 def _process_camera_worker(cam):
@@ -41,33 +35,35 @@ def _process_camera_worker(cam):
     return ok is not False
 
 
+def get_cameras_to_run():
+    """Cameras from Camera Setup that have a playable video file on disk."""
+    registered = cam_policies.get_cameras()
+    if not registered:
+        print("No cameras in Camera Setup — seeding once from config.py DEMO_CAMERAS...")
+        cam_policies.sync_demo_cameras_from_config()
+        registered = cam_policies.get_cameras()
+
+    playable = [c for c in registered if c.get("has_video_source")]
+    missing = [c for c in registered if not c.get("has_video_source")]
+    for c in missing:
+        name = (c.get("name") or "Camera").strip()
+        src = c.get("source", "")
+        print(f"SKIP {name}: video not found at {src}")
+    return playable
+
+
 if __name__ == "__main__":
     mp.freeze_support()
 
-    if not DEMO_CAMERAS:
-        print("No DEMO_CAMERAS configured in config.py")
-        raise SystemExit(1)
-
-    sync_demo_cameras()
-    print(f"Registered {len(DEMO_CAMERAS)} camera(s) for the dashboard.\n")
-
-    valid_cams = []
-    for cam in DEMO_CAMERAS:
-        src = cam.get("source")
-        name = (cam.get("name") or "Camera").strip()
-        if not src:
-            print(f"SKIP {name}: no source path configured.")
-            continue
-        if not os.path.isfile(str(src)):
-            print(f"SKIP {name}: video not found at {src}")
-            continue
-        valid_cams.append(cam)
-
+    valid_cams = get_cameras_to_run()
     if not valid_cams:
-        print("No valid video files found. Check paths in config.py -> DEMO_CAMERAS.")
+        print(
+            "No runnable cameras. Add cameras in Camera Setup (dashboard) with valid video paths,\n"
+            "or set DEMO_CAMERAS in config.py for a first-time empty install."
+        )
         raise SystemExit(1)
 
-    print(f"Starting {len(valid_cams)} video(s) in parallel (one Python process per video)...\n")
+    print(f"Running {len(valid_cams)} camera(s) from Camera Setup (deleted cameras are not restored).\n")
     for cam in valid_cams:
         print(f"  - {cam.get('name')}: {cam.get('source')} -> {cam.get('location_name')}")
     print()

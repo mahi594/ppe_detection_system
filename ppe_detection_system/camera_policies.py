@@ -136,7 +136,10 @@ def _normalize_camera_sources(data):
 
 
 def sync_demo_cameras_from_config():
-    """Register/update demo cameras from config.py DEMO_CAMERAS."""
+    """
+    Seed cameras from config.py DEMO_CAMERAS only when Camera Setup is empty.
+    Does not re-add cameras you deleted in the UI (Camera Setup is authoritative).
+    """
     try:
         from config import DEMO_CAMERAS
     except ImportError:
@@ -146,15 +149,14 @@ def sync_demo_cameras_from_config():
         return
 
     data = _load()
-    by_location = {(c.get("location_name") or "").strip(): c for c in data.get("cameras", [])}
+    if data.get("cameras"):
+        return
+
     for cam in DEMO_CAMERAS:
         loc = (cam.get("location_name") or "").strip()
         name = (cam.get("name") or "Camera").strip()
         src = cam.get("source", "")
         if not loc:
-            continue
-        if loc in by_location:
-            # Keep existing camera source and violation history (Camera Setup is authoritative).
             continue
         save_camera(None, name=name, source=src, location_name=loc)
 
@@ -285,11 +287,13 @@ def get_camera_detail_violations(camera_id, violations=None):
 
 
 def delete_camera(camera_id):
-    """Remove camera and all its areas."""
+    """Remove camera, its areas, and camera-detail hide prefs."""
+    cid = (camera_id or "").strip()
     data = _load()
-    data["cameras"] = [c for c in data.get("cameras", []) if (c.get("id") or "") != camera_id]
-    data["areas"] = [a for a in data.get("areas", []) if (a.get("camera_id") or "") != camera_id]
+    data["cameras"] = [c for c in data.get("cameras", []) if (c.get("id") or "") != cid]
+    data["areas"] = [a for a in data.get("areas", []) if (a.get("camera_id") or "") != cid]
     _save(data)
+    detail_prefs.remove_camera_prefs(cid)
 
 def get_areas(camera_id):
     """Return list of areas for a camera. Each area: id, camera_id, name, bounds, rule."""

@@ -8,7 +8,7 @@ from datetime import datetime
 from threading import Lock
 
 import violations_log as vlog
-
+#Get the base directory of the current file and the data directory.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 PREFS_JSON = os.path.join(DATA_DIR, "camera_detail_prefs.json")
@@ -42,6 +42,19 @@ def _save(data):
         _ensure_file()
         with open(PREFS_JSON, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
+
+
+def remove_camera_prefs(camera_id):
+    """Drop detail-view prefs when a camera is deleted from Camera Setup."""
+    cid = (camera_id or "").strip()
+    if not cid:
+        return False
+    data = _load()
+    if cid not in data:
+        return False
+    del data[cid]
+    _save(data)
+    return True
 
 
 def get_prefs(camera_id):

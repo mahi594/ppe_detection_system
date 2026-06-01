@@ -64,6 +64,8 @@ def patch_ultralytics_loader():
 patch_ultralytics_loader()
 
 from ultralytics import YOLO
+
+#Load config.py, class name mappings, and other constants
 from config import (
     VIDEO_SOURCE,
     CONFIDENCE_THRESHOLD,
@@ -134,7 +136,7 @@ def _get_screen_size():
     except Exception:
         return None
 
-
+#fit in every screen
 def _resize_for_display(frame, max_w, max_h):
     """Resize frame to fit inside max_w x max_h while preserving aspect ratio."""
     h, w = frame.shape[:2]
@@ -500,6 +502,7 @@ def refresh_reported_and_check_same(person_detection, reported_list, frame_width
 
     return updated, same_person
 
+#Unique filename for parallel demo cameras and re-runs (avoids DB UNIQUE on image).
 def _unique_violation_basename(location=None, extra_label=""):
     """Unique filename for parallel demo cameras and re-runs (avoids DB UNIQUE on image)."""
     now = datetime.now()
@@ -517,7 +520,7 @@ def _unique_violation_basename(location=None, extra_label=""):
             parts.insert(-1, safe)
     return "_".join(parts) + ".jpg"
 
-
+#Save violation snapshot with date/time; return (full_path, datetime_str, image_basename).
 def save_violation_image(
     annotated_frame,
     no_helmet=False,
@@ -576,6 +579,7 @@ def save_violation_image(
     clip_basename = os.path.splitext(basename)[0] + "_clip.mp4"
     from violations_log import build_violation_summary
 
+#Insert one violation row and store the image bytes in the database.
     vlog.add_violation(
         date_time_str,
         basename,
@@ -593,6 +597,7 @@ def save_violation_image(
     )
     return filename, date_time_str, basename, clip_basename
 
+#Background thread: write pre_frames then post_queue frames to clip_path, then update violation.
 def _write_clip_thread(pre_frames, clip_path, post_queue, width, height, fps, post_sec, image_basename, clip_basename):
     """Background thread: write pre_frames then post_queue frames to clip_path, then update violation."""
     import violations_log as vlog
@@ -639,6 +644,7 @@ def _write_clip_thread(pre_frames, clip_path, post_queue, width, height, fps, po
         print("Clip recording error:", e)
         traceback.print_exc()
 
+#If ffmpeg is available, re-encode to H.264 MP4 for browser playback. Returns new basename or None.
 def _reencode_clip_for_browser(clip_path, clip_basename):
     """If ffmpeg is available, re-encode to H.264 MP4 for browser playback. Returns new basename or None."""
     import subprocess
@@ -663,6 +669,7 @@ def _reencode_clip_for_browser(clip_path, clip_basename):
         return os.path.basename(out_path)
     return None
 
+#Test if the stream URL is accessible via HTTP
 def test_stream_accessible(url):
     """Test if the stream URL is accessible via HTTP"""
     try:
