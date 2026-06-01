@@ -183,24 +183,67 @@
     }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 0.7rem;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.55rem;
       margin-bottom: 1rem;
     }
     .kpi {
       background: var(--bg-panel);
       border: 1px solid var(--line);
       border-radius: 12px;
-      padding: 0.8rem 0.9rem;
+      padding: 0.65rem 0.55rem;
+      min-width: 0;
     }
     .kpi .k-label {
       color: var(--muted);
-      font-size: 0.78rem;
-      margin-bottom: 0.25rem;
+      font-size: 0.72rem;
+      line-height: 1.25;
+      margin-bottom: 0.2rem;
     }
     .kpi .k-value {
-      font-size: 1.5rem;
+      font-size: 1.35rem;
       font-weight: 700;
+      line-height: 1.1;
+    }
+    .kpi.kpi-active-filter {
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25);
+    }
+    .kpi.kpi-muted {
+      opacity: 0.42;
+    }
+    .kpi.kpi-muted .k-value {
+      color: var(--muted) !important;
+    }
+    .dashboard-type-filter {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.55rem 0.75rem;
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .dashboard-type-filter label {
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .dashboard-type-filter select {
+      min-width: 220px;
+      padding: 0.45rem 0.6rem;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: #0f1623;
+      color: var(--text);
+      font: inherit;
+    }
+    .dashboard-type-filter .filter-hint {
+      color: var(--muted);
+      font-size: 0.78rem;
+      flex: 1 1 200px;
     }
     .section h3 {
       margin: 0 0 0.8rem;
@@ -614,7 +657,15 @@
         grid-template-columns: 1fr;
       }
       .kpis {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        grid-template-columns: unset;
+        padding-bottom: 0.25rem;
+      }
+      .kpi {
+        flex: 0 0 128px;
       }
       .sos-grid {
         grid-template-columns: 1fr;
@@ -659,8 +710,11 @@
     }
 
     @media (max-width: 480px) {
-      .kpis {
-        grid-template-columns: 1fr;
+      .kpi {
+        flex: 0 0 112px;
+      }
+      .kpi .k-value {
+        font-size: 1.15rem;
       }
       .menu-btn,
       .menu-link {
@@ -719,12 +773,43 @@
       </div>
 
       <section id="view-dashboard-2">
+        <div class="dashboard-type-filter">
+          <label for="violationTypeFilter">Violation type</label>
+          <select id="violationTypeFilter" title="Filter table, KPIs, and graph by violation type">
+            <option value="all" selected>All violation types</option>
+            <option value="no_helmet">No Helmet</option>
+            <option value="no_vest">No Vest</option>
+            <option value="no_glasses">No Glasses</option>
+            <option value="no_mask">No Mask</option>
+            <option value="person_detected">Person in restricted area</option>
+          </select>
+          <span id="violationTypeFilterHint" class="filter-hint">Showing all types. Table, counts, and graph update together.</span>
+        </div>
         <div class="kpis">
-          <article class="kpi"><div class="k-label">Total Violations</div><div class="k-value" id="k-total">0</div></article>
-          <article class="kpi"><div class="k-label">No Helmet</div><div class="k-value" id="k-helmet" style="color:#fecaca;">0</div></article>
-          <article class="kpi"><div class="k-label">No Vest</div><div class="k-value" id="k-vest" style="color:#fde68a;">0</div></article>
-          <article class="kpi"><div class="k-label">No Glasses</div><div class="k-value" id="k-glasses" style="color:#bbf7d0;">0</div></article>
-          <article class="kpi"><div class="k-label">No Mask</div><div class="k-value" id="k-mask" style="color:#c7d2fe;">0</div></article>
+          <article class="kpi" data-kpi-type="total">
+            <div class="k-label" id="k-total-label">Total Violations</div>
+            <div class="k-value" id="k-total">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_helmet">
+            <div class="k-label">No Helmet</div>
+            <div class="k-value" id="k-helmet" style="color:#fecaca;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_vest">
+            <div class="k-label">No Vest</div>
+            <div class="k-value" id="k-vest" style="color:#fde68a;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_glasses">
+            <div class="k-label">No Glasses</div>
+            <div class="k-value" id="k-glasses" style="color:#bbf7d0;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_mask">
+            <div class="k-label">No Mask</div>
+            <div class="k-value" id="k-mask" style="color:#c7d2fe;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="person_detected">
+            <div class="k-label">Person in area</div>
+            <div class="k-value" id="k-person" style="color:#e9d5ff;">0</div>
+          </article>
         </div>
         <div class="section">
           <div class="section-head">
@@ -927,6 +1012,44 @@
     const VIOLATION_PAGE_SIZE = 10;
     let violationTablePage = 1;
 
+    const VIOLATION_TYPE_META = {
+      no_helmet: { label: "No Helmet", kpiId: "k-helmet", bar: "rgba(239,68,68,0.58)", line: "#fecaca", fill: "rgba(254,202,202,0.3)" },
+      no_vest: { label: "No Vest", kpiId: "k-vest", bar: "rgba(245,158,11,0.56)", line: "#fde68a", fill: "rgba(253,230,138,0.3)" },
+      no_glasses: { label: "No Glasses", kpiId: "k-glasses", bar: "rgba(34,197,94,0.56)", line: "#bbf7d0", fill: "rgba(187,247,208,0.3)" },
+      no_mask: { label: "No Mask", kpiId: "k-mask", bar: "rgba(99,102,241,0.56)", line: "#c7d2fe", fill: "rgba(199,210,254,0.3)" },
+      person_detected: { label: "Person in restricted area", kpiId: "k-person", bar: "rgba(168,85,247,0.56)", line: "#e9d5ff", fill: "rgba(233,213,255,0.25)" },
+    };
+
+    const KPI_VALUE_IDS = {
+      no_helmet: "k-helmet",
+      no_vest: "k-vest",
+      no_glasses: "k-glasses",
+      no_mask: "k-mask",
+      person_detected: "k-person",
+    };
+
+    function getSelectedViolationType() {
+      const sel = document.getElementById("violationTypeFilter");
+      return sel ? sel.value : "all";
+    }
+
+    function violationMatchesType(v, type) {
+      if (!type || type === "all") return true;
+      if (type === "person_detected") return !!v.person_detected;
+      return !!v[type];
+    }
+
+    function getActiveViolationTypesForChart() {
+      const selected = getSelectedViolationType();
+      if (selected !== "all") return [selected];
+      return ["no_helmet", "no_vest", "no_glasses", "no_mask", "person_detected"];
+    }
+
+    function getViolationTypeFilterLabel(type) {
+      if (!type || type === "all") return "All violation types";
+      return (VIOLATION_TYPE_META[type] && VIOLATION_TYPE_META[type].label) || type;
+    }
+
     function violationDateKey(v) {
       const raw = String(v && v.datetime ? v.datetime : "").trim();
       if (!raw) return "";
@@ -941,8 +1064,11 @@
     }
 
     function getViolationDateCounts() {
+      const typeFilter = getSelectedViolationType();
       const counts = {};
       allViolations.forEach(v => {
+        if (!violationPassesCameraCutoff(v)) return;
+        if (!violationMatchesType(v, typeFilter)) return;
         const d = violationDateKey(v);
         if (!d) return;
         counts[d] = (counts[d] || 0) + 1;
@@ -983,7 +1109,12 @@
           return true;
         });
       }
-      return list.filter(violationPassesCameraCutoff);
+      list = list.filter(violationPassesCameraCutoff);
+      const typeFilter = getSelectedViolationType();
+      if (typeFilter !== "all") {
+        list = list.filter(v => violationMatchesType(v, typeFilter));
+      }
+      return list;
     }
 
     function syncViolationDateInputBounds() {
@@ -1041,19 +1172,32 @@
       }
       const counts = getViolationDateCounts();
       const available = Object.keys(counts).sort().join(", ");
+      const typeLabel = getViolationTypeFilterLabel(getSelectedViolationType());
+      const typePart = getSelectedViolationType() === "all" ? "" : ` (${typeLabel})`;
       if (!from && !to) {
-        hint.textContent = `Showing all ${allViolations.length} violation(s). Dates with data: ${available}`;
+        hint.textContent = `Showing ${violations.length} violation(s)${typePart}. Dates with data: ${available}`;
         return;
       }
       if (!violations.length) {
-        hint.textContent = `No violations in selected range. Dates with data: ${available}`;
+        hint.textContent = `No violations in selected range${typePart}. Dates with data: ${available}`;
         return;
       }
       if (from && to && from === to) {
-        hint.textContent = `Showing ${violations.length} violation(s) on ${from}.`;
+        hint.textContent = `Showing ${violations.length} violation(s) on ${from}${typePart}.`;
         return;
       }
-      hint.textContent = `Showing ${violations.length} violation(s) from ${from || "…"} to ${to || "…"}.`;
+      hint.textContent = `Showing ${violations.length} violation(s) from ${from || "…"} to ${to || "…"}${typePart}.`;
+    }
+
+    function updateViolationTypeFilterHint() {
+      const el = document.getElementById("violationTypeFilterHint");
+      if (!el) return;
+      const type = getSelectedViolationType();
+      if (type === "all") {
+        el.textContent = "Showing all types. Table, KPI counts, and graph update together.";
+        return;
+      }
+      el.textContent = `Filtered to: ${getViolationTypeFilterLabel(type)}. Table, KPIs, and graph show only these violations.`;
     }
 
     function applyViolationDateFilter() {
@@ -1064,6 +1208,7 @@
       renderDashboardKpis();
       buildViolationChart();
       updateViolationDateHint();
+      updateViolationTypeFilterHint();
     }
 
     function esc(s) {
@@ -1386,50 +1531,76 @@
     }
 
     function renderDashboardKpis() {
+      const selected = getSelectedViolationType();
       const total = violations.length;
-      let noHelmet = 0, noVest = 0, noGlasses = 0, noMask = 0;
-      violations.forEach(v => {
-        if (v.no_helmet) noHelmet += 1;
-        if (v.no_vest) noVest += 1;
-        if (v.no_glasses) noGlasses += 1;
-        if (v.no_mask) noMask += 1;
+      const totalLabel = document.getElementById("k-total-label");
+      if (totalLabel) {
+        totalLabel.textContent = selected === "all" ? "Total Violations" : "Filtered total";
+      }
+
+      document.querySelectorAll(".kpi[data-kpi-type]").forEach(kpi => {
+        kpi.classList.remove("kpi-active-filter", "kpi-muted");
       });
       document.getElementById("k-total").textContent = total;
-      document.getElementById("k-helmet").textContent = noHelmet;
-      document.getElementById("k-vest").textContent = noVest;
-      document.getElementById("k-glasses").textContent = noGlasses;
-      document.getElementById("k-mask").textContent = noMask;
+
+      if (selected === "all") {
+        let noHelmet = 0, noVest = 0, noGlasses = 0, noMask = 0, person = 0;
+        violations.forEach(v => {
+          if (v.no_helmet) noHelmet += 1;
+          if (v.no_vest) noVest += 1;
+          if (v.no_glasses) noGlasses += 1;
+          if (v.no_mask) noMask += 1;
+          if (v.person_detected) person += 1;
+        });
+        document.getElementById("k-helmet").textContent = noHelmet;
+        document.getElementById("k-vest").textContent = noVest;
+        document.getElementById("k-glasses").textContent = noGlasses;
+        document.getElementById("k-mask").textContent = noMask;
+        document.getElementById("k-person").textContent = person;
+        document.querySelector('.kpi[data-kpi-type="total"]')?.classList.remove("kpi-active-filter");
+        return;
+      }
+
+      Object.entries(KPI_VALUE_IDS).forEach(([type, valueId]) => {
+        const valueEl = document.getElementById(valueId);
+        const kpiEl = document.querySelector(`.kpi[data-kpi-type="${type}"]`);
+        if (!valueEl || !kpiEl) return;
+        if (type === selected) {
+          valueEl.textContent = total;
+          kpiEl.classList.add("kpi-active-filter");
+        } else {
+          valueEl.textContent = "—";
+          kpiEl.classList.add("kpi-muted");
+        }
+      });
     }
 
     function getViolationChartSeries() {
+      const activeTypes = getActiveViolationTypesForChart();
+      const emptyBucket = () => {
+        const b = {};
+        activeTypes.forEach(t => { b[t] = 0; });
+        return b;
+      };
       const byDate = {};
       violations.forEach(v => {
         const d = violationDateKey(v);
         if (!d) return;
-        if (!byDate[d]) byDate[d] = { no_helmet: 0, no_vest: 0, no_glasses: 0, no_mask: 0 };
-        if (v.no_helmet) byDate[d].no_helmet += 1;
-        if (v.no_vest) byDate[d].no_vest += 1;
-        if (v.no_glasses) byDate[d].no_glasses += 1;
-        if (v.no_mask) byDate[d].no_mask += 1;
+        if (!byDate[d]) byDate[d] = emptyBucket();
+        activeTypes.forEach(t => {
+          if (violationMatchesType(v, t)) byDate[d][t] += 1;
+        });
       });
       const labels = Object.keys(byDate).sort();
-      const nh = labels.map(d => byDate[d].no_helmet);
-      const nv = labels.map(d => byDate[d].no_vest);
-      const ng = labels.map(d => byDate[d].no_glasses);
-      const nm = labels.map(d => byDate[d].no_mask);
-      const totals = labels.map((_, i) => nh[i] + nv[i] + ng[i] + nm[i]);
-      const toPct = (arr) => arr.map((v, i) => (totals[i] > 0 ? (v * 100.0) / totals[i] : 0));
-      return {
-        labels,
-        nh,
-        nv,
-        ng,
-        nm,
-        nhPct: toPct(nh),
-        nvPct: toPct(nv),
-        ngPct: toPct(ng),
-        nmPct: toPct(nm),
-      };
+      const series = { labels };
+      activeTypes.forEach(t => {
+        series[t] = labels.map(d => byDate[d][t]);
+      });
+      const totals = labels.map((_, i) => activeTypes.reduce((sum, t) => sum + series[t][i], 0));
+      activeTypes.forEach(t => {
+        series[t + "Pct"] = series[t].map((v, i) => (totals[i] > 0 ? (v * 100.0) / totals[i] : 0));
+      });
+      return series;
     }
 
     function getSelectedChartType() {
@@ -1438,7 +1609,7 @@
     }
 
     function buildViolationChartDatasets(chartType, series) {
-      const { nh, nv, ng, nm, nhPct, nvPct, ngPct, nmPct } = series;
+      const activeTypes = getActiveViolationTypesForChart();
       const bar = (label, data, color) => ({
         type: "bar",
         label,
@@ -1458,41 +1629,24 @@
         tension: 0.3,
         borderDash: dashed ? [6, 3] : undefined,
       });
-
-      if (chartType === "bar") {
-        return [
-          bar("No Helmet", nh, "rgba(239,68,68,0.58)"),
-          bar("No Vest", nv, "rgba(245,158,11,0.56)"),
-          bar("No Glasses", ng, "rgba(34,197,94,0.56)"),
-          bar("No Mask", nm, "rgba(99,102,241,0.56)"),
-        ];
-      }
-      if (chartType === "line") {
-        return [
-          line("No Helmet", nh, "#fecaca", "rgba(254,202,202,0.3)", false),
-          line("No Vest", nv, "#fde68a", "rgba(253,230,138,0.3)", false),
-          line("No Glasses", ng, "#bbf7d0", "rgba(187,247,208,0.3)", false),
-          line("No Mask", nm, "#c7d2fe", "rgba(199,210,254,0.3)", false),
-        ];
-      }
-      if (chartType === "line-pct") {
-        return [
-          line("No Helmet %", nhPct, "#fecaca", "rgba(254,202,202,0.3)", true),
-          line("No Vest %", nvPct, "#fde68a", "rgba(253,230,138,0.3)", true),
-          line("No Glasses %", ngPct, "#bbf7d0", "rgba(187,247,208,0.3)", true),
-          line("No Mask %", nmPct, "#c7d2fe", "rgba(199,210,254,0.3)", true),
-        ];
-      }
-      return [
-        bar("No Helmet", nh, "rgba(239,68,68,0.58)"),
-        bar("No Vest", nv, "rgba(245,158,11,0.56)"),
-        bar("No Glasses", ng, "rgba(34,197,94,0.56)"),
-        bar("No Mask", nm, "rgba(99,102,241,0.56)"),
-        line("No Helmet %", nhPct, "#fecaca", "rgba(254,202,202,0.3)", true),
-        line("No Vest %", nvPct, "#fde68a", "rgba(253,230,138,0.3)", true),
-        line("No Glasses %", ngPct, "#bbf7d0", "rgba(187,247,208,0.3)", true),
-        line("No Mask %", nmPct, "#c7d2fe", "rgba(199,210,254,0.3)", true),
-      ];
+      const datasets = [];
+      activeTypes.forEach(t => {
+        const meta = VIOLATION_TYPE_META[t];
+        if (!meta) return;
+        const counts = series[t] || [];
+        const pcts = series[t + "Pct"] || [];
+        if (chartType === "bar") {
+          datasets.push(bar(meta.label, counts, meta.bar));
+        } else if (chartType === "line") {
+          datasets.push(line(meta.label, counts, meta.line, meta.fill, false));
+        } else if (chartType === "line-pct") {
+          datasets.push(line(meta.label + " %", pcts, meta.line, meta.fill, true));
+        } else {
+          datasets.push(bar(meta.label, counts, meta.bar));
+          datasets.push(line(meta.label + " %", pcts, meta.line, meta.fill, true));
+        }
+      });
+      return datasets;
     }
 
     function buildViolationChartOptions(chartType) {
@@ -1890,6 +2044,7 @@
         renderDashboardKpis();
         buildViolationChart();
         updateViolationDateHint();
+        updateViolationTypeFilterHint();
       } else if (activeView === "all-cameras") {
         renderLiveGrid();
         renderCameraTable();
@@ -1954,11 +2109,7 @@
         const view = btn.getAttribute("data-view");
         switchView(view);
         if (view === "dashboard-2") {
-          renderViolationDateChips();
-          renderViolationTable();
-          renderDashboardKpis();
-          buildViolationChart();
-          updateViolationDateHint();
+          applyViolationDateFilter();
         } else if (view === "all-cameras") {
           refreshCamerasFromServer().then(() => {
             renderLiveGrid();
@@ -1978,6 +2129,10 @@
     const chartTypeSelect = document.getElementById("chartTypeSelect");
     if (chartTypeSelect) {
       chartTypeSelect.addEventListener("change", buildViolationChart);
+    }
+    const violationTypeFilter = document.getElementById("violationTypeFilter");
+    if (violationTypeFilter) {
+      violationTypeFilter.addEventListener("change", applyViolationDateFilter);
     }
     ["violationDateFrom", "violationDateTo"].forEach(id => {
       const el = document.getElementById(id);
@@ -2003,10 +2158,13 @@
       }
       if (!view || view === "dashboard-2") {
         switchView("dashboard-2");
+        violations = getFilteredViolations();
         renderViolationDateChips();
         renderViolationTable();
         renderDashboardKpis();
         buildViolationChart();
+        updateViolationDateHint();
+        updateViolationTypeFilterHint();
         return;
       }
       applyViewFromUrl();
