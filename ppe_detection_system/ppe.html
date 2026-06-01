@@ -362,6 +362,53 @@
       display: inline-block;
     }
     .view-link:hover { background: #1b2737; }
+    .violation-pager {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.15rem 0.35rem;
+      margin-top: 1rem;
+      padding: 0.5rem 0 0.25rem;
+      font-size: 0.92rem;
+      user-select: none;
+    }
+    .violation-pager .pager-btn {
+      min-width: 1.75rem;
+      padding: 0.2rem 0.45rem;
+      border: none;
+      background: transparent;
+      color: #93c5fd;
+      cursor: pointer;
+      border-radius: 4px;
+      font: inherit;
+      line-height: 1.4;
+    }
+    .violation-pager .pager-btn:hover:not(:disabled):not(.is-current) {
+      text-decoration: underline;
+      background: rgba(147, 197, 253, 0.08);
+    }
+    .violation-pager .pager-btn.is-current {
+      color: var(--text);
+      font-weight: 700;
+      cursor: default;
+    }
+    .violation-pager .pager-btn:disabled {
+      color: var(--muted);
+      cursor: default;
+      opacity: 0.5;
+    }
+    .violation-pager .pager-ellipsis {
+      color: var(--muted);
+      padding: 0 0.25rem;
+    }
+    .violation-pager-summary {
+      width: 100%;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
     .chart-wrap {
       background: var(--bg-panel);
       border: 1px solid var(--line);
@@ -877,6 +924,8 @@
     let currentCameraId = "";
     let activeView = "dashboard-2";
     let violationChart = null;
+    const VIOLATION_PAGE_SIZE = 10;
+    let violationTablePage = 1;
 
     function violationDateKey(v) {
       const raw = String(v && v.datetime ? v.datetime : "").trim();
@@ -1009,6 +1058,7 @@
 
     function applyViolationDateFilter() {
       violations = getFilteredViolations();
+      violationTablePage = 1;
       renderViolationDateChips();
       renderViolationTable();
       renderDashboardKpis();
@@ -1227,6 +1277,62 @@
       });
     }
 
+    function getViolationPagerNumbers(currentPage, totalPages) {
+      if (totalPages <= 10) {
+        return Array.from({ length: totalPages }, (_, i) => i + 1);
+      }
+      let start = Math.max(1, currentPage - 4);
+      let end = Math.min(totalPages, start + 9);
+      start = Math.max(1, end - 9);
+      const nums = [];
+      for (let p = start; p <= end; p += 1) nums.push(p);
+      return nums;
+    }
+
+    function buildViolationPagerHtml(totalItems, currentPage) {
+      const totalPages = Math.max(1, Math.ceil(totalItems / VIOLATION_PAGE_SIZE));
+      const page = Math.min(Math.max(1, currentPage), totalPages);
+      const start = (page - 1) * VIOLATION_PAGE_SIZE + 1;
+      const end = Math.min(page * VIOLATION_PAGE_SIZE, totalItems);
+      const nums = getViolationPagerNumbers(page, totalPages);
+      let numsHtml = "";
+      if (nums[0] > 1) {
+        numsHtml += `<button type="button" class="pager-btn" data-page="1">1</button>`;
+        if (nums[0] > 2) numsHtml += `<span class="pager-ellipsis">…</span>`;
+      }
+      numsHtml += nums.map(p => `
+        <button type="button" class="pager-btn${p === page ? " is-current" : ""}" data-page="${p}"
+          ${p === page ? 'aria-current="page"' : ""}>${p}</button>
+      `).join("");
+      if (nums[nums.length - 1] < totalPages) {
+        if (nums[nums.length - 1] < totalPages - 1) numsHtml += `<span class="pager-ellipsis">…</span>`;
+        numsHtml += `<button type="button" class="pager-btn" data-page="${totalPages}">${totalPages}</button>`;
+      }
+      const prevDisabled = page <= 1 ? " disabled" : "";
+      const nextDisabled = page >= totalPages ? " disabled" : "";
+      return `
+        <nav class="violation-pager" aria-label="Violation table pages">
+          <div class="violation-pager-summary">Showing ${start}–${end} of ${totalItems} violation(s) — page ${page} of ${totalPages}</div>
+          <button type="button" class="pager-btn" data-page="${page - 1}"${prevDisabled} aria-label="Previous page">‹</button>
+          ${numsHtml}
+          <button type="button" class="pager-btn" data-page="${page + 1}"${nextDisabled} aria-label="Next page">Next ›</button>
+        </nav>
+      `;
+    }
+
+    function bindViolationPager(el) {
+      el.querySelectorAll(".violation-pager .pager-btn[data-page]").forEach(btn => {
+        if (btn.disabled) return;
+        btn.addEventListener("click", () => {
+          const p = parseInt(btn.getAttribute("data-page"), 10);
+          if (!Number.isFinite(p)) return;
+          violationTablePage = p;
+          renderViolationTable();
+          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+    }
+
     function renderViolationTable() {
       const el = document.getElementById("violationTableWrap");
       if (!allViolations.length) {
@@ -1234,6 +1340,7 @@
         return;
       }
       if (!violations.length) {
+        violationTablePage = 1;
         const fromInput = document.getElementById("violationDateFrom");
         const toInput = document.getElementById("violationDateTo");
         const from = fromInput ? fromInput.value : "";
@@ -1246,9 +1353,14 @@
         el.innerHTML = `<div class="empty">${msg}<br>Available dates: ${esc(available)}</div>`;
         return;
       }
-      const rows = violations.map((v, i) => `
+      const totalPages = Math.max(1, Math.ceil(violations.length / VIOLATION_PAGE_SIZE));
+      if (violationTablePage > totalPages) violationTablePage = totalPages;
+      if (violationTablePage < 1) violationTablePage = 1;
+      const startIdx = (violationTablePage - 1) * VIOLATION_PAGE_SIZE;
+      const pageSlice = violations.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE);
+      const rows = pageSlice.map((v, i) => `
         <tr>
-          <td>#${String(i + 1).padStart(3, "0")}</td>
+          <td>#${String(startIdx + i + 1).padStart(3, "0")}</td>
           <td>${esc(v.datetime || "—")}</td>
           <td>${esc(v.location || "—")}</td>
           <td>${violationBadges(v)}</td>
@@ -1256,6 +1368,9 @@
           <td>${v.clip ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.clip)}">View Clip</a>` : "—"}</td>
         </tr>
       `).join("");
+      const pagerHtml = violations.length > VIOLATION_PAGE_SIZE
+        ? buildViolationPagerHtml(violations.length, violationTablePage)
+        : "";
       el.innerHTML = `
         <div class="table-scroll">
         <table>
@@ -1265,7 +1380,9 @@
           <tbody>${rows}</tbody>
         </table>
         </div>
+        ${pagerHtml}
       `;
+      if (pagerHtml) bindViolationPager(el);
     }
 
     function renderDashboardKpis() {
