@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Location &amp; Area Setup — PPE Monitoring</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --accent: #00d4aa;
+      --muted: #8b98a5;
+      --danger: #f85149;
+      --border: #30363d;
+      --line: #2a3647;
+      --text: #e6edf3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+    }
+    .sidebar {
+      border-right: 1px solid var(--line);
+      background: linear-gradient(180deg, #0c1320 0%, #0f1623 100%);
+      padding: 1rem 0.75rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand { padding: 0.6rem 0.8rem 1rem; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; }
+    .brand h1 { margin: 0; font-size: 1.08rem; }
+    .brand p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8rem; }
+    .menu-link {
+      display: block;
+      text-decoration: none;
+      color: #c5d3e6;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      padding: 0.58rem 0.75rem;
+      margin-bottom: 0.3rem;
+      border: 1px solid transparent;
+    }
+    .menu-link:hover { background: #172233; color: #fff; }
+    .menu-link.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.3);
+      color: #fff;
+    }
+    .main { padding: 1.2rem 1.35rem; min-width: 0; }
+    .topbar h2 { margin: 0; font-size: 1.35rem; }
+    .intro { color: var(--muted); font-size: 0.9rem; margin: 0.5rem 0 1rem; max-width: 720px; line-height: 1.5; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .card-head h3 { margin: 0; font-size: 1rem; }
+    .btn {
+      background: var(--card);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    .btn:hover { background: #252d3a; }
+    .btn-primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+    .btn-danger { color: var(--danger); border-color: var(--danger); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .empty { color: var(--muted); padding: 1rem; text-align: center; }
+    .form-row { margin-bottom: 0.75rem; }
+    .form-row label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .form-row input, .form-row select {
+      width: 100%;
+      max-width: 320px;
+      background: #151b23;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(15,20,25,0.9);
+      display: none; align-items: center; justify-content: center;
+      z-index: 1000;
+    }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      max-width: 440px;
+      width: 90%;
+    }
+    .modal h3 { margin: 0 0 1rem; font-size: 1rem; }
+    .modal-close {
+      float: right; background: none; border: none;
+      color: var(--muted); font-size: 1.3rem; cursor: pointer;
+    }
+    .rule-badge {
+      font-size: 0.75rem;
+      padding: 0.15rem 0.4rem;
+      border-radius: 6px;
+      background: rgba(0,212,170,0.2);
+      color: var(--accent);
+    }
+    .area-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    .area-row:last-child { border-bottom: none; }
+    @media (max-width: 1024px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>SafeBuild Dashboard</h1>
+        <p>PPE Monitoring Console</p>
+      </div>
+      <a class="menu-link" href="/dashboard-v2">Dashboard</a>
+      <a class="menu-link active" href="/location-setup">1) Location &amp; Area Setup</a>
+      <a class="menu-link" href="/camera-setup">2) Camera Setup</a>
+      <a class="menu-link" href="/dashboard-v2?view=all-cameras">3) All Cameras</a>
+      <a class="menu-link" href="/dashboard-v2?view=safety-checks">4) Safety Checks</a>
+      <a class="menu-link" href="/dashboard-v2?view=help-support">5) Help &amp; Support</a>
+      <a class="menu-link" href="/logout">6) Logout</a>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <h2>Location &amp; Area Setup</h2>
+      </div>
+      <p class="intro">
+        Define each site location once, then add area names and violation rules under it.
+        In <strong>Camera Setup</strong>, when you pick that location, these areas appear in a dropdown for each camera.
+      </p>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Locations</h3>
+          <button type="button" class="btn btn-primary" id="addLocationBtn">+ Add location</button>
+        </div>
+        <div id="locationsList"><div class="empty">Loading…</div></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="locationModal">
+    <div class="modal">
+      <button type="button" class="modal-close" id="closeLocationModal">&times;</button>
+      <h3 id="locationModalTitle">Add location</h3>
+      <input type="hidden" id="locationId" value="">
+      <div class="form-row">
+        <label>Location name</label>
+        <input type="text" id="locationName" placeholder="e.g. main gate">
+      </div>
+      <button type="button" class="btn btn-primary" id="saveLocationBtn">Save</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="areasListModal">
+    <div class="modal" style="max-width: 560px;">
+      <button type="button" class="modal-close" id="closeAreasListModal">&times;</button>
+      <h3 id="areasListModalTitle">Areas</h3>
+      <p style="margin: 0 0 0.75rem;">
+        <button type="button" class="btn btn-primary" id="addLocationAreaBtn">+ Add area</button>
+      </p>
+      <div id="areasListContent"><div class="empty">No areas.</div></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="locationAreaModal">
+    <div class="modal">
+      <button type="button" class="modal-close" id="closeLocationAreaModal">&times;</button>
+      <h3 id="locationAreaModalTitle">Add area</h3>
+      <input type="hidden" id="locationAreaId" value="">
+      <input type="hidden" id="locationAreaLocationId" value="">
+      <div class="form-row">
+        <label>Area name</label>
+        <input type="text" id="locationAreaName" placeholder="e.g. Entry area">
+      </div>
+      <div class="form-row">
+        <label>Violation rule</label>
+        <select id="locationAreaRule"></select>
+      </div>
+      <button type="button" class="btn btn-primary" id="saveLocationAreaBtn">Save</button>
+    </div>
+  </div>
+
+  <script>
+    const API = "";
+    let locations = [];
+    let ruleTypes = [];
+    let areasByLocation = {};
+    let currentLocationId = "";
+    let currentLocationName = "";
+
+    function esc(s) {
+      const d = document.createElement("div");
+      d.textContent = s == null ? "" : String(s);
+      return d.innerHTML;
+    }
+
+    function ruleLabel(ruleId) {
+      const rt = ruleTypes.find(r => r.id === ruleId);
+      return rt ? rt.label : ruleId;
+    }
+
+    async function loadRuleTypes() {
+      const res = await fetch(API + "/api/camera-policies/rule-types", { credentials: "same-origin" });
+      if (res.ok) ruleTypes = await res.json();
+      const sel = document.getElementById("locationAreaRule");
+      sel.innerHTML = ruleTypes.map(r =>
+        `<option value="${esc(r.id)}">${esc(r.label)}</option>`
+      ).join("") || '<option value="ppe">PPE violation</option>';
+    }
+
+    async function loadLocations() {
+      const res = await fetch(API + "/api/locations", { credentials: "same-origin" });
+      if (res.status === 401) { window.location.href = "/login"; return; }
+      if (res.status === 403) { window.location.href = "/dashboard-v2"; return; }
+      locations = res.ok ? await res.json() : [];
+      for (const loc of locations) {
+        const aRes = await fetch(
+          API + "/api/locations/" + encodeURIComponent(loc.id) + "/areas",
+          { credentials: "same-origin" }
+        );
+        areasByLocation[loc.id] = aRes.ok ? await aRes.json() : [];
+      }
+      renderLocations();
+    }
+
+    function renderLocations() {
+      const el = document.getElementById("locationsList");
+      if (!locations.length) {
+        el.innerHTML = '<div class="empty">No locations yet. Click "+ Add location" to create one.</div>';
+        return;
+      }
+      let html = '<table><thead><tr><th>Location</th><th>Areas</th><th></th></tr></thead><tbody>';
+      locations.forEach(loc => {
+        const areas = areasByLocation[loc.id] || [];
+        const summary = areas.length
+          ? areas.map(a => esc(a.name) + ' <span class="rule-badge">' + esc(a.rule) + '</span>').join(", ")
+          : '<span style="color:var(--muted)">No areas defined</span>';
+        html += `<tr>
+          <td><strong>${esc(loc.name)}</strong></td>
+          <td style="font-size:0.85rem;">${summary}</td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn" data-action="areas" data-loc-id="${esc(loc.id)}" data-loc-name="${esc(loc.name)}">Manage areas</button>
+            <button type="button" class="btn" data-action="edit" data-loc-id="${esc(loc.id)}">Edit</button>
+            <button type="button" class="btn btn-danger" data-action="delete" data-loc-id="${esc(loc.id)}" data-loc-name="${esc(loc.name)}">Delete</button>
+          </td>
+        </tr>`;
+      });
+      html += "</tbody></table>";
+      el.innerHTML = html;
+    }
+
+    document.getElementById("locationsList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-loc-id") || "";
+      const name = btn.getAttribute("data-loc-name") || "";
+      const action = btn.getAttribute("data-action");
+      if (action === "areas") openAreasListModal(id, name);
+      else if (action === "edit") openLocationModal(id);
+      else if (action === "delete") deleteLocation(id, name);
+    });
+
+    function openLocationModal(editId) {
+      document.getElementById("locationId").value = editId || "";
+      document.getElementById("locationModalTitle").textContent = editId ? "Edit location" : "Add location";
+      if (editId) {
+        const loc = locations.find(x => x.id === editId);
+        document.getElementById("locationName").value = loc ? loc.name : "";
+      } else {
+        document.getElementById("locationName").value = "";
+      }
+      document.getElementById("locationModal").style.display = "flex";
+    }
+
+    async function saveLocation() {
+      const id = document.getElementById("locationId").value.trim();
+      const name = document.getElementById("locationName").value.trim();
+      if (!name) { alert("Location name is required."); return; }
+      const res = await fetch(API + "/api/locations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ id: id || undefined, name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.error || "Failed to save location"); return; }
+      document.getElementById("locationModal").style.display = "none";
+      loadLocations();
+    }
+
+    async function deleteLocation(id, name) {
+      if (!confirm('Delete location "' + name + '" and all its area templates?')) return;
+      const res = await fetch(API + "/api/locations/" + encodeURIComponent(id), {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      if (!res.ok) { alert("Failed to delete location"); return; }
+      loadLocations();
+    }
+
+    function openAreasListModal(locationId, locationName) {
+      currentLocationId = locationId;
+      currentLocationName = locationName;
+      document.getElementById("areasListModalTitle").textContent = "Areas — " + locationName;
+      const areas = areasByLocation[locationId] || [];
+      const content = document.getElementById("areasListContent");
+      if (!areas.length) {
+        content.innerHTML = '<div class="empty">No areas. Click "+ Add area" to define templates for this location.</div>';
+      } else {
+        content.innerHTML = areas.map(a => `
+          <div class="area-row">
+            <span><strong>${esc(a.name)}</strong> — <span class="rule-badge">${esc(a.rule)}</span></span>
+            <span>
+              <button type="button" class="btn" data-edit-area="${esc(a.id)}">Edit</button>
+              <button type="button" class="btn btn-danger" data-del-area="${esc(a.id)}">Delete</button>
+            </span>
+          </div>
+        `).join("");
+        content.querySelectorAll("[data-edit-area]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            document.getElementById("areasListModal").style.display = "none";
+            openLocationAreaModal(currentLocationId, currentLocationName, btn.getAttribute("data-edit-area"));
+          });
+        });
+        content.querySelectorAll("[data-del-area]").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            if (!confirm("Delete this area template?")) return;
+            await fetch(API + "/api/locations/areas/" + encodeURIComponent(btn.getAttribute("data-del-area")), {
+              method: "DELETE",
+              credentials: "same-origin",
+            });
+            await loadLocations();
+            openAreasListModal(currentLocationId, currentLocationName);
+          });
+        });
+      }
+      document.getElementById("areasListModal").style.display = "flex";
+    }
+
+    function openLocationAreaModal(locationId, locationName, editAreaId) {
+      document.getElementById("locationAreaLocationId").value = locationId;
+      document.getElementById("locationAreaId").value = editAreaId || "";
+      document.getElementById("locationAreaModalTitle").textContent =
+        (editAreaId ? "Edit area" : "Add area") + " — " + locationName;
+      const areas = areasByLocation[locationId] || [];
+      const area = editAreaId ? areas.find(a => a.id === editAreaId) : null;
+      document.getElementById("locationAreaName").value = area ? area.name : "";
+      document.getElementById("locationAreaRule").value = area ? area.rule : "ppe";
+      document.getElementById("locationAreaModal").style.display = "flex";
+    }
+
+    async function saveLocationArea() {
+      const areaId = document.getElementById("locationAreaId").value.trim();
+      const locationId = document.getElementById("locationAreaLocationId").value.trim();
+      const name = document.getElementById("locationAreaName").value.trim();
+      const rule = document.getElementById("locationAreaRule").value || "ppe";
+      if (!name) { alert("Area name is required."); return; }
+      const res = await fetch(API + "/api/locations/areas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ id: areaId || undefined, location_id: locationId, name, rule }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { alert(data.error || "Failed to save area"); return; }
+      document.getElementById("locationAreaModal").style.display = "none";
+      await loadLocations();
+      if (currentLocationId) openAreasListModal(currentLocationId, currentLocationName);
+    }
+
+    document.getElementById("addLocationBtn").onclick = () => openLocationModal();
+    document.getElementById("closeLocationModal").onclick = () => { document.getElementById("locationModal").style.display = "none"; };
+    document.getElementById("saveLocationBtn").onclick = saveLocation;
+    document.getElementById("addLocationAreaBtn").onclick = () => {
+      document.getElementById("areasListModal").style.display = "none";
+      openLocationAreaModal(currentLocationId, currentLocationName, "");
+    };
+    document.getElementById("closeAreasListModal").onclick = () => { document.getElementById("areasListModal").style.display = "none"; };
+    document.getElementById("closeLocationAreaModal").onclick = () => { document.getElementById("locationAreaModal").style.display = "none"; };
+    document.getElementById("saveLocationAreaBtn").onclick = saveLocationArea;
+    document.getElementById("locationModal").onclick = (e) => { if (e.target.id === "locationModal") e.target.style.display = "none"; };
+    document.getElementById("locationAreaModal").onclick = (e) => { if (e.target.id === "locationAreaModal") e.target.style.display = "none"; };
+    document.getElementById("areasListModal").onclick = (e) => { if (e.target.id === "areasListModal") e.target.style.display = "none"; };
+
+    loadRuleTypes().then(() => loadLocations());
+  </script>
+</body>
+</html>

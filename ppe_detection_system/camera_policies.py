@@ -317,7 +317,7 @@ def get_areas(camera_id):
     data = _load()
     return [a for a in data.get("areas", []) if (a.get("camera_id") or "") == camera_id]
 
-def save_area(area_id=None, camera_id="", name="", bounds=None, rule=""):
+def save_area(area_id=None, camera_id="", name="", bounds=None, rule="", location_area_id=None):
     """bounds: [x1, y1, x2, y2] normalized 0-1. rule: one of RULE_TYPES id."""
     data = _load()
     areas = list(data.get("areas", []))
@@ -325,6 +325,7 @@ def save_area(area_id=None, camera_id="", name="", bounds=None, rule=""):
     if len(bounds) != 4:
         bounds = [0, 0, 1, 1]
     rule = (rule or "").strip() or "ppe"
+    loc_area_id = (location_area_id or "").strip() or None
     if area_id:
         for i, a in enumerate(areas):
             if (a.get("id") or "") == area_id:
@@ -334,6 +335,7 @@ def save_area(area_id=None, camera_id="", name="", bounds=None, rule=""):
                     "name": (name or "").strip() or a.get("name", "Area"),
                     "bounds": bounds,
                     "rule": rule,
+                    "location_area_id": loc_area_id or a.get("location_area_id"),
                 }
                 data["areas"] = areas
                 _save(data)
@@ -345,6 +347,7 @@ def save_area(area_id=None, camera_id="", name="", bounds=None, rule=""):
         "name": (name or "").strip() or "Area",
         "bounds": bounds,
         "rule": rule,
+        "location_area_id": loc_area_id,
     })
     data["areas"] = areas
     _save(data)
