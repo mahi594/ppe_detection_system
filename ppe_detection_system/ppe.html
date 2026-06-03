@@ -118,49 +118,165 @@
       cursor: pointer;
     }
     .btn:hover { background: #1b2737; }
-    .date-filter {
+    .section-subtitle {
+      margin: 0.25rem 0 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 400;
+    }
+    .violation-table-head {
+      margin-bottom: 0.85rem;
+      align-items: flex-start;
+    }
+    .violation-filter-toggle {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .violation-filter-toggle .chevron {
+      display: inline-block;
+      transition: transform 0.2s ease;
+      font-size: 0.7rem;
+      opacity: 0.85;
+    }
+    .violation-filter-toggle[aria-expanded="true"] .chevron {
+      transform: rotate(180deg);
+    }
+    .violation-filter-panel.is-collapsed {
+      display: none;
+    }
+    .violation-filter-panel {
+      background: linear-gradient(180deg, rgba(15, 22, 35, 0.95) 0%, rgba(12, 18, 28, 0.98) 100%);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      margin-bottom: 0.85rem;
+    }
+    .violation-filter-panel-title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #8ba3c0;
+      margin-bottom: 0.85rem;
+    }
+    .violation-filter-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 1rem 1.25rem;
+      align-items: start;
+    }
+    .filter-field-group {
+      display: grid;
+      gap: 0.55rem;
+    }
+    .filter-group-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .filter-field-row {
+      display: grid;
+      grid-template-columns: 4.5rem 1fr;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .filter-field-row label {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .filter-field-row input[type="date"],
+    .filter-field-row input[type="time"] {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: #0a1018;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.48rem 0.6rem;
+      font-size: 0.84rem;
+      color-scheme: dark;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .filter-field-row input[type="date"]:focus,
+    .filter-field-row input[type="time"]:focus {
+      outline: none;
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+    .filter-range-sep {
+      align-self: center;
+      color: #4b6178;
+      font-size: 1.1rem;
+      padding-top: 1.5rem;
+    }
+    .violation-filter-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+      padding-top: 0.95rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .btn-primary {
+      background: rgba(37, 99, 235, 0.22);
+      border-color: rgba(59, 130, 246, 0.5);
+      color: #dbeafe;
+    }
+    .btn-primary:hover {
+      background: rgba(37, 99, 235, 0.38);
+      color: #fff;
+    }
+    .btn-secondary {
+      background: transparent;
+      color: var(--muted);
+    }
+    .btn-secondary:hover {
+      background: #1b2737;
+      color: var(--text);
+    }
+    .violation-filter-status {
       display: flex;
       align-items: center;
       gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-    .date-filter label {
-      color: var(--muted);
-      font-size: 0.84rem;
-    }
-    .date-filter input[type="date"] {
-      border: 1px solid var(--line);
-      background: var(--bg-panel-2);
-      color: var(--text);
+      margin: 0 0 0.85rem;
+      padding: 0.55rem 0.75rem;
+      background: rgba(59, 130, 246, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.2);
       border-radius: 8px;
-      padding: 0.38rem 0.55rem;
-      font-size: 0.84rem;
-      color-scheme: dark;
-    }
-    .date-hint {
-      margin: 0 0 0.75rem;
-      color: var(--muted);
+      color: #b8c9de;
       font-size: 0.8rem;
+      line-height: 1.4;
     }
-    .date-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-      margin-bottom: 0.75rem;
+    .violation-filter-status::before {
+      content: "";
+      flex-shrink: 0;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #3b82f6;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
     }
-    .date-chip {
-      border: 1px solid var(--line);
-      background: var(--bg-panel-2);
-      color: #c5d3e6;
-      border-radius: 999px;
-      padding: 0.22rem 0.65rem;
-      font-size: 0.76rem;
+    .btn-danger {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .btn-danger:hover {
+      background: rgba(127, 29, 29, 0.35);
+      color: #fff;
+    }
+    .btn-delete-row {
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      background: transparent;
+      color: #fca5a5;
+      border-radius: 6px;
+      padding: 0.2rem 0.55rem;
+      font-size: 0.78rem;
       cursor: pointer;
     }
-    .date-chip:hover { background: #1b2737; color: #fff; }
-    .date-chip.active {
-      background: rgba(59, 130, 246, 0.25);
-      border-color: rgba(59, 130, 246, 0.45);
+    .btn-delete-row:hover {
+      background: rgba(127, 29, 29, 0.35);
       color: #fff;
     }
     .section-head {
@@ -554,6 +670,9 @@
     }
     .snapshot-actions {
       margin-top: 0.4rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
     }
     .btn-hide-snapshot {
       font-size: 0.72rem;
@@ -722,12 +841,18 @@
         width: 100%;
         margin: 0.2rem 0;
       }
-      .date-filter {
-        flex-direction: column;
-        align-items: stretch;
+      .violation-filter-grid {
+        grid-template-columns: 1fr;
       }
-      .date-filter input[type="date"] {
-        width: 100%;
+      .filter-range-sep {
+        display: none;
+      }
+      .filter-field-row {
+        grid-template-columns: 5rem 1fr;
+      }
+      .violation-filter-actions .btn {
+        flex: 1 1 auto;
+        min-width: 8rem;
       }
       .btn {
         width: 100%;
@@ -816,19 +941,52 @@
             <div class="k-value" id="k-person" style="color:#e9d5ff;">0</div>
           </article>
         </div>
-        <div class="section">
-          <div class="section-head">
-            <h3>Violation Table</h3>
-            <div class="date-filter">
-              <label for="violationDateFrom">From</label>
-              <input type="date" id="violationDateFrom" title="Start date">
-              <label for="violationDateTo">To</label>
-              <input type="date" id="violationDateTo" title="End date">
-              <button type="button" class="btn" id="violationDateAllBtn">All dates</button>
+        <div class="section violation-table-section">
+          <div class="section-head violation-table-head">
+            <div>
+              <h3>Violation Table</h3>
+              <p class="section-subtitle">Filter by date and time, then review or remove matching records</p>
+            </div>
+            <button type="button" class="btn btn-primary violation-filter-toggle" id="violationFilterToggleBtn"
+              aria-expanded="false" aria-controls="violationFilterPanel">
+              Apply filter <span class="chevron" aria-hidden="true">▼</span>
+            </button>
+          </div>
+          <div class="violation-filter-panel is-collapsed" id="violationFilterPanel" role="search"
+            aria-label="Violation date and time filter">
+            <div class="violation-filter-panel-title">Date &amp; time range</div>
+            <div class="violation-filter-grid">
+              <div class="filter-field-group">
+                <span class="filter-group-label">Start</span>
+                <div class="filter-field-row">
+                  <label for="violationDateFrom">Date</label>
+                  <input type="date" id="violationDateFrom" title="Start date">
+                </div>
+                <div class="filter-field-row">
+                  <label for="violationTimeFrom">Time</label>
+                  <input type="time" id="violationTimeFrom" title="Start time (optional)">
+                </div>
+              </div>
+              <div class="filter-range-sep" aria-hidden="true">→</div>
+              <div class="filter-field-group">
+                <span class="filter-group-label">End</span>
+                <div class="filter-field-row">
+                  <label for="violationDateTo">Date</label>
+                  <input type="date" id="violationDateTo" title="End date">
+                </div>
+                <div class="filter-field-row">
+                  <label for="violationTimeTo">Time</label>
+                  <input type="time" id="violationTimeTo" title="End time (optional)">
+                </div>
+              </div>
+            </div>
+            <div class="violation-filter-actions">
+              <button type="button" class="btn btn-primary" id="violationFilterApplyBtn">Apply filter</button>
+              <button type="button" class="btn btn-secondary" id="violationDateAllBtn">Clear</button>
+              <button type="button" class="btn btn-danger" id="violationDeleteFilteredBtn">Delete filtered</button>
             </div>
           </div>
-          <p id="violationDateHint" class="date-hint">Loading violations...</p>
-          <div id="violationDateChips" class="date-chips"></div>
+          <p id="violationDateHint" class="violation-filter-status">Loading violations...</p>
           <div id="violationTableWrap">
             <div class="empty">Loading violations...</div>
           </div>
@@ -1077,6 +1235,38 @@
       return part;
     }
 
+    function violationDateTimeKey(v) {
+      const raw = String(v && v.datetime ? v.datetime : "").trim().replace("T", " ");
+      if (!raw) return "";
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(raw)) return raw + ":00";
+      return raw;
+    }
+
+    function violationFilterActive() {
+      const fromDate = document.getElementById("violationDateFrom")?.value || "";
+      const toDate = document.getElementById("violationDateTo")?.value || "";
+      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
+      const timeTo = document.getElementById("violationTimeTo")?.value || "";
+      return Boolean(fromDate || toDate || timeFrom || timeTo);
+    }
+
+    function buildFilterRangeBounds() {
+      const fromDate = document.getElementById("violationDateFrom")?.value || "";
+      const toDate = document.getElementById("violationDateTo")?.value || "";
+      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
+      const timeTo = document.getElementById("violationTimeTo")?.value || "";
+      if (!fromDate && !toDate && !timeFrom && !timeTo) {
+        return { start: null, end: null };
+      }
+      const startDate = fromDate || toDate;
+      const endDate = toDate || fromDate || startDate;
+      const startTime = timeFrom || "00:00";
+      const endTime = timeTo || "23:59";
+      const start = `${startDate} ${startTime.length === 5 ? startTime + ":00" : startTime}`;
+      const end = `${endDate} ${endTime.length === 5 ? endTime + ":59" : endTime}`;
+      return { start, end };
+    }
+
     function getViolationDateCounts() {
       const typeFilter = getSelectedViolationType();
       const counts = {};
@@ -1109,17 +1299,14 @@
     }
 
     function getFilteredViolations() {
-      const fromInput = document.getElementById("violationDateFrom");
-      const toInput = document.getElementById("violationDateTo");
-      const from = fromInput ? fromInput.value : "";
-      const to = toInput ? toInput.value : "";
       let list = allViolations.slice();
-      if (from || to) {
+      if (violationFilterActive()) {
+        const { start, end } = buildFilterRangeBounds();
         list = list.filter(v => {
-          const d = violationDateKey(v);
-          if (!d) return false;
-          if (from && d < from) return false;
-          if (to && d > to) return false;
+          const dt = violationDateTimeKey(v);
+          if (!dt) return false;
+          if (start && dt < start) return false;
+          if (end && dt > end) return false;
           return true;
         });
       }
@@ -1146,33 +1333,6 @@
       toInput.max = maxStr;
     }
 
-    function renderViolationDateChips() {
-      const wrap = document.getElementById("violationDateChips");
-      if (!wrap) return;
-      const counts = getViolationDateCounts();
-      const dates = Object.keys(counts).sort();
-      if (!dates.length) {
-        wrap.innerHTML = "";
-        return;
-      }
-      const fromInput = document.getElementById("violationDateFrom");
-      const toInput = document.getElementById("violationDateTo");
-      const from = fromInput ? fromInput.value : "";
-      const to = toInput ? toInput.value : "";
-      wrap.innerHTML = dates.map(d => {
-        const active = from === d && to === d;
-        return `<button type="button" class="date-chip${active ? " active" : ""}" data-date="${esc(d)}">${esc(d)} (${counts[d]})</button>`;
-      }).join("");
-      wrap.querySelectorAll(".date-chip").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const d = btn.getAttribute("data-date") || "";
-          if (fromInput) fromInput.value = d;
-          if (toInput) toInput.value = d;
-          applyViolationDateFilter();
-        });
-      });
-    }
-
     function updateViolationDateHint() {
       const hint = document.getElementById("violationDateHint");
       if (!hint) return;
@@ -1184,23 +1344,24 @@
         hint.textContent = "No violations recorded yet.";
         return;
       }
-      const counts = getViolationDateCounts();
-      const available = Object.keys(counts).sort().join(", ");
+      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
+      const timeTo = document.getElementById("violationTimeTo")?.value || "";
       const typeLabel = getViolationTypeFilterLabel(getSelectedViolationType());
       const typePart = getSelectedViolationType() === "all" ? "" : ` (${typeLabel})`;
-      if (!from && !to) {
-        hint.textContent = `Showing ${violations.length} violation(s)${typePart}. Dates with data: ${available}`;
+      if (!violationFilterActive()) {
+        hint.textContent = `Showing ${violations.length} of ${allViolations.length} violation(s)${typePart}. Use date/time filters and Apply to narrow the list.`;
         return;
       }
       if (!violations.length) {
-        hint.textContent = `No violations in selected range${typePart}. Dates with data: ${available}`;
+        hint.textContent = `No violations match this date/time filter${typePart}.`;
         return;
       }
-      if (from && to && from === to) {
+      const { start, end } = buildFilterRangeBounds();
+      if (from && to && from === to && !timeFrom && !timeTo) {
         hint.textContent = `Showing ${violations.length} violation(s) on ${from}${typePart}.`;
         return;
       }
-      hint.textContent = `Showing ${violations.length} violation(s) from ${from || "…"} to ${to || "…"}${typePart}.`;
+      hint.textContent = `Showing ${violations.length} violation(s) from ${start || "…"} to ${end || "…"}${typePart}.`;
     }
 
     function updateViolationTypeFilterHint() {
@@ -1214,15 +1375,25 @@
       el.textContent = `Filtered to: ${getViolationTypeFilterLabel(type)}. Table, KPIs, and graph show only these violations.`;
     }
 
-    function applyViolationDateFilter() {
+    function setViolationFilterPanelOpen(open) {
+      const panel = document.getElementById("violationFilterPanel");
+      const toggle = document.getElementById("violationFilterToggleBtn");
+      if (!panel) return;
+      panel.classList.toggle("is-collapsed", !open);
+      if (toggle) {
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+    }
+
+    function applyViolationDateFilter(closePanelAfter) {
       violations = getFilteredViolations();
       violationTablePage = 1;
-      renderViolationDateChips();
       renderViolationTable();
       renderDashboardKpis();
       buildViolationChart();
       updateViolationDateHint();
       updateViolationTypeFilterHint();
+      if (closePanelAfter) setViolationFilterPanelOpen(false);
     }
 
     function esc(s) {
@@ -1525,16 +1696,10 @@
       }
       if (!violations.length) {
         violationTablePage = 1;
-        const fromInput = document.getElementById("violationDateFrom");
-        const toInput = document.getElementById("violationDateTo");
-        const from = fromInput ? fromInput.value : "";
-        const to = toInput ? toInput.value : "";
-        const counts = getViolationDateCounts();
-        const available = Object.keys(counts).sort().join(", ") || "none";
-        let msg = "No violations match this date filter.";
-        if (from && to && from === to) msg = `No violations on ${esc(from)}.`;
-        else if (from || to) msg = `No violations from ${esc(from || "…")} to ${esc(to || "…")}.`;
-        el.innerHTML = `<div class="empty">${msg}<br>Available dates: ${esc(available)}</div>`;
+        let msg = violationFilterActive()
+          ? "No violations match this date/time filter."
+          : "No violations match the current type filter.";
+        el.innerHTML = `<div class="empty">${msg}</div>`;
         return;
       }
       const totalPages = Math.max(1, Math.ceil(violations.length / VIOLATION_PAGE_SIZE));
@@ -1542,7 +1707,11 @@
       if (violationTablePage < 1) violationTablePage = 1;
       const startIdx = (violationTablePage - 1) * VIOLATION_PAGE_SIZE;
       const pageSlice = violations.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE);
-      const rows = pageSlice.map((v, i) => `
+      const rows = pageSlice.map((v, i) => {
+        const deleteBtn = v.image
+          ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}">Delete</button>`
+          : "—";
+        return `
         <tr>
           <td>#${String(startIdx + i + 1).padStart(3, "0")}</td>
           <td>${esc(v.datetime || "—")}</td>
@@ -1550,8 +1719,9 @@
           <td>${violationBadges(v)}</td>
           <td>${v.image ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.image)}">View</a>` : "—"}</td>
           <td>${v.clip ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.clip)}">View Clip</a>` : "—"}</td>
-        </tr>
-      `).join("");
+          <td>${deleteBtn}</td>
+        </tr>`;
+      }).join("");
       const pagerHtml = violations.length > VIOLATION_PAGE_SIZE
         ? buildViolationPagerHtml(violations.length, violationTablePage)
         : "";
@@ -1559,7 +1729,7 @@
         <div class="table-scroll">
         <table>
           <thead>
-            <tr><th>ID</th><th>Date & Time</th><th>Location</th><th>Violation</th><th>Image</th><th>Clip</th></tr>
+            <tr><th>ID</th><th>Date & Time</th><th>Location</th><th>Violation</th><th>Image</th><th>Clip</th><th>Actions</th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
@@ -1567,6 +1737,42 @@
         ${pagerHtml}
       `;
       if (pagerHtml) bindViolationPager(el);
+    }
+
+    async function deleteViolationSnapshots(images, expectedCount) {
+      const list = (images || []).map(s => String(s).trim()).filter(Boolean);
+      if (!list.length) return;
+      const n = expectedCount != null ? expectedCount : list.length;
+      const msg = n === 1
+        ? "Permanently delete this violation snapshot and clip from the dashboard?"
+        : `Permanently delete ${n} violation snapshot(s) and clip(s) from the dashboard?`;
+      if (!confirm(msg)) return;
+      const res = await fetch(API + "/api/violations/delete", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ images: list }),
+      });
+      const text = await res.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (_) {}
+      if (!res.ok) {
+        const html404 = res.status === 404 && /<html/i.test(text);
+        alert(data.error || (html404
+          ? "Restart server.py (Ctrl+C), then run: python server.py"
+          : "Could not delete violation(s)."));
+        return;
+      }
+      await refreshViolationsFromServer();
+      applyViolationDateFilter();
+      if (activeView === "all-cameras") {
+        renderLiveGrid();
+        renderCameraTable();
+      } else if (activeView === "camera-detail" && currentCameraId) {
+        await renderCameraDetailContent(currentCameraId);
+      }
     }
 
     function renderDashboardKpis() {
@@ -1878,10 +2084,12 @@
                <video src="${clipOpenUrl}" controls preload="metadata" playsinline></video>
                <a class="snapshot-open-tab" href="${clipOpenUrl}" target="_blank" rel="noopener noreferrer">Open video in new tab</a>`
             : "";
-          const hideBtn = isAdminUser && v.image
+          const actionBtns = v.image
             ? `<div class="snapshot-actions">
-                 <button type="button" class="btn-hide-snapshot" data-hide-image="${esc(v.image)}"
-                   title="Hide this snapshot and clip from camera detail only">Hide</button>
+                 <button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}"
+                   title="Permanently delete snapshot and clip">Delete</button>
+                 ${isAdminUser ? `<button type="button" class="btn-hide-snapshot" data-hide-image="${esc(v.image)}"
+                   title="Hide from camera detail only (keeps dashboard row)">Hide</button>` : ""}
                </div>`
             : "";
           return `
@@ -1891,7 +2099,7 @@
               <div class="snapshot-meta">
                 <div><strong>${esc(v.datetime || "—")}</strong></div>
                 <div>${violationBadges(v)}</div>
-                ${hideBtn}
+                ${actionBtns}
               </div>
             </article>
           `;
@@ -2080,7 +2288,6 @@
       const allCameras = camRes.ok ? await camRes.json() : [];
       applyCameraListsFromApi(allCameras);
       if (activeView === "dashboard-2") {
-        renderViolationDateChips();
         renderViolationTable();
         renderDashboardKpis();
         buildViolationChart();
@@ -2172,10 +2379,16 @@
 
     document.getElementById("refreshBtn").addEventListener("click", load);
     document.getElementById("cameraSnapshots").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-hide-image]");
-      if (!btn) return;
+      const deleteBtn = e.target.closest("[data-delete-image]");
+      if (deleteBtn) {
+        e.preventDefault();
+        deleteViolationSnapshots([deleteBtn.getAttribute("data-delete-image") || ""], 1);
+        return;
+      }
+      const hideBtn = e.target.closest("[data-hide-image]");
+      if (!hideBtn) return;
       e.preventDefault();
-      hideViolationSnapshot(btn.getAttribute("data-hide-image"));
+      hideViolationSnapshot(hideBtn.getAttribute("data-hide-image"));
     });
     const chartTypeSelect = document.getElementById("chartTypeSelect");
     if (chartTypeSelect) {
@@ -2185,19 +2398,55 @@
     if (violationTypeFilter) {
       violationTypeFilter.addEventListener("change", applyViolationDateFilter);
     }
-    ["violationDateFrom", "violationDateTo"].forEach(id => {
+    const violationFilterToggleBtn = document.getElementById("violationFilterToggleBtn");
+    if (violationFilterToggleBtn) {
+      violationFilterToggleBtn.addEventListener("click", () => {
+        const panel = document.getElementById("violationFilterPanel");
+        const isOpen = panel && !panel.classList.contains("is-collapsed");
+        setViolationFilterPanelOpen(!isOpen);
+      });
+    }
+    const violationFilterApplyBtn = document.getElementById("violationFilterApplyBtn");
+    if (violationFilterApplyBtn) {
+      violationFilterApplyBtn.addEventListener("click", () => applyViolationDateFilter(true));
+    }
+    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
-      el.addEventListener("change", applyViolationDateFilter);
-      el.addEventListener("input", applyViolationDateFilter);
+      el.addEventListener("keydown", e => {
+        if (e.key === "Enter") applyViolationDateFilter(true);
+      });
     });
-    document.getElementById("violationDateAllBtn").addEventListener("click", () => {
-      const fromInput = document.getElementById("violationDateFrom");
-      const toInput = document.getElementById("violationDateTo");
-      if (fromInput) fromInput.value = "";
-      if (toInput) toInput.value = "";
-      applyViolationDateFilter();
-    });
+    const violationDateAllBtn = document.getElementById("violationDateAllBtn");
+    if (violationDateAllBtn) {
+      violationDateAllBtn.addEventListener("click", () => {
+        ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.value = "";
+        });
+        applyViolationDateFilter();
+      });
+    }
+    const violationDeleteFilteredBtn = document.getElementById("violationDeleteFilteredBtn");
+    if (violationDeleteFilteredBtn) {
+      violationDeleteFilteredBtn.addEventListener("click", () => {
+        const images = violations.map(v => (v.image || "").trim()).filter(Boolean);
+        if (!images.length) {
+          alert("No violations in the current filter to delete.");
+          return;
+        }
+        deleteViolationSnapshots(images, images.length);
+      });
+    }
+    const violationTableWrap = document.getElementById("violationTableWrap");
+    if (violationTableWrap) {
+      violationTableWrap.addEventListener("click", e => {
+        const btn = e.target.closest(".btn-delete-row[data-delete-image]");
+        if (!btn) return;
+        e.preventDefault();
+        deleteViolationSnapshots([btn.getAttribute("data-delete-image") || ""], 1);
+      });
+    }
     window.addEventListener("popstate", () => {
       const params = new URLSearchParams(window.location.search);
       const view = params.get("view");
@@ -2210,7 +2459,6 @@
       if (!view || view === "dashboard-2") {
         switchView("dashboard-2");
         violations = getFilteredViolations();
-        renderViolationDateChips();
         renderViolationTable();
         renderDashboardKpis();
         buildViolationChart();

@@ -129,6 +129,25 @@ def api_violations():
         v["user_remarks"] = (r.get("remarks") or "").strip() if r else ""
     return jsonify(violations)
 
+
+@app.route("/api/violations/delete", methods=["POST"])
+def api_delete_violations():
+    """Permanently delete violation snapshot(s) from DB and disk."""
+    if not session.get("user"):
+        return jsonify({"error": "Not logged in"}), 401
+    data = request.get_json(silent=True) or {}
+    images = list(data.get("images") or [])
+    single = (data.get("image") or "").strip()
+    if single:
+        images.insert(0, single)
+    images = [str(img).strip() for img in images if str(img).strip()]
+    if not images:
+        return jsonify({"error": "Provide 'image' or 'images'"}), 400
+    locations = get_user_locations()
+    deleted = vlog.delete_violations_by_images(images, locations)
+    return jsonify({"ok": True, "deleted": deleted, "requested": len(images)})
+
+
 @app.route("/api/notifications")
 def api_notifications():
     """Recent violations for user's locations with read/unread flag. Limit 50."""

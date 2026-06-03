@@ -639,6 +639,48 @@ def list_violation_images_for_location(location_name):
     return [(row["image"] or "").strip() for row in rows if (row["image"] or "").strip()]
 
 
+def delete_violation(image_basename, allowed_locations=None):
+    """Delete one violation row and its snapshot/clip files. Returns True if deleted."""
+    image = (image_basename or "").strip()
+    if not image:
+        return False
+    with _lock:
+        _ensure_db()
+        with _get_connection() as conn:
+            row = conn.execute(
+                "SELECT location, clip FROM violations WHERE image = ?",
+                (image,),
+            ).fetchone()
+            if not row:
+                return False
+            loc = (row["location"] or "").strip()
+            if allowed_locations is not None:
+                allowed = {str(location).strip() for location in allowed_locations if location}
+                if allowed and loc not in allowed:
+                    return False
+            _unlink_violation_files(image, row["clip"])
+            conn.execute("DELETE FROM violations WHERE image = ?", (image,))
+            conn.commit()
+    return True
+
+
+def delete_violations_by_images(image_basenames, allowed_locations=None):
+    """Delete many violations by image basename. Returns number deleted."""
+    names = []
+    seen = set()
+    for raw in image_basenames or []:
+        name = (raw or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        names.append(name)
+    deleted = 0
+    for name in names:
+        if delete_violation(name, allowed_locations):
+            deleted += 1
+    return deleted
+
+
 def delete_violations_for_location(location_name):
     """Delete all violations (DB rows and files) for a location. Returns count deleted."""
     loc = (location_name or "").strip()
