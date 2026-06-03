@@ -28,9 +28,16 @@ def _process_camera_worker(cam):
         print(f"[{name}] SKIP: video not found at {src}")
         return False
 
-    print(f"[{name}] Starting | Location: {loc}")
+    cam_id = (cam.get("id") or "").strip()
+    print(f"[{name}] Starting | Location: {loc} | Camera ID: {cam_id or 'n/a'}")
     model = YOLO("models/best.pt")
-    ok = main(source=src, location_name=loc, show_gui=False, model=model)
+    ok = main(
+        source=src,
+        location_name=loc,
+        camera_id=cam_id or None,
+        show_gui=False,
+        model=model,
+    )
     print(f"[{name}] Finished.")
     return ok is not False
 

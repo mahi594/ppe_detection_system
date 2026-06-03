@@ -72,13 +72,24 @@ EMAIL_COOLDOWN_SEC = 60
 
 # Same-person dedup: once reported, same person is not reported again while they stay in frame.
 # Distance as fraction of min(frame width, height) to treat as same person.
-# 0.2 = 20% of frame; increase to allow more repeats, decrease to be stricter.
-SAME_PERSON_THRESHOLD = 0.2
+# Higher = more movement allowed before treating as a new person.
+SAME_PERSON_THRESHOLD = 0.45
 # If we don't see a detection near a reported position for this many seconds, treat as "left frame";
 # then if they come back they can be reported again.
-PERSON_LEFT_FRAME_SEC = 30
-REPORTED_PERSON_IOU_THRESHOLD = 0.25
+PERSON_LEFT_FRAME_SEC = 25
+# Recorded .mp4 demo: keep tracks for the whole file so the same scene is not re-reported.
+PERSON_LEFT_FRAME_SEC_FILE = 7200
+# Demo video files play once (no loop). At most one PPE snapshot per file per run.
+ONE_PPE_SNAPSHOT_PER_VIDEO_FILE = False
+REPORTED_PERSON_IOU_THRESHOLD = 0.12
+# Min center distance (fraction of frame) to treat an unmatched box as a genuinely new person.
+NEW_PERSON_MIN_DISTANCE_FRAC = 0.5
+# After a person/PPE snapshot, block another for this long while known people remain visible.
+PERSON_SCENE_COOLDOWN_SEC = 45
 REPORTED_PERSON_DUPLICATE_IOU_THRESHOLD = 0.7
+# Same-vehicle dedup: prevent repeated snapshots for the same moving vehicle.
+SAME_VEHICLE_THRESHOLD = 0.25
+VEHICLE_LEFT_FRAME_SEC = 10
 
 # Clip recording: 1 min before + 1 min after violation (saved with violation, viewable on dashboard)
 CLIP_FPS = 5

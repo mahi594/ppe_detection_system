@@ -8,13 +8,13 @@ import mimetypes
 import os
 import re
 import sqlite3
-from threading import Lock
+from threading import RLock
 
 BASE_DIR = os.path.dirname(__file__)
 VIOLATIONS_DIR = os.path.join(BASE_DIR, "violations")
 VIOLATIONS_JSON = os.path.join(VIOLATIONS_DIR, "violations_data.json")  # legacy migration source
 VIOLATIONS_DB = os.path.join(VIOLATIONS_DIR, "violations.db")
-_lock = Lock()
+_lock = RLock()
 _metadata_backfill_complete = False
 
 IMAGE_FILENAME_RE = re.compile(
@@ -109,6 +109,14 @@ def _ensure_columns(conn):
     if "violation_summary" not in columns:
         conn.execute(
             "ALTER TABLE violations ADD COLUMN violation_summary TEXT NOT NULL DEFAULT ''"
+        )
+        conn.commit()
+    columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(violations)").fetchall()
+    }
+    if "camera_id" not in columns:
+        conn.execute(
+            "ALTER TABLE violations ADD COLUMN camera_id TEXT NOT NULL DEFAULT ''"
         )
         conn.commit()
 
@@ -529,6 +537,7 @@ def _row_to_violation(row):
         "person_detected": bool(row["person_detected"]) if "person_detected" in row.keys() else False,
         "violation_summary": (row["violation_summary"] or "").strip() if "violation_summary" in row.keys() else "",
         "location": row["location"] or "",
+        "camera_id": (row["camera_id"] or "").strip() if "camera_id" in row.keys() else "",
         "clip": row["clip"] or "",
         "process_category": process_category,
         "process_category_label": PROCESS_CATEGORY_LABELS.get(process_category, "Unsafe Act"),
@@ -544,6 +553,7 @@ def add_violation(
     no_mask=False,
     person_detected=False,
     location=None,
+    camera_id=None,
     clip=None,
     image_path=None,
     process_category=PROCESS_CATEGORY_UNSAFE_ACT,
@@ -569,6 +579,7 @@ def add_violation(
                 int(bool(no_mask)),
                 int(bool(person_detected)),
                 (location or "").strip(),
+                (camera_id or "").strip(),
                 (clip or "").strip(),
                 normalize_process_category(process_category),
                 image_blob,
@@ -580,9 +591,9 @@ def add_violation(
                     """
                     INSERT INTO violations (
                         id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
-                        person_detected, location, clip, process_category, image_blob, image_mime,
-                        violation_summary
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        person_detected, location, camera_id, clip, process_category,
+                        image_blob, image_mime, violation_summary
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (vid, datetime_str, image_basename) + row_vals[1:],
                 )
@@ -591,8 +602,8 @@ def add_violation(
                     """
                     UPDATE violations
                     SET datetime = ?, no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
-                        person_detected = ?, location = ?, clip = ?, process_category = ?,
-                        image_blob = ?, image_mime = ?, violation_summary = ?
+                        person_detected = ?, location = ?, camera_id = ?, clip = ?,
+                        process_category = ?, image_blob = ?, image_mime = ?, violation_summary = ?
                     WHERE image = ?
                     """,
                     row_vals + (image_basename,),
@@ -682,7 +693,7 @@ def _get_all_raw():
             rows = conn.execute(
                 """
                 SELECT id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
-                       person_detected, location, clip, process_category, violation_summary
+                       person_detected, location, camera_id, clip, process_category, violation_summary
                 FROM violations
                 ORDER BY datetime DESC, id DESC
                 """
@@ -732,7 +743,7 @@ def get_violation_by_file(filename):
             row = conn.execute(
                 """
                 SELECT id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
-                       person_detected, location, clip, process_category, violation_summary
+                       person_detected, location, camera_id, clip, process_category, violation_summary
                 FROM violations
                 WHERE image = ? OR clip = ?
                 LIMIT 1

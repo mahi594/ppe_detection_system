@@ -272,14 +272,31 @@ def get_camera_detail_violations(camera_id, violations=None):
     cam = get_camera(camera_id)
     if not cam:
         return []
+    cam_id = (cam.get("id") or "").strip()
     loc = (cam.get("location_name") or "").strip()
     if violations is None:
         violations = vlog.get_all_violations(None)
-    rows = [
-        v
-        for v in violations
-        if (v.get("location") or "").strip() == loc
+
+    # Count cameras sharing this location to avoid cross-camera mixing on legacy rows.
+    same_location_cams = [
+        c for c in get_cameras()
+        if (c.get("location_name") or "").strip() == loc
     ]
+    location_is_unique = len(same_location_cams) <= 1
+
+    rows = []
+    for v in violations:
+        v_cam_id = (v.get("camera_id") or "").strip()
+        if v_cam_id and cam_id:
+            if v_cam_id == cam_id:
+                rows.append(v)
+            continue
+        # Legacy rows without camera_id: fallback by location only when location is unique.
+        if not location_is_unique:
+            continue
+        if (v.get("location") or "").strip() == loc:
+            rows.append(v)
+
     cam_since = (cam.get("violations_since") or "").strip()
     if cam_since:
         rows = [v for v in rows if detail_prefs._violation_on_or_after(v.get("datetime"), cam_since)]

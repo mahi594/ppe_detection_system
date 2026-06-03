@@ -183,7 +183,7 @@
     }
     .kpis {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 0.55rem;
       margin-bottom: 1rem;
     }
@@ -781,6 +781,7 @@
             <option value="no_vest">No Vest</option>
             <option value="no_glasses">No Glasses</option>
             <option value="no_mask">No Mask</option>
+            <option value="vehicle_detected">Vehicle detected</option>
             <option value="person_detected">Person in restricted area</option>
           </select>
           <span id="violationTypeFilterHint" class="filter-hint">Showing all types. Table, counts, and graph update together.</span>
@@ -805,6 +806,10 @@
           <article class="kpi" data-kpi-type="no_mask">
             <div class="k-label">No Mask</div>
             <div class="k-value" id="k-mask" style="color:#c7d2fe;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="vehicle_detected">
+            <div class="k-label">Vehicle detected</div>
+            <div class="k-value" id="k-vehicle" style="color:#a7f3d0;">0</div>
           </article>
           <article class="kpi" data-kpi-type="person_detected">
             <div class="k-label">Person in area</div>
@@ -1008,6 +1013,7 @@
     let violations = [];
     let currentCameraId = "";
     let activeView = "dashboard-2";
+    let dataRefreshInFlight = false;
     let violationChart = null;
     const VIOLATION_PAGE_SIZE = 10;
     let violationTablePage = 1;
@@ -1017,6 +1023,7 @@
       no_vest: { label: "No Vest", kpiId: "k-vest", bar: "rgba(245,158,11,0.56)", line: "#fde68a", fill: "rgba(253,230,138,0.3)" },
       no_glasses: { label: "No Glasses", kpiId: "k-glasses", bar: "rgba(34,197,94,0.56)", line: "#bbf7d0", fill: "rgba(187,247,208,0.3)" },
       no_mask: { label: "No Mask", kpiId: "k-mask", bar: "rgba(99,102,241,0.56)", line: "#c7d2fe", fill: "rgba(199,210,254,0.3)" },
+      vehicle_detected: { label: "Vehicle detected", kpiId: "k-vehicle", bar: "rgba(16,185,129,0.56)", line: "#a7f3d0", fill: "rgba(167,243,208,0.28)" },
       person_detected: { label: "Person in restricted area", kpiId: "k-person", bar: "rgba(168,85,247,0.56)", line: "#e9d5ff", fill: "rgba(233,213,255,0.25)" },
     };
 
@@ -1025,8 +1032,14 @@
       no_vest: "k-vest",
       no_glasses: "k-glasses",
       no_mask: "k-mask",
+      vehicle_detected: "k-vehicle",
       person_detected: "k-person",
     };
+
+    function isVehicleDetectedViolation(v) {
+      const summary = String((v && v.violation_summary) || "").toLowerCase();
+      return summary.includes("vehicle detected");
+    }
 
     function getSelectedViolationType() {
       const sel = document.getElementById("violationTypeFilter");
@@ -1036,13 +1049,14 @@
     function violationMatchesType(v, type) {
       if (!type || type === "all") return true;
       if (type === "person_detected") return !!v.person_detected;
+      if (type === "vehicle_detected") return isVehicleDetectedViolation(v);
       return !!v[type];
     }
 
     function getActiveViolationTypesForChart() {
       const selected = getSelectedViolationType();
       if (selected !== "all") return [selected];
-      return ["no_helmet", "no_vest", "no_glasses", "no_mask", "person_detected"];
+      return ["no_helmet", "no_vest", "no_glasses", "no_mask", "vehicle_detected", "person_detected"];
     }
 
     function getViolationTypeFilterLabel(type) {
@@ -1247,12 +1261,37 @@
       return hidden.has(img);
     }
 
+    function locationUsedByMultipleCameras(locationName) {
+      const loc = (locationName || "").trim();
+      if (!loc) return false;
+      let count = 0;
+      for (const c of allRegisteredCameras) {
+        if ((c.location_name || "").trim() !== loc) continue;
+        count += 1;
+        if (count > 1) return true;
+      }
+      return false;
+    }
+
     /** Violations for one camera; hides rows from before the current video source was set. */
+    function violationMatchesCamera(v, camera) {
+      const camId = (camera.id || "").trim();
+      const vCamId = (v.camera_id || "").trim();
+      if (vCamId && camId) return vCamId === camId;
+      const sameLocation = (v.location || "").trim() === (camera.location_name || "").trim();
+      if (!sameLocation) return false;
+      // Legacy rows without camera_id are ambiguous when multiple cameras share one location.
+      // Keep camera detail strict: do not mix them into any specific camera.
+      if (!vCamId && locationUsedByMultipleCameras(camera.location_name)) {
+        return false;
+      }
+      return true;
+    }
+
     function byCamera(camera) {
-      const location = (camera.location_name || "").trim();
       const since = (camera.violations_since || "").trim();
       return allViolations.filter(v => {
-        if ((v.location || "").trim() !== location) return false;
+        if (!violationMatchesCamera(v, camera)) return false;
         if (since && !violationOnOrAfter(v, since)) return false;
         return true;
       });
@@ -1544,18 +1583,20 @@
       document.getElementById("k-total").textContent = total;
 
       if (selected === "all") {
-        let noHelmet = 0, noVest = 0, noGlasses = 0, noMask = 0, person = 0;
+        let noHelmet = 0, noVest = 0, noGlasses = 0, noMask = 0, vehicle = 0, person = 0;
         violations.forEach(v => {
           if (v.no_helmet) noHelmet += 1;
           if (v.no_vest) noVest += 1;
           if (v.no_glasses) noGlasses += 1;
           if (v.no_mask) noMask += 1;
+          if (isVehicleDetectedViolation(v)) vehicle += 1;
           if (v.person_detected) person += 1;
         });
         document.getElementById("k-helmet").textContent = noHelmet;
         document.getElementById("k-vest").textContent = noVest;
         document.getElementById("k-glasses").textContent = noGlasses;
         document.getElementById("k-mask").textContent = noMask;
+        document.getElementById("k-vehicle").textContent = vehicle;
         document.getElementById("k-person").textContent = person;
         document.querySelector('.kpi[data-kpi-type="total"]')?.classList.remove("kpi-active-filter");
         return;
@@ -2078,10 +2119,18 @@
     }
 
     async function refreshDashboardData() {
-      await loadData();
+      if (dataRefreshInFlight) return;
+      dataRefreshInFlight = true;
+      try {
+        await loadData();
+      } finally {
+        dataRefreshInFlight = false;
+      }
     }
 
     async function load() {
+      if (dataRefreshInFlight) return;
+      dataRefreshInFlight = true;
       try {
         const user = await loadUser();
         if (!user) return;
@@ -2101,6 +2150,8 @@
           statusEl.textContent = "Could not load graph.";
           statusEl.classList.remove("hidden");
         }
+      } finally {
+        dataRefreshInFlight = false;
       }
     }
 
