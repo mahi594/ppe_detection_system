@@ -26,6 +26,10 @@ DEMO_CAMERAS = [
     },
 ]
 
+# run_demo_cameras.py: True = all camera videos at once (default).
+# False = one camera at a time (slower, uses less CPU).
+PARALLEL_CAMERA_WORKERS = True
+
 # Lowering this helps catch more misses (esp. helmet) but can increase noise.
 # Keep it modest on CPU, and rely on the confirmation logic in app.py.
 CONFIDENCE_THRESHOLD = 0.35
@@ -69,23 +73,42 @@ HARDHAT_MAX_MEAN_SATURATION = 0.35
 ENABLE_EMAIL_ALERTS = True
 # Minimum seconds between email alerts (avoid spam)
 EMAIL_COOLDOWN_SEC = 60
+# Cameras that send email (names or ids, case-insensitive). Empty list = all cameras.
+# Override via .env EMAIL_ALERT_CAMERAS=camera 2,cam_xxx (comma-separated).
+EMAIL_ALERT_CAMERAS = ["camera 2"]
 
 # Same-person dedup: once reported, same person is not reported again while they stay in frame.
 # Distance as fraction of min(frame width, height) to treat as same person.
 # Higher = more movement allowed before treating as a new person.
 SAME_PERSON_THRESHOLD = 0.45
-# If we don't see a detection near a reported position for this many seconds, treat as "left frame";
-# then if they come back they can be reported again.
+# No person in any monitored zone for this many seconds = "left frame".
+# Same or new person can be reported again only after this clear gap.
 PERSON_LEFT_FRAME_SEC = 25
-# Recorded .mp4 demo: keep tracks for the whole file so the same scene is not re-reported.
-PERSON_LEFT_FRAME_SEC_FILE = 7200
+# Recorded .mp4: no person visible this many seconds of video before re-report.
+PERSON_LEFT_FRAME_SEC_FILE = 8.0
 # Demo video files play once (no loop). At most one PPE snapshot per file per run.
 ONE_PPE_SNAPSHOT_PER_VIDEO_FILE = False
 REPORTED_PERSON_IOU_THRESHOLD = 0.12
 # Min center distance (fraction of frame) to treat an unmatched box as a genuinely new person.
-NEW_PERSON_MIN_DISTANCE_FRAC = 0.5
+NEW_PERSON_MIN_DISTANCE_FRAC = 0.28
+# Stitched multi-clip videos: scene breaks reset vehicle dedup only (not per-person memory).
+# Per-person violations reset only when the monitored zone is empty for PERSON_LEFT_FRAME_SEC_*.
+ENABLE_SCENE_BREAK_RESET = True
+SCENE_BREAK_NO_PERSON_SEC = 2.0
+# Scene-break gaps do NOT clear reported persons — avoids repeat alerts in the same scene.
+CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK = False
+# Visual cut reset often causes repeat vehicle/machinery alerts on the same scene — off by default.
+ENABLE_SCENE_BREAK_VISUAL_RESET = False
+SCENE_BREAK_VISUAL_CORRELATION = 0.30
+# Min seconds between any two saves in the same scene (skipped when a new person violates).
+SCENE_MIN_SECONDS_BETWEEN_SAVES = 12
+# At most one "Vehicle detected" snapshot per scene segment (same loader/saw not repeated).
+SEGMENT_MAX_VEHICLE_VIOLATIONS = 1
 # After a person/PPE snapshot, block another for this long while known people remain visible.
-PERSON_SCENE_COOLDOWN_SEC = 45
+# Per-person mode: only applies when no new unreported persons are present.
+PERSON_SCENE_COOLDOWN_SEC = 5
+# Per-person violation tracking: one snapshot per person per run; new people in video get their own snapshot.
+PER_PERSON_VIOLATION_TRACKING = True
 REPORTED_PERSON_DUPLICATE_IOU_THRESHOLD = 0.7
 # Same-vehicle dedup: prevent repeated snapshots for the same moving vehicle.
 SAME_VEHICLE_THRESHOLD = 0.25

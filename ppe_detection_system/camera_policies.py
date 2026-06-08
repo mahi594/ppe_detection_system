@@ -213,6 +213,7 @@ def save_camera(camera_id=None, name="", source=0, location_name=""):
                         else (c.get("detail_violations_since") or "").strip()
                     ),
                     "hidden_violation_images": list(c.get("hidden_violation_images") or []),
+                    "active_area_id": (c.get("active_area_id") or "").strip(),
                 }
                 data["cameras"] = cameras
                 _save(data)
@@ -317,6 +318,44 @@ def get_areas(camera_id):
     data = _load()
     return [a for a in data.get("areas", []) if (a.get("camera_id") or "") == camera_id]
 
+
+def get_detection_areas(camera_id):
+    """
+    Areas used by run_demo_cameras / app.py for violations.
+    When active_area_id is set on the camera, only that linked zone applies.
+    """
+    cid = (camera_id or "").strip()
+    if not cid:
+        return []
+    areas = get_areas(cid)
+    cam = get_camera(cid)
+    active_id = ((cam or {}).get("active_area_id") or "").strip()
+    if active_id:
+        active = [a for a in areas if (a.get("id") or "") == active_id]
+        if active:
+            return active
+    return areas
+
+
+def set_active_area(camera_id, area_id):
+    """Mark which camera area is used for detection (from Camera Setup selection)."""
+    cid = (camera_id or "").strip()
+    aid = (area_id or "").strip()
+    if not cid or not aid:
+        return False
+    areas = get_areas(cid)
+    if not any((a.get("id") or "") == aid for a in areas):
+        return False
+    data = _load()
+    cameras = list(data.get("cameras", []))
+    i = _camera_index(cameras, cid)
+    if i < 0:
+        return False
+    cameras[i]["active_area_id"] = aid
+    data["cameras"] = cameras
+    _save(data)
+    return True
+
 def save_area(area_id=None, camera_id="", name="", bounds=None, rule="", location_area_id=None):
     """bounds: [x1, y1, x2, y2] normalized 0-1. rule: one of RULE_TYPES id."""
     data = _load()
@@ -354,8 +393,19 @@ def save_area(area_id=None, camera_id="", name="", bounds=None, rule="", locatio
     return new_id
 
 def delete_area(area_id):
+    aid = (area_id or "").strip()
     data = _load()
-    data["areas"] = [a for a in data.get("areas", []) if (a.get("id") or "") != area_id]
+    removed = None
+    for a in data.get("areas", []):
+        if (a.get("id") or "") == aid:
+            removed = a
+            break
+    data["areas"] = [a for a in data.get("areas", []) if (a.get("id") or "") != aid]
+    if removed:
+        cam_id = (removed.get("camera_id") or "").strip()
+        for i, cam in enumerate(data.get("cameras", [])):
+            if (cam.get("id") or "") == cam_id and (cam.get("active_area_id") or "") == aid:
+                data["cameras"][i]["active_area_id"] = ""
     _save(data)
 
 def get_policies_for_camera(camera_id):
@@ -363,16 +413,16 @@ def get_policies_for_camera(camera_id):
     cam = get_camera(camera_id)
     if not cam:
         return None
-    cam["areas"] = get_areas(camera_id)
+    cam["areas"] = get_detection_areas(camera_id)
     return cam
 
 
 def get_areas_for_location(location_name):
-    """Return area rules for the camera registered at this location name."""
+    """Return active detection areas for the camera registered at this location name."""
     loc = (location_name or "").strip()
     if not loc:
         return []
     for cam in get_cameras():
         if (cam.get("location_name") or "").strip() == loc:
-            return get_areas(cam.get("id") or "")
+            return get_detection_areas(cam.get("id") or "")
     return []

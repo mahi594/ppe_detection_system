@@ -255,8 +255,28 @@ def api_cameras():
             "hidden_violation_images": (cam or {}).get("hidden_violation_images") or [],
         })
 
+    if cam_id and "active_area_id" in data:
+        area_id = (data.get("active_area_id") or "").strip()
+        if not area_id:
+            return jsonify({"error": "active_area_id is required"}), 400
+        if not cam_policies.set_active_area(cam_id, area_id):
+            return jsonify({"error": "Camera or area not found"}), 404
+        cam = cam_policies.get_camera(cam_id)
+        return jsonify({
+            "ok": True,
+            "id": cam_id,
+            "active_area_id": (cam or {}).get("active_area_id") or "",
+        })
+
     name = (data.get("name") or "").strip()
-    if cam_id and not name and "name" not in data and "source" not in data and "location_name" not in data:
+    if (
+        cam_id
+        and not name
+        and "name" not in data
+        and "source" not in data
+        and "location_name" not in data
+        and "active_area_id" not in data
+    ):
         return jsonify({"error": "Nothing to save"}), 400
     source = data.get("source", 0) if "source" in data else None
     location_name = (data.get("location_name") or "").strip() if "location_name" in data else None
@@ -347,6 +367,26 @@ def api_camera_areas(camera_id):
         return err, code
     return jsonify(cam_policies.get_areas(camera_id or ""))
 
+
+@app.route("/api/camera-policies/cameras/<camera_id>/active-area", methods=["POST"])
+def api_set_active_area(camera_id):
+    """Set which linked zone is used for detection (Camera Setup selection)."""
+    err, code = require_admin()
+    if err is not None:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    area_id = (data.get("area_id") or "").strip()
+    if not area_id:
+        return jsonify({"error": "area_id is required"}), 400
+    if not cam_policies.set_active_area(camera_id or "", area_id):
+        return jsonify({"error": "Camera or area not found"}), 404
+    cam = cam_policies.get_camera(camera_id or "")
+    return jsonify({
+        "ok": True,
+        "active_area_id": (cam or {}).get("active_area_id") or "",
+    })
+
+
 @app.route("/api/camera-policies/areas", methods=["POST"])
 def api_save_area():
     err, code = require_admin()
@@ -367,6 +407,8 @@ def api_save_area():
         area_id, camera_id=camera_id, name=name, bounds=bounds, rule=rule,
         location_area_id=location_area_id,
     )
+    if data.get("set_active") and camera_id:
+        cam_policies.set_active_area(camera_id, new_id)
     return jsonify({"ok": True, "id": new_id})
 
 @app.route("/api/locations", methods=["GET", "POST"])

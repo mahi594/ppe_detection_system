@@ -8,6 +8,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import time
 from threading import RLock
 
 BASE_DIR = os.path.dirname(__file__)
@@ -16,6 +17,10 @@ VIOLATIONS_JSON = os.path.join(VIOLATIONS_DIR, "violations_data.json")  # legacy
 VIOLATIONS_DB = os.path.join(VIOLATIONS_DIR, "violations.db")
 _lock = RLock()
 _metadata_backfill_complete = False
+_camera_id_backfill_complete = False
+_last_disk_sync_at = 0.0
+DISK_SYNC_INTERVAL_SEC = 15
+SYNC_MIN_FILE_AGE_SEC = 3
 
 IMAGE_FILENAME_RE = re.compile(
     r"^violation_(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})(?:_[^/\\]+)*\.jpg$",
@@ -201,12 +206,13 @@ def _snapshot_is_person_restricted_area_overlay(frame):
     if cols.size == 0:
         return False
     title_span = (cols[-1] - cols[0] + 1) / float(max(w, 1))
-    if title_span > 0.15:
+    if title_span > 0.20:
         return False
-    # Person subtitle sits above PPE tag line (y≈88 vs y≈95 on 1080p frames).
-    person_line = frame[int(h * 0.078) : int(h * 0.092), int(w * 0.01) : int(w * 0.75)]
+    # Person subtitle is drawn at y≈88 on the saved frame (see save_violation_image).
+    person_line = frame[int(h * 0.10) : int(h * 0.22), int(w * 0.01) : int(w * 0.85)]
     orange = cv2.inRange(person_line, np.array([0, 130, 190]), np.array([60, 210, 255]))
-    return int(orange.sum()) > 150000
+    min_orange = max(8000, int(150000 * (h * w) / (1080 * 1920)))
+    return int(orange.sum()) > min_orange
 
 
 def infer_violation_flags_from_snapshot(image_path, location=None):
@@ -436,6 +442,19 @@ def _clip_for_image(image_basename):
     return clip_name if os.path.isfile(clip_path) else ""
 
 
+def _location_from_violation_filename(name):
+    """Turn main_gate in violation_..._main_gate_abc123.jpg into 'main gate'."""
+    stem, _ = os.path.splitext((name or "").strip())
+    parts = stem.split("_")
+    # violation, YYYY-MM-DD, HH-MM-SS, microsec, <location tokens...>, uuid6
+    if len(parts) < 6:
+        return ""
+    loc_parts = parts[4:-1]
+    if not loc_parts:
+        return ""
+    return " ".join(loc_parts)
+
+
 def sync_violations_from_disk():
     """Import violation images/clips saved on disk into the SQLite database."""
     with _lock:
@@ -460,8 +479,13 @@ def sync_violations_from_disk():
                         )
                         updated += 1
                     continue
-                dt = _datetime_from_image_match(match)
                 image_path = os.path.join(VIOLATIONS_DIR, name)
+                try:
+                    if (time.time() - os.path.getmtime(image_path)) < SYNC_MIN_FILE_AGE_SEC:
+                        continue
+                except OSError:
+                    continue
+                dt = _datetime_from_image_match(match)
                 image_blob, image_mime = _read_image_payload(image_path)
                 vid = _next_id(conn)
                 inferred = infer_violation_flags_from_snapshot(image_path)
@@ -475,6 +499,7 @@ def sync_violations_from_disk():
                     or build_violation_summary(nh, nv, ng, nm, pd)
                     or "Violation (imported)"
                 )
+                inferred_location = _location_from_violation_filename(name)
                 conn.execute(
                     """
                     INSERT INTO violations (
@@ -492,7 +517,7 @@ def sync_violations_from_disk():
                         int(ng),
                         int(nm),
                         int(pd),
-                        "",
+                        inferred_location,
                         clip,
                         PROCESS_CATEGORY_UNSAFE_ACT,
                         image_blob,
@@ -505,6 +530,85 @@ def sync_violations_from_disk():
         if imported:
             backfill_violation_metadata()
         return {"imported": imported, "updated": updated}
+
+
+def backfill_camera_ids():
+    """Attach camera_id to imported rows when location + rule type uniquely identifies one camera."""
+    try:
+        import camera_policies as cp
+    except ImportError:
+        return 0
+    updated = 0
+    with _lock:
+        _ensure_db()
+        with _get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT image, location, person_detected, violation_summary, no_helmet, no_vest
+                FROM violations
+                WHERE COALESCE(camera_id, '') = ''
+                """
+            ).fetchall()
+            for row in rows:
+                loc = (row["location"] or "").strip() or _location_from_violation_filename(row["image"])
+                if not loc:
+                    continue
+                cams_at_loc = [
+                    c for c in cp.get_cameras()
+                    if (c.get("location_name") or "").strip() == loc
+                ]
+                camera_id = ""
+                if len(cams_at_loc) == 1:
+                    camera_id = (cams_at_loc[0].get("id") or "").strip()
+                elif len(cams_at_loc) > 1:
+                    summary = (row["violation_summary"] or "").lower()
+                    person_hit = bool(row["person_detected"]) or "restricted area" in summary
+                    vehicle_hit = "vehicle" in summary
+                    ppe_hit = bool(row["no_helmet"] or row["no_vest"]) or "ppe" in summary or "helmet" in summary or "vest" in summary
+                    if not person_hit:
+                        image_path = os.path.join(VIOLATIONS_DIR, row["image"])
+                        try:
+                            import cv2
+                            frame = cv2.imread(image_path)
+                            if frame is not None and _snapshot_is_person_restricted_area_overlay(frame):
+                                person_hit = True
+                        except Exception:
+                            pass
+                    if not (person_hit or vehicle_hit or ppe_hit):
+                        inferred = infer_violation_flags_from_snapshot(
+                            os.path.join(VIOLATIONS_DIR, row["image"]),
+                            location=loc,
+                        )
+                        if inferred:
+                            person_hit = bool(inferred.get("person_detected"))
+                            vehicle_hit = "vehicle" in (inferred.get("violation_summary") or "").lower()
+                            ppe_hit = bool(
+                                inferred.get("no_helmet")
+                                or inferred.get("no_vest")
+                                or inferred.get("no_glasses")
+                                or inferred.get("no_mask")
+                            )
+                    matches = []
+                    for cam in cams_at_loc:
+                        cid = (cam.get("id") or "").strip()
+                        rules = {a.get("rule") for a in cp.get_areas(cid)}
+                        if person_hit and "person_detected" in rules:
+                            matches.append(cid)
+                        elif vehicle_hit and "vehicle_detected" in rules:
+                            matches.append(cid)
+                        elif ppe_hit and not person_hit and not vehicle_hit and "ppe" in rules:
+                            matches.append(cid)
+                    if len(matches) == 1:
+                        camera_id = matches[0]
+                if not camera_id:
+                    continue
+                conn.execute(
+                    "UPDATE violations SET camera_id = ?, location = ? WHERE image = ?",
+                    (camera_id, loc, row["image"]),
+                )
+                updated += 1
+            conn.commit()
+    return updated
 
 
 def _next_id(conn):
@@ -524,8 +628,19 @@ def _next_id(conn):
     return f"VID{next_num:03d}"
 
 
+def _clip_file_on_disk(clip_basename):
+    """True when the recorded clip file exists in violations/."""
+    name = (clip_basename or "").strip()
+    if not name:
+        return False
+    return os.path.isfile(os.path.join(VIOLATIONS_DIR, name))
+
+
 def _row_to_violation(row):
     process_category = normalize_process_category(row["process_category"] if "process_category" in row.keys() else None)
+    clip = (row["clip"] or "").strip()
+    if clip and not _clip_file_on_disk(clip):
+        clip = ""
     return {
         "id": row["id"],
         "datetime": row["datetime"],
@@ -538,7 +653,7 @@ def _row_to_violation(row):
         "violation_summary": (row["violation_summary"] or "").strip() if "violation_summary" in row.keys() else "",
         "location": row["location"] or "",
         "camera_id": (row["camera_id"] or "").strip() if "camera_id" in row.keys() else "",
-        "clip": row["clip"] or "",
+        "clip": clip,
         "process_category": process_category,
         "process_category_label": PROCESS_CATEGORY_LABELS.get(process_category, "Unsafe Act"),
     }
@@ -570,7 +685,8 @@ def add_violation(
         image_blob, image_mime = _read_image_payload(image_path or os.path.join(VIOLATIONS_DIR, image_basename))
         with _get_connection() as conn:
             _init_db(conn)
-            vid = _next_id(conn)
+            new_location = (location or "").strip()
+            new_camera_id = (camera_id or "").strip()
             row_vals = (
                 datetime_str,
                 int(bool(no_helmet)),
@@ -578,26 +694,36 @@ def add_violation(
                 int(bool(no_glasses)),
                 int(bool(no_mask)),
                 int(bool(person_detected)),
-                (location or "").strip(),
-                (camera_id or "").strip(),
+                new_location,
+                new_camera_id,
                 (clip or "").strip(),
                 normalize_process_category(process_category),
                 image_blob,
                 image_mime,
                 (summary or "").strip(),
             )
-            try:
-                conn.execute(
-                    """
-                    INSERT INTO violations (
-                        id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
-                        person_detected, location, camera_id, clip, process_category,
-                        image_blob, image_mime, violation_summary
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (vid, datetime_str, image_basename) + row_vals[1:],
+            existing = conn.execute(
+                "SELECT camera_id, location FROM violations WHERE image = ? LIMIT 1",
+                (image_basename,),
+            ).fetchone()
+            if existing:
+                merged_location = new_location or (existing["location"] or "").strip()
+                merged_camera = new_camera_id or (existing["camera_id"] or "").strip()
+                row_vals = (
+                    row_vals[0],
+                    row_vals[1],
+                    row_vals[2],
+                    row_vals[3],
+                    row_vals[4],
+                    row_vals[5],
+                    merged_location,
+                    merged_camera,
+                    row_vals[8],
+                    row_vals[9],
+                    row_vals[10],
+                    row_vals[11],
+                    row_vals[12],
                 )
-            except sqlite3.IntegrityError:
                 conn.execute(
                     """
                     UPDATE violations
@@ -608,6 +734,30 @@ def add_violation(
                     """,
                     row_vals + (image_basename,),
                 )
+            else:
+                vid = _next_id(conn)
+                try:
+                    conn.execute(
+                        """
+                        INSERT INTO violations (
+                            id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
+                            person_detected, location, camera_id, clip, process_category,
+                            image_blob, image_mime, violation_summary
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (vid, datetime_str, image_basename) + row_vals[1:],
+                    )
+                except sqlite3.IntegrityError:
+                    conn.execute(
+                        """
+                        UPDATE violations
+                        SET datetime = ?, no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
+                            person_detected = ?, location = ?, camera_id = ?, clip = ?,
+                            process_category = ?, image_blob = ?, image_mime = ?, violation_summary = ?
+                        WHERE image = ?
+                        """,
+                        row_vals + (image_basename,),
+                    )
             conn.commit()
 
 
@@ -745,11 +895,18 @@ def _get_all_raw():
 
 def get_all_violations(locations=None):
     """Return list of violation records (newest first)."""
-    global _metadata_backfill_complete
-    sync_result = sync_violations_from_disk()
+    global _metadata_backfill_complete, _camera_id_backfill_complete, _last_disk_sync_at
+    now = time.time()
+    sync_result = {"imported": 0, "updated": 0}
+    if now - _last_disk_sync_at >= DISK_SYNC_INTERVAL_SEC:
+        sync_result = sync_violations_from_disk()
+        _last_disk_sync_at = now
     if not _metadata_backfill_complete or sync_result.get("imported"):
         backfill_violation_metadata()
         _metadata_backfill_complete = True
+    if not _camera_id_backfill_complete or sync_result.get("imported"):
+        backfill_camera_ids()
+        _camera_id_backfill_complete = True
     items = _get_all_raw()
     if not locations:
         return items

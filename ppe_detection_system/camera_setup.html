@@ -157,12 +157,25 @@
       font-size: 0.85rem;
     }
     .area-item:last-child { border-bottom: none; }
+    .area-violation-hint {
+      margin: 0.35rem 0 0;
+      font-size: 0.82rem;
+      color: var(--accent, #5b9cf5);
+    }
     .rule-badge {
       font-size: 0.72rem;
       padding: 0.12rem 0.35rem;
       border-radius: 6px;
       background: rgba(0,212,170,0.2);
       color: var(--accent);
+    }
+    .active-area-badge {
+      font-size: 0.72rem;
+      padding: 0.12rem 0.35rem;
+      border-radius: 6px;
+      background: rgba(91,156,245,0.25);
+      color: #5b9cf5;
+      margin-left: 0.35rem;
     }
     .empty { color: var(--muted); padding: 0.75rem; text-align: center; font-size: 0.88rem; }
     .modal-backdrop {
@@ -274,6 +287,19 @@
     let areasByCamera = {};
     let masterLocations = [];
     let templatesByLocation = {};
+    let ruleTypes = [];
+
+    const AREA_PICK_KEY = (camId) => "ppe_area_pick_" + camId;
+
+    function ruleLabel(ruleId) {
+      const r = ruleTypes.find(x => x.id === ruleId);
+      return r ? r.label : (ruleId || "—");
+    }
+
+    async function loadRuleTypes() {
+      const res = await fetch(API + "/api/camera-policies/rule-types", { credentials: "same-origin" });
+      ruleTypes = res.ok ? await res.json() : [];
+    }
 
     function esc(s) {
       const d = document.createElement("div");
@@ -336,21 +362,95 @@
       }
       let html = '<option value="">— Select area —</option>';
       templates.forEach(t => {
-        html += `<option value="${esc(t.id)}"${t.id === selectedId ? " selected" : ""}>${esc(t.name)} (${esc(t.rule)})</option>`;
+        const label = ruleLabel(t.rule);
+        html += `<option value="${esc(t.id)}"${t.id === selectedId ? " selected" : ""}>${esc(t.name)} — ${esc(label)}</option>`;
       });
       return html;
     }
 
-    function renderAreasList(camId, areas) {
+    function updateAreaViolationHint(camId) {
+      const cam = cameras.find(c => c.id === camId);
+      const hint = document.querySelector(`.area-violation-hint[data-cam-id="${camId}"]`);
+      const pick = document.querySelector(`.area-pick[data-cam-id="${camId}"]`);
+      if (!hint || !pick || !cam) return;
+      const loc = (cam.location_name || "").trim();
+      const templates = templatesByLocation[(loc || "").toLowerCase()] || [];
+      const tpl = templates.find(t => t.id === pick.value);
+      hint.textContent = tpl
+        ? `Violation type for this zone: ${ruleLabel(tpl.rule)}`
+        : "Select a zone — its violation type will show here.";
+    }
+
+    async function setActiveDetectionArea(camId, areaId) {
+      const postJson = async (url, body) => fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(body),
+      });
+      let res = await postJson(
+        API + "/api/camera-policies/cameras/" + encodeURIComponent(camId) + "/active-area",
+        { area_id: areaId }
+      );
+      if (res.status === 404) {
+        res = await postJson(API + "/api/camera-policies/cameras", {
+          id: camId,
+          active_area_id: areaId,
+        });
+      }
+      const { data } = await parseApiResponse(res);
+      if (!res.ok) {
+        const hint = res.status === 404
+          ? " Restart server.py (python server.py) and try again."
+          : "";
+        alert((data.error || "Could not set active zone for detection.") + hint);
+        return false;
+      }
+      const cam = cameras.find(c => c.id === camId);
+      if (cam) cam.active_area_id = areaId;
+      const linked = (areasByCamera[camId] || []).find(a => a.id === areaId);
+      if (linked && linked.location_area_id) {
+        localStorage.setItem(AREA_PICK_KEY(camId), linked.location_area_id);
+      }
+      await renderCameras();
+      return true;
+    }
+
+    function bindAreaPickers() {
+      document.querySelectorAll(".area-pick").forEach(sel => {
+        if (sel.dataset.bound === "1") return;
+        sel.dataset.bound = "1";
+        const camId = sel.getAttribute("data-cam-id");
+        sel.addEventListener("change", async () => {
+          const templateId = sel.value;
+          localStorage.setItem(AREA_PICK_KEY(camId), templateId);
+          updateAreaViolationHint(camId);
+          const linked = (areasByCamera[camId] || []).find(a => a.location_area_id === templateId);
+          if (linked) {
+            await setActiveDetectionArea(camId, linked.id);
+          }
+        });
+        updateAreaViolationHint(camId);
+      });
+    }
+
+    function renderAreasList(camId, areas, activeAreaId) {
       if (!areas.length) {
         return '<p class="field-hint" style="margin:0;">No areas linked yet. Use the form above to add one.</p>';
       }
       return areas.map(a => {
         const b = a.bounds || [0, 0, 1, 1];
         const boundsStr = [b[0], b[1], b[2], b[3]].map(x => Math.round(x * 100)).join("%, ") + "%";
+        const isActive = a.id === activeAreaId;
         return `<div class="area-item" data-area-id="${esc(a.id)}">
-          <span><strong>${esc(a.name)}</strong> <span class="rule-badge">${esc(a.rule)}</span> — bounds ${boundsStr}</span>
           <span>
+            <strong>${esc(a.name)}</strong>
+            <span class="rule-badge">${esc(ruleLabel(a.rule))}</span>
+            ${isActive ? '<span class="active-area-badge">Active for detection</span>' : ""}
+            — bounds ${boundsStr}
+          </span>
+          <span>
+            ${isActive ? "" : `<button type="button" class="btn" data-use-area="${esc(a.id)}" data-cam-id="${esc(camId)}">Use for detection</button>`}
             <button type="button" class="btn btn-danger" data-delete-area="${esc(a.id)}" data-cam-id="${esc(camId)}">Remove</button>
           </span>
         </div>`;
@@ -368,6 +468,11 @@
         const areas = areasByCamera[c.id] || [];
         const loc = (c.location_name || "").trim();
         const templates = loc ? await fetchLocationAreaTemplates(loc) : [];
+        const activeAreaId = (c.active_area_id || "").trim();
+        const activeLinked = areas.find(a => a.id === activeAreaId);
+        const savedPick = (activeLinked && activeLinked.location_area_id)
+          || localStorage.getItem(AREA_PICK_KEY(c.id))
+          || "";
         const hint = !loc
           ? "Set a location on this camera (Edit) before adding areas."
           : (!templates.length
@@ -393,8 +498,9 @@
               <div class="form-field">
                 <label>Area</label>
                 <select class="area-pick" data-cam-id="${esc(c.id)}" ${!loc || !templates.length ? "disabled" : ""}>
-                  ${buildAreaDropdownOptions(templates, "")}
+                  ${buildAreaDropdownOptions(templates, savedPick)}
                 </select>
+                <p class="area-violation-hint" data-cam-id="${esc(c.id)}"></p>
               </div>
               <div class="form-field"><label>x1%</label><input type="number" class="bound-x1" min="0" max="100" value="0"></div>
               <div class="form-field"><label>y1%</label><input type="number" class="bound-y1" min="0" max="100" value="0"></div>
@@ -403,11 +509,13 @@
               <button type="button" class="btn btn-primary add-area-btn" data-cam-id="${esc(c.id)}" ${!loc || !templates.length ? "disabled" : ""}>Add area</button>
             </div>
             <p class="field-hint">${hint}</p>
-            <div class="areas-list">${renderAreasList(c.id, areas)}</div>
+            <p class="field-hint" style="margin:0.25rem 0 0.5rem;">Detection uses the zone marked <strong>Active for detection</strong> (or the area you select in the dropdown if it is already linked).</p>
+            <div class="areas-list">${renderAreasList(c.id, areas, activeAreaId)}</div>
           </div>
         </div>`;
       }
       el.innerHTML = html;
+      bindAreaPickers();
     }
 
     async function addAreaForCamera(camId) {
@@ -441,9 +549,11 @@
           rule: tpl.rule,
           bounds: [x1, y1, x2, y2],
           location_area_id: tpl.id,
+          set_active: true,
         }),
       });
       if (!res.ok) { alert("Failed to add area"); return; }
+      localStorage.setItem(AREA_PICK_KEY(camId), tpl.id);
       templatesByLocation = {};
       await loadCameras();
     }
@@ -525,6 +635,14 @@
         await addAreaForCamera(addBtn.getAttribute("data-cam-id"));
         return;
       }
+      const useArea = e.target.closest("[data-use-area]");
+      if (useArea) {
+        await setActiveDetectionArea(
+          useArea.getAttribute("data-cam-id"),
+          useArea.getAttribute("data-use-area")
+        );
+        return;
+      }
       const delArea = e.target.closest("[data-delete-area]");
       if (delArea) {
         await deleteArea(delArea.getAttribute("data-delete-area"));
@@ -562,7 +680,7 @@
       if (e.target.id === "cameraModal") e.target.style.display = "none";
     };
 
-    loadMasterLocations().then(() => loadCameras());
+    loadRuleTypes().then(() => loadMasterLocations()).then(() => loadCameras());
   </script>
 </body>
 </html>

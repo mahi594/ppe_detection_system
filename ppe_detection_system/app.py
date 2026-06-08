@@ -97,6 +97,14 @@ from config import (
     REPORTED_PERSON_IOU_THRESHOLD,
     NEW_PERSON_MIN_DISTANCE_FRAC,
     PERSON_SCENE_COOLDOWN_SEC,
+    PER_PERSON_VIOLATION_TRACKING,
+    ENABLE_SCENE_BREAK_RESET,
+    SCENE_BREAK_NO_PERSON_SEC,
+    ENABLE_SCENE_BREAK_VISUAL_RESET,
+    SCENE_BREAK_VISUAL_CORRELATION,
+    SCENE_MIN_SECONDS_BETWEEN_SAVES,
+    SEGMENT_MAX_VEHICLE_VIOLATIONS,
+    CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK,
     REPORTED_PERSON_DUPLICATE_IOU_THRESHOLD,
     SAME_VEHICLE_THRESHOLD,
     VEHICLE_LEFT_FRAME_SEC,
@@ -107,6 +115,7 @@ from config import (
 )
 import os
 import re
+import signal
 import time
 import uuid
 import queue
@@ -199,7 +208,9 @@ VEHICLE_CLASS_KEYWORDS = [
 PERSON_DETECTED_VIOLATION_LABEL = "Violation - person is detected in the restricted area"
 VEHICLE_DETECTED_VIOLATION_LABEL = "Vehicle detected"
 POSITIVE_HARDHAT_KEYWORDS = ["hardhat", "hard hat", "helmet"]
+POSITIVE_VEST_KEYWORDS = ["safety vest", "vest", "high-vis", "high vis"]
 NEGATIVE_PPE_KEYWORDS = ["no ", "no-", "no_", "without", "missing"]
+POSITIVE_VEST_MIN_CONFIDENCE = 0.4
 
 
 def _normalize_label(label):
@@ -214,6 +225,163 @@ def _is_negative_ppe_label(label):
 def _is_positive_hardhat_label(label):
     label = _normalize_label(label)
     return any(token in label for token in POSITIVE_HARDHAT_KEYWORDS) and not _is_negative_ppe_label(label)
+
+
+def _is_positive_vest_label(label):
+    label = _normalize_label(label)
+    if _is_negative_ppe_label(label):
+        return False
+    return any(token in label for token in POSITIVE_VEST_KEYWORDS)
+
+
+def _torso_region_for_person(person_box):
+    """Middle body region for vest checks."""
+    x1, y1, x2, y2 = person_box
+    height = max(1.0, y2 - y1)
+    return (x1, y1 + height * 0.2, x2, y1 + height * 0.85)
+
+
+def _face_region_for_person(person_box):
+    """Upper face region for mask/glasses checks."""
+    x1, y1, x2, y2 = person_box
+    height = max(1.0, y2 - y1)
+    return (x1 + (x2 - x1) * 0.15, y1 + height * 0.08, x2 - (x2 - x1) * 0.15, y1 + height * 0.42)
+
+
+def _region_for_violation_key(key, person_box):
+    if key == "no_helmet":
+        return _head_region_for_person(person_box)
+    if key == "no_vest":
+        return _torso_region_for_person(person_box)
+    return _face_region_for_person(person_box)
+
+
+def _detection_overlaps_region(detection_box, region, min_frac=0.25):
+    inter = _intersection_area(detection_box, region)
+    det_area = _box_area(detection_box)
+    if det_area <= 0:
+        return False
+    return (inter / det_area) >= min_frac
+
+
+def _person_has_confident_hardhat(person, hardhat_detections):
+    head = _head_region_for_person(person["box"])
+    for hardhat in hardhat_detections:
+        if hardhat["confidence"] < HARDHAT_MIN_CONFIDENCE:
+            continue
+        if _detection_overlaps_region(hardhat["box"], head):
+            return True
+    return False
+
+
+def _person_has_confident_vest(person, detections):
+    torso = _torso_region_for_person(person["box"])
+    for det in detections:
+        if not _is_positive_vest_label(det["label"]):
+            continue
+        if det["confidence"] < POSITIVE_VEST_MIN_CONFIDENCE:
+            continue
+        if _detection_overlaps_region(det["box"], torso):
+            return True
+    return False
+
+
+def get_violation_types_for_person(person, detections, frame=None):
+    """PPE violation flags for one person only (not whole frame)."""
+    no_helmet = no_vest = no_glasses = no_mask = False
+    runtime_notes = []
+    if not person:
+        return no_helmet, no_vest, no_glasses, no_mask, runtime_notes
+
+    person_box = person["box"]
+    hardhat_detections = [d for d in detections if _is_positive_hardhat_label(d["label"])]
+    has_hardhat = _person_has_confident_hardhat(person, hardhat_detections)
+    has_vest = _person_has_confident_vest(person, detections)
+
+    for detection in detections:
+        label = detection["label"]
+        conf = detection["confidence"]
+        box = detection["box"]
+        for key, keywords in VIOLATION_CLASS_MAP.items():
+            if not any(kw in label for kw in keywords):
+                continue
+            region = _region_for_violation_key(key, person_box)
+            if not _detection_overlaps_region(box, region):
+                continue
+            if key == "no_helmet" and conf >= NO_HELMET_MIN_CONFIDENCE:
+                no_helmet = True
+            elif key == "no_vest" and conf >= NO_VEST_MIN_CONFIDENCE:
+                no_vest = True
+            elif key == "no_glasses" and conf >= NO_GLASSES_MIN_CONFIDENCE:
+                no_glasses = True
+            elif key == "no_mask" and conf >= NO_MASK_MIN_CONFIDENCE:
+                no_mask = True
+
+    if has_hardhat:
+        no_helmet = False
+    elif frame is not None and not has_hardhat:
+        if _person_has_suspicious_hardhat(frame, person, hardhat_detections):
+            no_helmet = True
+            runtime_notes.append("Helmet override: suspicious hardhat on person")
+
+    if has_vest:
+        no_vest = False
+
+    return no_helmet, no_vest, no_glasses, no_mask, runtime_notes
+
+
+def get_zone_ppe_violations(zone_persons, detections, frame=None):
+    """
+    Aggregate PPE flags across people in zone (OR per flag).
+    Returns flags plus list of persons who have any PPE violation.
+    """
+    no_helmet = no_vest = no_glasses = no_mask = False
+    all_notes = []
+    violators = []
+    for person in zone_persons or []:
+        nh, nv, ng, nm, notes = get_violation_types_for_person(person, detections, frame)
+        if nh or nv or ng or nm:
+            violators.append(person)
+            no_helmet = no_helmet or nh
+            no_vest = no_vest or nv
+            no_glasses = no_glasses or ng
+            no_mask = no_mask or nm
+            all_notes.extend(notes)
+    return no_helmet, no_vest, no_glasses, no_mask, violators, all_notes
+
+
+def person_has_ppe_violation(person, detections, frame=None):
+    nh, nv, ng, nm, _ = get_violation_types_for_person(person, detections, frame)
+    return nh or nv or ng or nm
+
+
+def _frame_scene_signature(frame, size=(64, 64)):
+    """Compact color histogram for scene-change detection between stitched clips."""
+    small = cv2.resize(frame, size)
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    hist = cv2.calcHist([hsv], [0, 1], None, [16, 16], [0, 180, 0, 256])
+    cv2.normalize(hist, hist)
+    return hist
+
+
+def _scene_histogram_similarity(sig_a, sig_b):
+    return float(cv2.compareHist(sig_a, sig_b, cv2.HISTCMP_CORREL))
+
+
+def _clear_confirmation_histories(
+    helmet_history,
+    vest_history,
+    mask_history,
+    glasses_history,
+    person_detected_history,
+    vehicle_detected_history,
+):
+    helmet_history.clear()
+    vest_history.clear()
+    mask_history.clear()
+    glasses_history.clear()
+    person_detected_history.clear()
+    vehicle_detected_history.clear()
 
 
 def extract_detections(results):
@@ -342,62 +510,17 @@ def frame_has_person(results):
     return False
 
 def get_violation_types_from_results(results, frame=None):
-    """Extract no_helmet, no_vest, no_glasses, no_mask from detections plus runtime heuristics."""
-    no_helmet, no_vest, no_glasses, no_mask = False, False, False, False
-    runtime_notes = []
+    """Frame-level PPE flags: OR across all detected persons (per-person logic)."""
     detections = extract_detections(results)
-    if not detections:
-        return no_helmet, no_vest, no_glasses, no_mask, runtime_notes
-    for detection in detections:
-        label = detection["label"]
-        conf = detection["confidence"]
-        for key, keywords in VIOLATION_CLASS_MAP.items():
-            if any(kw in label for kw in keywords):
-                if key == "no_helmet":
-                    if conf >= NO_HELMET_MIN_CONFIDENCE:
-                        no_helmet = True
-                elif key == "no_vest":
-                    if conf >= NO_VEST_MIN_CONFIDENCE:
-                        no_vest = True
-                elif key == "no_glasses":
-                    if conf >= NO_GLASSES_MIN_CONFIDENCE:
-                        no_glasses = True
-                elif key == "no_mask":
-                    if conf >= NO_MASK_MIN_CONFIDENCE:
-                        no_mask = True
-    # Fallback: infer from first class name if no match yet
-    if not (no_helmet or no_vest or no_glasses or no_mask):
-        first_name = detections[0]["label"]
-        if "helmet" in first_name and _is_negative_ppe_label(first_name):
-            no_helmet = True
-        if "vest" in first_name and _is_negative_ppe_label(first_name):
-            no_vest = True
-        if (("glass" in first_name or "goggle" in first_name or "eye" in first_name)
-                and _is_negative_ppe_label(first_name)):
-            no_glasses = True
-        if "mask" in first_name and _is_negative_ppe_label(first_name):
-            no_mask = True
-
-    # Runtime override for a common edge case: bald heads or exposed skin misread as "Hardhat".
-    # We only override when a positive hardhat detection overlaps a person's head and all matched
-    # hardhat boxes look like skin-toned bare head rather than colored PPE.
-    if frame is not None and not no_helmet:
-        person_detections = [
-            d for d in detections
-            if d["confidence"] >= PERSON_MIN_CONFIDENCE and any(kw in d["label"] for kw in PERSON_CLASS_KEYWORDS)
-        ]
-        hardhat_detections = [d for d in detections if _is_positive_hardhat_label(d["label"])]
-        suspicious_persons = sum(
-            1 for person in person_detections
-            if _person_has_suspicious_hardhat(frame, person, hardhat_detections)
-        )
-        if suspicious_persons:
-            no_helmet = True
-            runtime_notes.append("Helmet override: suspicious hardhat detection")
-
-    if no_helmet and no_vest and not no_glasses:
-        no_glasses = True
-    return no_helmet, no_vest, no_glasses, no_mask, runtime_notes
+    zone_persons = [
+        d for d in detections
+        if d["confidence"] >= PERSON_MIN_CONFIDENCE
+        and any(kw in d["label"] for kw in PERSON_CLASS_KEYWORDS)
+    ]
+    if not zone_persons:
+        return False, False, False, False, []
+    nh, nv, ng, nm, _violators, notes = get_zone_ppe_violations(zone_persons, detections, frame)
+    return nh, nv, ng, nm, notes
 
 def _box_iou(box_a, box_b): #How much two boxes overlap (0 = none, 1 = same box).
     inter = _intersection_area(box_a, box_b)
@@ -455,30 +578,114 @@ def _person_center_in_bounds(person_box, bounds, frame_w, frame_h):
     return bx1 <= cx <= bx2 and by1 <= cy <= by2
 
 
+def _normalized_zone_area(bounds):
+    """Area of a zone in normalized 0–1 coordinates."""
+    bx1, by1, bx2, by2 = [float(b) for b in (bounds or [0, 0, 1, 1])[:4]]
+    return max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
+
+
 def get_area_rule_for_person(person_box, areas, frame_w, frame_h):
     """
     Decide which rule applies to a person based on camera setup zones.
-    person_detected zones take priority over PPE zones.
+    Detection uses the camera's active zone from Camera Setup when set.
+    When multiple zones overlap, the smallest containing zone wins.
     """
     if not areas:
         return "ppe"
-    in_person_zone = False
-    in_ppe_zone = False
+    matches = []
     for area in areas:
         bounds = area.get("bounds") or [0, 0, 1, 1]
         rule = (area.get("rule") or "ppe").strip().lower()
         if not _person_center_in_bounds(person_box, bounds, frame_w, frame_h):
             continue
-        if rule == "person_detected":
-            in_person_zone = True
-        elif rule in ("ppe", "vehicle_detected", "person_out_of_lane"):
-            # vehicle_detected zones still run PPE checks on people in the zone
-            in_ppe_zone = True
-    if in_person_zone:
-        return "person_detected"
-    if in_ppe_zone:
+        if rule not in ("ppe", "person_detected", "vehicle_detected", "person_out_of_lane"):
+            continue
+        matches.append((rule, _normalized_zone_area(bounds)))
+    if not matches:
+        return "none"
+    min_area = min(a for _, a in matches)
+    tied = [rule for rule, area in matches if abs(area - min_area) < 1e-9]
+    if "ppe" in tied:
         return "ppe"
-    return "none"
+    if "person_detected" in tied:
+        return "person_detected"
+    if "vehicle_detected" in tied:
+        return "ppe"
+    return tied[0]
+
+
+def get_area_names_for_box(box, areas, frame_w, frame_h, rules=None):
+    """Return area names whose bounds contain the center of the given box."""
+    if not areas or box is None:
+        return []
+    rules_set = None
+    if rules is not None:
+        rules_set = {r.strip().lower() for r in rules}
+    names = []
+    for area in areas:
+        rule = (area.get("rule") or "ppe").strip().lower()
+        if rules_set is not None and rule not in rules_set:
+            continue
+        bounds = area.get("bounds") or [0, 0, 1, 1]
+        if _person_center_in_bounds(box, bounds, frame_w, frame_h):
+            n = (area.get("name") or "Area").strip() or "Area"
+            if n not in names:
+                names.append(n)
+    return names
+
+
+def format_violation_area_names(
+    camera_areas,
+    frame_w,
+    frame_h,
+    results,
+    primary_person,
+    vehicle_detected,
+    person_detected,
+    ppe_violation,
+):
+    """Human-readable zone(s) for email alerts."""
+    if not camera_areas:
+        return "Full frame"
+    names = []
+    if vehicle_detected:
+        for vehicle in get_vehicle_detections(results):
+            for n in get_area_names_for_box(
+                vehicle["box"],
+                camera_areas,
+                frame_w,
+                frame_h,
+                rules=("vehicle_detected",),
+            ):
+                if n not in names:
+                    names.append(n)
+    if person_detected and primary_person:
+        for n in get_area_names_for_box(
+            primary_person["box"],
+            camera_areas,
+            frame_w,
+            frame_h,
+            rules=("person_detected",),
+        ):
+            if n not in names:
+                names.append(n)
+    if ppe_violation and primary_person:
+        for n in get_area_names_for_box(
+            primary_person["box"],
+            camera_areas,
+            frame_w,
+            frame_h,
+            rules=("ppe", "vehicle_detected", "person_out_of_lane"),
+        ):
+            if n not in names:
+                names.append(n)
+    if vehicle_detected and not names:
+        for area in camera_areas:
+            if (area.get("rule") or "").strip().lower() == "vehicle_detected":
+                n = (area.get("name") or "Area").strip() or "Area"
+                if n not in names:
+                    names.append(n)
+    return ", ".join(names) if names else "Not specified"
 
 
 def get_vehicle_detections(results):
@@ -529,7 +736,30 @@ def frame_has_vehicle_in_areas(results, areas, frame_w, frame_h):
     return False
 
 
-def _person_matches_tracked(person_detection, tracked_list, frame_width, frame_height, threshold_frac, left_frame_sec):
+def get_monitored_zone_persons(person_detections, areas, frame_w, frame_h):
+    """Persons inside configured ppe / person_detected / vehicle_detected zones."""
+    persons = list(person_detections or [])
+    if not persons:
+        return []
+    if not areas:
+        return persons
+    matched = []
+    for person in persons:
+        rule = get_area_rule_for_person(person["box"], areas, frame_w, frame_h)
+        if rule in ("ppe", "person_detected", "vehicle_detected"):
+            matched.append(person)
+    return matched
+
+
+def _person_matches_tracked(
+    person_detection,
+    tracked_list,
+    frame_width,
+    frame_height,
+    threshold_frac,
+    left_frame_sec=None,
+    ignore_stale=True,
+):
     """True when this person box matches someone already reported and still active."""
     if person_detection is None:
         return False
@@ -537,7 +767,11 @@ def _person_matches_tracked(person_detection, tracked_list, frame_width, frame_h
     dist_limit = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
     current_box = person_detection["box"]
     for tracked in tracked_list:
-        if now - tracked["last_seen"] > left_frame_sec:
+        if (
+            not ignore_stale
+            and left_frame_sec
+            and now - tracked.get("last_seen", 0) > left_frame_sec
+        ):
             continue
         tracked_box = tracked["box"]
         iou = _box_iou(current_box, tracked_box)
@@ -547,11 +781,18 @@ def _person_matches_tracked(person_detection, tracked_list, frame_width, frame_h
     return False
 
 
-def refresh_reported_persons(person_detections, reported_list, frame_width, frame_height, threshold_frac, left_frame_sec):
-    """Drop expired tracks and update positions for persons still in frame."""
+def refresh_reported_persons(
+    person_detections,
+    reported_list,
+    frame_width,
+    frame_height,
+    threshold_frac,
+    left_frame_sec=None,
+):
+    """Update positions for matching reported tracks. Tracks are cleared only when the zone is empty."""
     now = time.time()
     dist_limit = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
-    active = [t for t in reported_list if now - t["last_seen"] <= left_frame_sec]
+    active = [dict(t) for t in reported_list]
     matched_indices = set()
 
     for person in person_detections or []:
@@ -573,9 +814,19 @@ def refresh_reported_persons(person_detections, reported_list, frame_width, fram
             active[best_idx]["last_seen"] = now
             active[best_idx]["box"] = current_box
             active[best_idx]["confidence"] = person["confidence"]
+            active[best_idx]["violation_saved"] = True
             matched_indices.add(best_idx)
 
     return active
+
+
+def clear_reported_persons_if_zone_empty(reported_list, zone_empty_since, clear_after_sec, loop_now):
+    """Drop all reported persons only after no one has been in a monitored zone long enough."""
+    if not reported_list or zone_empty_since is None:
+        return reported_list
+    if (loop_now - zone_empty_since) >= clear_after_sec:
+        return []
+    return reported_list
 
 
 def get_persons_for_area_rule(person_detections, areas, frame_w, frame_h, rule):
@@ -607,7 +858,7 @@ def get_genuinely_unreported_persons(
     if not persons:
         return []
     now = time.time()
-    active = [t for t in reported_list if now - t["last_seen"] <= left_frame_sec]
+    active = list(reported_list)
     if not active:
         return persons
 
@@ -615,13 +866,92 @@ def get_genuinely_unreported_persons(
     genuinely = []
     for person in persons:
         if _person_matches_tracked(
-            person, active, frame_width, frame_height, threshold_frac, left_frame_sec
+            person, active, frame_width, frame_height, threshold_frac, left_frame_sec, ignore_stale=True
         ):
             continue
         min_dist = min(_center_distance(person["box"], t["box"]) for t in active)
         if min_dist >= new_dist_min:
             genuinely.append(person)
     return genuinely
+
+
+def _person_near_reported_violation(person, reported_list, frame_width, frame_height, threshold_frac):
+    """True when this box is near someone who already received a violation snapshot."""
+    saved = [t for t in (reported_list or []) if t.get("violation_saved")]
+    if not saved:
+        return False
+    dist_limit = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
+    box = person["box"]
+    for tracked in saved:
+        tracked_box = tracked["box"]
+        if _box_iou(box, tracked_box) >= REPORTED_PERSON_IOU_THRESHOLD:
+            return True
+        if _center_distance(box, tracked_box) <= dist_limit:
+            return True
+    return False
+
+
+def expand_persons_near_anchors(anchor_persons, all_persons, frame_width, frame_height, threshold_frac):
+    """Include extra person boxes that sit on/near an anchor (duplicate YOLO detections)."""
+    anchors = list(anchor_persons or [])
+    if not anchors:
+        return anchors
+    dist_limit = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
+    marked = list(anchors)
+    for person in all_persons or []:
+        if person in marked:
+            continue
+        if any(
+            _box_iou(person["box"], a["box"]) >= REPORTED_PERSON_IOU_THRESHOLD
+            or _center_distance(person["box"], a["box"]) <= dist_limit
+            for a in anchors
+        ):
+            marked.append(person)
+    return marked
+
+
+def get_unreported_persons(
+    person_detections,
+    reported_list,
+    frame_width,
+    frame_height,
+    threshold_frac,
+    left_frame_sec=None,
+    new_person_distance_frac=None,
+):
+    """Persons in frame who are not yet in the reported list (each person counted once)."""
+    unreported = []
+    near_reported_dist = None
+    if frame_width and frame_height and threshold_frac is not None:
+        near_reported_dist = threshold_frac * min(frame_width, frame_height)
+    new_dist_min = None
+    if new_person_distance_frac and frame_width and frame_height:
+        new_dist_min = new_person_distance_frac * min(frame_width, frame_height)
+    for person in person_detections or []:
+        if _person_matches_tracked(
+            person,
+            reported_list,
+            frame_width,
+            frame_height,
+            threshold_frac,
+            left_frame_sec,
+            ignore_stale=True,
+        ):
+            continue
+        if _person_near_reported_violation(
+            person, reported_list, frame_width, frame_height, threshold_frac
+        ):
+            continue
+        if reported_list and near_reported_dist:
+            min_dist = min(_center_distance(person["box"], t["box"]) for t in reported_list)
+            if min_dist < near_reported_dist:
+                continue
+        if reported_list and new_dist_min:
+            min_dist = min(_center_distance(person["box"], t["box"]) for t in reported_list)
+            if min_dist < new_dist_min:
+                continue
+        unreported.append(person)
+    return unreported
 
 
 def register_reported_persons(
@@ -654,12 +984,14 @@ def register_reported_persons(
                 reported_list[best_idx]["last_seen"] = now
                 reported_list[best_idx]["box"] = person["box"]
                 reported_list[best_idx]["confidence"] = person["confidence"]
+                reported_list[best_idx]["violation_saved"] = True
                 merged = True
         if not merged:
             reported_list.append({
                 "last_seen": now,
                 "box": person["box"],
                 "confidence": person["confidence"],
+                "violation_saved": True,
             })
     return reported_list
 
@@ -673,7 +1005,7 @@ def refresh_reported_and_check_same(person_detection, reported_list, frame_width
         [person_detection], reported_list, frame_width, frame_height, threshold_frac, left_frame_sec
     )
     same_person = _person_matches_tracked(
-        person_detection, updated, frame_width, frame_height, threshold_frac, left_frame_sec
+        person_detection, updated, frame_width, frame_height, threshold_frac, left_frame_sec, ignore_stale=False
     )
     return updated, same_person
 
@@ -792,77 +1124,122 @@ def save_violation_image(
     )
     return filename, date_time_str, basename, clip_basename
 
+def _ffmpeg_executable():
+    """Return ffmpeg path (bundled via imageio-ffmpeg, or on PATH)."""
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except ImportError:
+        pass
+    import shutil
+    return shutil.which("ffmpeg")
+
+
+def _save_clip_opencv_fallback(frames, clip_path, fps, width, height):
+    """Last resort when ffmpeg is unavailable (may not play in all browsers)."""
+    w, h = width & ~1, height & ~1
+    if w <= 0 or h <= 0:
+        w, h = width, height
+    out = None
+    saved_path = clip_path
+    for ext, fourcc in [(".mp4", "mp4v"), (".avi", "XVID")]:
+        path = clip_path if clip_path.endswith(ext) else (os.path.splitext(clip_path)[0] + ext)
+        out = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*fourcc), fps, (w, h))
+        if out.isOpened():
+            saved_path = path
+            break
+        out.release()
+        out = None
+    if out is None or not out.isOpened():
+        print("Clip: could not open VideoWriter for", clip_path)
+        return None
+    for f in frames:
+        if f.shape[1] != w or f.shape[0] != h:
+            f = cv2.resize(f, (w, h))
+        out.write(f)
+    out.release()
+    return os.path.basename(saved_path)
+
+
+def _save_clip_h264_mp4(frames, clip_path, fps):
+    """Encode frames to H.264 MP4 for browser playback. Returns basename or None."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    if not frames:
+        return None
+    ffmpeg = _ffmpeg_executable()
+    h, w = frames[0].shape[:2]
+    w, h = w & ~1, h & ~1
+    normed = []
+    for f in frames:
+        if f.shape[1] != w or f.shape[0] != h:
+            f = cv2.resize(f, (w, h))
+        normed.append(f)
+
+    out_path = clip_path if clip_path.lower().endswith(".mp4") else os.path.splitext(clip_path)[0] + ".mp4"
+    if ffmpeg:
+        tmpdir = tempfile.mkdtemp(prefix="ppe_clip_")
+        try:
+            for i, f in enumerate(normed):
+                cv2.imwrite(
+                    os.path.join(tmpdir, f"frame_{i:06d}.jpg"),
+                    f,
+                    [cv2.IMWRITE_JPEG_QUALITY, 85],
+                )
+            result = subprocess.run(
+                [
+                    ffmpeg, "-y",
+                    "-framerate", str(max(1, int(fps))),
+                    "-i", os.path.join(tmpdir, "frame_%06d.jpg"),
+                    "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                    "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                    out_path,
+                ],
+                capture_output=True,
+                timeout=600,
+            )
+            if result.returncode == 0 and os.path.isfile(out_path) and os.path.getsize(out_path) > 0:
+                return os.path.basename(out_path)
+            if result.stderr:
+                print("Clip ffmpeg:", result.stderr.decode("utf-8", errors="replace")[-400:])
+        except Exception as e:
+            print("Clip ffmpeg error:", e)
+        finally:
+            shutil.rmtree(tmpdir, ignore_errors=True)
+
+    print("Clip: ffmpeg unavailable — saving with OpenCV (may not play in browser). pip install imageio-ffmpeg")
+    return _save_clip_opencv_fallback(normed, out_path, fps, w, h)
+
+
 #Background thread: write pre_frames then post_queue frames to clip_path, then update violation.
 def _write_clip_thread(pre_frames, clip_path, post_queue, width, height, fps, post_sec, image_basename, clip_basename):
     """Background thread: write pre_frames then post_queue frames to clip_path, then update violation."""
     import violations_log as vlog
-    # Some codecs require even dimensions
-    w, h = width & ~1, height & ~1
-    if w <= 0 or h <= 0:
-        w, h = width, height
     try:
-        # Prefer H.264 in MP4 for browser playback; fallback to mp4v then AVI
-        out = None
-        for ext, fourcc in [(".mp4", "avc1"), (".mp4", "mp4v"), (".avi", "XVID")]:
-            path = clip_path if clip_path.endswith(ext) else (os.path.splitext(clip_path)[0] + ext)
-            out = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*fourcc), fps, (w, h))
-            if out.isOpened():
-                clip_path = path
-                clip_basename = os.path.basename(path)
-                break
-            out.release()
-        if out is None or not out.isOpened():
-            print("Clip: could not open VideoWriter for", clip_path)
-            return
-        for f in pre_frames:
-            if f.shape[1] != w or f.shape[0] != h:
-                f = cv2.resize(f, (w, h))
-            out.write(f)
+        frames = list(pre_frames)
         target_post = int(post_sec * fps)
         for _ in range(target_post):
             try:
                 frame = post_queue.get(timeout=post_sec + 10)
                 if frame is None:
                     break
-                if frame.shape[1] != w or frame.shape[0] != h:
-                    frame = cv2.resize(frame, (w, h))
-                out.write(frame)
+                frames.append(frame)
             except queue.Empty:
                 break
-        out.release()
-        # Re-encode to H.264 MP4 for browser playback if ffmpeg is available
-        final_basename = _reencode_clip_for_browser(clip_path, clip_basename) or clip_basename
+        if not frames:
+            print("Clip: no frames to save for", image_basename)
+            return
+        final_basename = _save_clip_h264_mp4(frames, clip_path, fps)
+        if not final_basename:
+            return
         vlog.update_violation_clip(image_basename, final_basename)
         print(f"Clip saved: {final_basename}")
     except Exception as e:
         import traceback
         print("Clip recording error:", e)
         traceback.print_exc()
-
-#If ffmpeg is available, re-encode to H.264 MP4 for browser playback. Returns new basename or None.
-def _reencode_clip_for_browser(clip_path, clip_basename):
-    """If ffmpeg is available, re-encode to H.264 MP4 for browser playback. Returns new basename or None."""
-    import subprocess
-    base = os.path.splitext(clip_path)[0]
-    out_path = base + "_h264.mp4"
-    try:
-        result = subprocess.run([
-            "ffmpeg", "-y", "-i", clip_path,
-            "-c:v", "libx264", "-preset", "fast", "-crf", "23",
-            "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-            out_path,
-        ], capture_output=True, timeout=300)
-        if result.returncode != 0:
-            return None
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return None
-    if os.path.isfile(out_path):
-        try:
-            os.remove(clip_path)
-        except OSError:
-            pass
-        return os.path.basename(out_path)
-    return None
 
 #Test if the stream URL is accessible via HTTP
 def test_stream_accessible(url):
@@ -1005,10 +1382,42 @@ def open_ip_camera(url):
         print(f"HTTP MJPEG reader failed: {e}")
     return None
 
-def main(source=None, location_name=None, camera_id=None, show_gui=None, model=None):
+def main(source=None, location_name=None, camera_id=None, camera_name=None, show_gui=None, model=None):
     active_source = source if source is not None else VIDEO_SOURCE
     active_location = location_name if location_name is not None else LOCATION_NAME
     active_camera_id = (camera_id or "").strip()
+    active_camera_name = (camera_name or "").strip()
+    if not active_camera_name and active_camera_id:
+        try:
+            import camera_policies as cam_policies
+            cam = cam_policies.get_camera(active_camera_id)
+            if cam:
+                active_camera_name = (cam.get("name") or "").strip()
+        except Exception:
+            pass
+    if not active_camera_id and not active_camera_name:
+        try:
+            import camera_policies as cam_policies
+            src_abs = os.path.normcase(os.path.abspath(str(active_source)))
+            if os.path.isfile(src_abs):
+                for cam in cam_policies.get_cameras():
+                    cam_src = cam.get("source")
+                    if not cam_src:
+                        continue
+                    try:
+                        if os.path.normcase(os.path.abspath(str(cam_src))) == src_abs:
+                            active_camera_id = (cam.get("id") or "").strip()
+                            active_camera_name = (cam.get("name") or "").strip()
+                            loc = (cam.get("location_name") or "").strip()
+                            if loc:
+                                active_location = loc
+                            break
+                    except (OSError, TypeError):
+                        continue
+        except Exception:
+            pass
+    if active_camera_id or active_camera_name:
+        print(f"Camera: {active_camera_name or active_camera_id} (id={active_camera_id or 'n/a'})")
     if show_gui is None:
         show_gui = source is None
 
@@ -1021,7 +1430,17 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
     try:
         import email_alert
         if ENABLE_EMAIL_ALERTS and email_alert.is_email_configured():
-            print("Email alerts enabled (CCTV/video source will be included).")
+            print(
+                "Email alerts enabled for "
+                f"{email_alert.email_alert_camera_filter_label()} "
+                "(location, camera, area/zone, date & time)."
+            )
+            smtp_ok, smtp_msg = email_alert.verify_smtp_connection()
+            if smtp_ok:
+                print(smtp_msg)
+            else:
+                print(f"WARNING: {smtp_msg}")
+                print("Violation emails will fail until SMTP is fixed. Use run_demo_cameras.py (not app.py alone).")
         elif not ENABLE_EMAIL_ALERTS:
             print("Email alerts disabled (set ENABLE_EMAIL_ALERTS = True in config.py to enable).")
         else:
@@ -1083,14 +1502,25 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
             "Recorded file: plays once (no automatic loop). "
             "Timestamps on snapshots are real clock time while the file is processed."
         )
-        if ONE_PPE_SNAPSHOT_PER_VIDEO_FILE:
+        if PER_PERSON_VIOLATION_TRACKING:
+            print(
+                "Per-person tracking: one snapshot per person until they leave the monitored zone "
+                f"for {person_left_sec:g}s; same person can be reported again after they return.\n"
+            )
+            if ENABLE_SCENE_BREAK_RESET:
+                print(
+                    f"Scene break reset: vehicle dedup only (no person/vehicle for "
+                    f"{SCENE_BREAK_NO_PERSON_SEC}s between clips). "
+                    f"Max {SEGMENT_MAX_VEHICLE_VIOLATIONS} vehicle alert(s) per scene.\n"
+                )
+        elif ONE_PPE_SNAPSHOT_PER_VIDEO_FILE:
             print("Recorded file: at most one PPE violation snapshot per camera run.\n")
 
     import camera_policies as cam_policies
 
     def _load_camera_areas():
         if active_camera_id:
-            return cam_policies.get_areas(active_camera_id)
+            return cam_policies.get_detection_areas(active_camera_id)
         return cam_policies.get_areas_for_location(active_location)
 
     camera_areas = _load_camera_areas()
@@ -1128,7 +1558,12 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
     frame_count = 0
     fps_start_time = time.time()
     fps_frame_count = 0
-    stop_requested = False
+    run_control = {"stop": False}
+
+    def _on_sigint(signum, frame):
+        run_control["stop"] = True
+
+    signal.signal(signal.SIGINT, _on_sigint)
     wait_ms = 30
     last_violation_save_time = 0
     last_person_scene_save_time = 0
@@ -1153,19 +1588,129 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
     glasses_history = deque(maxlen=max(1, int(GLASSES_CONFIRM_WINDOW_FRAMES)))
     person_detected_history = deque(maxlen=max(1, int(HELMET_CONFIRM_WINDOW_FRAMES)))
     vehicle_detected_history = deque(maxlen=max(1, int(HELMET_CONFIRM_WINDOW_FRAMES)))
+    prev_scene_signature = None
+    scene_quiet_since = None  # no person AND no vehicle in zone (true clip gap)
+    scene_segment_index = 1
+    segment_vehicle_saves = 0
+    segment_last_save_time = 0.0
+    monitored_zone_empty_since = None
+    monitored_zone_empty_frames = 0
 
     try:
-        while not stop_requested:
+        while not run_control["stop"]:
             ret, frame = capture.read()
             if not ret:
                 print("End of video stream or failed to read frame.")
+                break
+            if run_control["stop"]:
                 break
             loop_now = time.time()
 
             # Run inference
             results = model(frame, conf=CONFIDENCE_THRESHOLD)
-            if len(results[0].boxes) == 0:
-                continue  # Skip frames with no detections
+            if run_control["stop"]:
+                break
+            has_boxes = len(results[0].boxes) > 0
+            has_person = frame_has_person(results) if has_boxes else False
+            fh, fw = frame.shape[:2]
+            vehicle_in_zone_now = (
+                frame_has_vehicle_in_areas(results, camera_areas, fw, fh)
+                if has_boxes and has_vehicle_zones
+                else False
+            )
+
+            persons_for_zone = get_person_detections(results) if has_boxes else []
+            # Reset per-person memory only when nobody is visible in the frame (true "left").
+            if has_person:
+                monitored_zone_empty_since = None
+                monitored_zone_empty_frames = 0
+            else:
+                monitored_zone_empty_frames += 1
+                if monitored_zone_empty_since is None:
+                    monitored_zone_empty_since = loop_now
+                prev_count = len(reported_persons)
+                if is_recorded_file:
+                    empty_thresh = max(1, int((fps or 25.0) * person_left_sec))
+                    if reported_persons and monitored_zone_empty_frames >= empty_thresh:
+                        reported_persons = []
+                        monitored_zone_empty_frames = 0
+                        monitored_zone_empty_since = None
+                        print(
+                            f"No person in frame for {person_left_sec:g}s of video "
+                            f"({empty_thresh} frames) — person can be reported again when someone returns."
+                        )
+                else:
+                    reported_persons = clear_reported_persons_if_zone_empty(
+                        reported_persons,
+                        monitored_zone_empty_since,
+                        person_left_sec,
+                        loop_now,
+                    )
+                if (
+                    not is_recorded_file
+                    and prev_count
+                    and not reported_persons
+                ):
+                    print(
+                        f"No person in frame for {person_left_sec:g}s — "
+                        "person can be reported again when someone returns."
+                    )
+
+            if is_recorded_file and ENABLE_SCENE_BREAK_RESET:
+                scene_break = False
+                scene_reason = ""
+                # Only treat as a new clip when BOTH person and vehicle/machinery are gone.
+                # A brief "no person" frame while the loader is still visible was resetting
+                # vehicle dedup and causing repeat "Vehicle detected" alerts.
+                scene_is_quiet = not has_person and not vehicle_in_zone_now
+                if scene_is_quiet:
+                    if scene_quiet_since is None:
+                        scene_quiet_since = loop_now
+                    elif (loop_now - scene_quiet_since) >= SCENE_BREAK_NO_PERSON_SEC:
+                        scene_break = True
+                        scene_reason = "gap"
+                else:
+                    scene_quiet_since = None
+
+                curr_sig = _frame_scene_signature(frame)
+                if ENABLE_SCENE_BREAK_VISUAL_RESET:
+                    if (
+                        prev_scene_signature is not None
+                        and (reported_persons or segment_vehicle_saves > 0)
+                        and _scene_histogram_similarity(prev_scene_signature, curr_sig)
+                        < SCENE_BREAK_VISUAL_CORRELATION
+                    ):
+                        scene_break = True
+                        scene_reason = "cut"
+                prev_scene_signature = curr_sig
+
+                if scene_break:
+                    if CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK:
+                        reported_persons = []
+                    reported_vehicles = []
+                    vehicle_presence_state["active"] = False
+                    vehicle_presence_state["reported"] = False
+                    vehicle_presence_state["last_seen"] = 0.0
+                    last_person_scene_save_time = 0
+                    segment_vehicle_saves = 0
+                    segment_last_save_time = 0.0
+                    _clear_confirmation_histories(
+                        helmet_history,
+                        vest_history,
+                        mask_history,
+                        glasses_history,
+                        person_detected_history,
+                        vehicle_detected_history,
+                    )
+                    scene_segment_index += 1
+                    print(
+                        f"Scene break ({scene_reason}) — tracking reset for clip/segment "
+                        f"#{scene_segment_index}"
+                    )
+
+            if not has_boxes:
+                frame_count += 1
+                continue
 
             if frame_count > 0 and frame_count % area_rules_reload_every == 0:
                 camera_areas = _load_camera_areas()
@@ -1175,11 +1720,7 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                 )
 
             h, w = frame.shape[:2]
-            vehicle_in_zone = (
-                frame_has_vehicle_in_areas(results, camera_areas, w, h)
-                if has_vehicle_zones
-                else False
-            )
+            vehicle_in_zone = vehicle_in_zone_now if has_vehicle_zones else False
             if vehicle_in_zone:
                 vehicle_presence_state["last_seen"] = loop_now
                 if not vehicle_presence_state["active"]:
@@ -1190,10 +1731,17 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                     loop_now - vehicle_presence_state["last_seen"] >= VEHICLE_LEFT_FRAME_SEC
                 ):
                     vehicle_presence_state["active"] = False
-                    vehicle_presence_state["reported"] = False
-            has_person = frame_has_person(results)
+                    # Keep reported=True after a vehicle snapshot so detection flicker
+                    # does not allow another save in the same scene.
+                    if segment_vehicle_saves < SEGMENT_MAX_VEHICLE_VIOLATIONS:
+                        vehicle_presence_state["reported"] = False
             if not has_person and not vehicle_in_zone:
+                frame_count += 1
                 continue
+
+            has_detection = has_boxes
+            frame_detections = extract_detections(results) if has_detection else []
+            all_persons = get_person_detections(results) if has_detection else []
 
             primary_person = get_primary_person_detection(results) if has_person else None
             area_rule = (
@@ -1226,8 +1774,16 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                 runtime_notes = []
             else:
                 person_detected_history.append(False)
-                no_helmet, no_vest, no_glasses, no_mask, runtime_notes = get_violation_types_from_results(
-                    results, frame=frame
+                if camera_areas:
+                    zone_persons = get_persons_for_area_rule(
+                        all_persons, camera_areas, w, h, "ppe"
+                    )
+                else:
+                    zone_persons = list(all_persons)
+                if not zone_persons and all_persons:
+                    zone_persons = list(all_persons)
+                no_helmet, no_vest, no_glasses, no_mask, _zone_violators, runtime_notes = (
+                    get_zone_ppe_violations(zone_persons, frame_detections, frame)
                 )
                 helmet_history.append(no_helmet)
                 vest_history.append(no_vest)
@@ -1274,10 +1830,8 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                         pass
                     clip_post_state["queue"] = None
 
-            has_detection = len(results[0].boxes) > 0
             same_vehicle_still_in_frame = False
             person_violation = person_detected or any([no_helmet, no_vest, no_glasses, no_mask])
-            all_persons = get_person_detections(results) if has_detection else []
             if has_detection and all_persons:
                 h, w = frame.shape[:2]
                 reported_persons = refresh_reported_persons(
@@ -1303,6 +1857,7 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                 h, w = frame.shape[:2]
                 skip_person_save = False
                 persons_to_register = []
+                relevant_persons = []
                 if (
                     is_recorded_file
                     and ONE_PPE_SNAPSHOT_PER_VIDEO_FILE
@@ -1323,38 +1878,79 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                         )
                     if not relevant_persons:
                         relevant_persons = list(all_persons)
-                    genuinely_new = get_genuinely_unreported_persons(
-                        relevant_persons,
-                        reported_persons,
-                        w, h,
-                        SAME_PERSON_THRESHOLD,
-                        person_left_sec,
-                        NEW_PERSON_MIN_DISTANCE_FRAC,
-                    )
-                    any_tracked_in_zone = any(
-                        _person_matches_tracked(
-                            p, reported_persons, w, h,
-                            SAME_PERSON_THRESHOLD, person_left_sec,
+                    if PER_PERSON_VIOLATION_TRACKING:
+                        unreported = get_unreported_persons(
+                            relevant_persons,
+                            reported_persons,
+                            w, h,
+                            SAME_PERSON_THRESHOLD,
+                            person_left_sec,
+                            NEW_PERSON_MIN_DISTANCE_FRAC,
                         )
-                        for p in relevant_persons
-                    )
-                    if genuinely_new:
-                        skip_person_save = False
-                        persons_to_register = list(relevant_persons)
-                    elif any_tracked_in_zone:
-                        skip_person_save = True
-                    elif not reported_persons:
-                        skip_person_save = False
-                        persons_to_register = list(relevant_persons)
+                        if person_detected:
+                            unreported_violators = list(unreported)
+                        else:
+                            unreported_violators = [
+                                p for p in unreported
+                                if person_has_ppe_violation(p, frame_detections, frame)
+                            ]
+                        if unreported_violators:
+                            skip_person_save = False
+                            persons_to_register = unreported_violators
+                            save_nh = save_nv = save_ng = save_nm = False
+                            for p in unreported_violators:
+                                nh, nv, ng, nm, _ = get_violation_types_for_person(
+                                    p, frame_detections, frame
+                                )
+                                save_nh = save_nh or nh
+                                save_nv = save_nv or nv
+                                save_ng = save_ng or ng
+                                save_nm = save_nm or nm
+                            no_helmet, no_vest, no_glasses, no_mask = (
+                                save_nh, save_nv, save_ng, save_nm
+                            )
+                        else:
+                            skip_person_save = True
+                        if (
+                            not skip_person_save
+                            and not unreported_violators
+                            and last_person_scene_save_time
+                            and (time.time() - last_person_scene_save_time) < PERSON_SCENE_COOLDOWN_SEC
+                        ):
+                            skip_person_save = True
                     else:
-                        skip_person_save = True
-                    if (
-                        not skip_person_save
-                        and last_person_scene_save_time
-                        and (time.time() - last_person_scene_save_time) < PERSON_SCENE_COOLDOWN_SEC
-                        and (any_tracked_in_zone or reported_persons)
-                    ):
-                        skip_person_save = True
+                        genuinely_new = get_genuinely_unreported_persons(
+                            relevant_persons,
+                            reported_persons,
+                            w, h,
+                            SAME_PERSON_THRESHOLD,
+                            person_left_sec,
+                            NEW_PERSON_MIN_DISTANCE_FRAC,
+                        )
+                        any_tracked_in_zone = any(
+                            _person_matches_tracked(
+                                p, reported_persons, w, h,
+                                SAME_PERSON_THRESHOLD, person_left_sec,
+                            )
+                            for p in relevant_persons
+                        )
+                        if genuinely_new:
+                            skip_person_save = False
+                            persons_to_register = list(relevant_persons)
+                        elif any_tracked_in_zone:
+                            skip_person_save = True
+                        elif not reported_persons:
+                            skip_person_save = False
+                            persons_to_register = list(relevant_persons)
+                        else:
+                            skip_person_save = True
+                        if (
+                            not skip_person_save
+                            and last_person_scene_save_time
+                            and (time.time() - last_person_scene_save_time) < PERSON_SCENE_COOLDOWN_SEC
+                            and (any_tracked_in_zone or reported_persons)
+                        ):
+                            skip_person_save = True
                 elif person_violation:
                     skip_person_save = True
 
@@ -1362,6 +1958,12 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                 vehicle_skip = vehicle_detected and (
                     vehicle_already_reported or same_vehicle_still_in_frame
                 )
+                if (
+                    vehicle_detected
+                    and SEGMENT_MAX_VEHICLE_VIOLATIONS > 0
+                    and segment_vehicle_saves >= SEGMENT_MAX_VEHICLE_VIOLATIONS
+                ):
+                    vehicle_skip = True
                 if (
                     is_recorded_file
                     and ONE_PPE_SNAPSHOT_PER_VIDEO_FILE
@@ -1377,6 +1979,17 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                     skip_save = vehicle_skip and skip_person_save
                 else:
                     skip_save = False
+
+                has_new_person_violator = bool(
+                    PER_PERSON_VIOLATION_TRACKING and persons_to_register
+                )
+                if (
+                    not skip_save
+                    and segment_last_save_time
+                    and (loop_now - segment_last_save_time) < SCENE_MIN_SECONDS_BETWEEN_SAVES
+                    and not has_new_person_violator
+                ):
+                    skip_save = True
 
                 if skip_save:
                     pass  # Same person/vehicle still in frame – don't report again until they leave
@@ -1399,12 +2012,16 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                     else:
                         vtype = "PPE violation"
                     print(f"{vtype} saved: {basename} ({dt_str})")
+                    if persons_to_register:
+                        print(f"  New person track(s) this snapshot: {len(persons_to_register)}")
                     last_violation_save_time = time.time()
+                    segment_last_save_time = loop_now
                     if person_violation:
                         last_person_scene_save_time = time.time()
                         if is_recorded_file and ONE_PPE_SNAPSHOT_PER_VIDEO_FILE:
                             file_ppe_snapshot_saved = True
                     if vehicle_detected:
+                        segment_vehicle_saves += 1
                         if is_recorded_file and ONE_PPE_SNAPSHOT_PER_VIDEO_FILE:
                             file_vehicle_snapshot_saved = True
                         vehicle_presence_state["reported"] = True
@@ -1415,9 +2032,18 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                                 "box": primary_vehicle["box"],
                                 "confidence": primary_vehicle["confidence"],
                             })
-                    if persons_to_register:
-                        register_reported_persons(
+                    if person_detected and relevant_persons:
+                        mark_reported = list(relevant_persons)
+                    else:
+                        mark_reported = expand_persons_near_anchors(
                             persons_to_register,
+                            relevant_persons or all_persons,
+                            w, h,
+                            SAME_PERSON_THRESHOLD,
+                        )
+                    if mark_reported:
+                        register_reported_persons(
+                            mark_reported,
                             reported_persons,
                             w, h,
                             SAME_PERSON_THRESHOLD,
@@ -1443,7 +2069,14 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                     # Email alert (non-blocking) when configured; use cooldown to avoid spam
                     try:
                         import email_alert
-                        if ENABLE_EMAIL_ALERTS and email_alert.is_email_configured() and (time.time() - last_email_time) >= EMAIL_COOLDOWN_SEC:
+                        if (
+                            ENABLE_EMAIL_ALERTS
+                            and email_alert.is_email_configured()
+                            and email_alert.camera_sends_email_alerts(
+                                active_camera_id, active_camera_name
+                            )
+                            and (time.time() - last_email_time) >= EMAIL_COOLDOWN_SEC
+                        ):
                             tags = []
                             if vehicle_detected:
                                 tags.append(VEHICLE_DETECTED_VIOLATION_LABEL)
@@ -1457,16 +2090,36 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                                 tags.append("No Glasses")
                             if no_mask:
                                 tags.append("No Mask")
+                            email_primary = (
+                                get_primary_person_detection(results)
+                                if has_person
+                                else None
+                            )
+                            email_areas = format_violation_area_names(
+                                camera_areas,
+                                w,
+                                h,
+                                results,
+                                email_primary,
+                                vehicle_detected=vehicle_detected,
+                                person_detected=person_detected,
+                                ppe_violation=any(
+                                    [no_helmet, no_vest, no_glasses, no_mask]
+                                ),
+                            )
                             email_alert.send_email_in_background(
                                 path,
-                                video_source=str(active_source),
                                 violation_tags=tags or ["Violation"],
                                 location=active_location,
                                 datetime_str=dt_str,
+                                camera_name=active_camera_name,
+                                camera_id=active_camera_id or None,
+                                area_names=email_areas,
+                                image_basename=basename,
                             )
                             last_email_time = time.time()
-                    except Exception:
-                        pass
+                    except Exception as email_exc:
+                        print(f"Email alert error: {email_exc}")
 
             # Calculate and display FPS
             fps_frame_count += 1
@@ -1496,7 +2149,7 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
                     key = key & 0xFF
                     if key == ord("q") or key == ord("Q") or key == 27:  # 27 = Esc
                         print("Quit key pressed. Stopping...")
-                        stop_requested = True
+                        run_control["stop"] = True
                         break
             else:
                 filename = save_frame(annotated_frame, frame_count)
@@ -1507,6 +2160,7 @@ def main(source=None, location_name=None, camera_id=None, show_gui=None, model=N
             frame_count += 1
 
     except KeyboardInterrupt:
+        run_control["stop"] = True
         print("\nInterrupted by user (Ctrl+C).")
 
     try:

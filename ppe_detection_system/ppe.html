@@ -1402,6 +1402,14 @@
       return d.innerHTML;
     }
 
+    function violationCameraLabel(v) {
+      const cid = (v.camera_id || "").trim();
+      if (!cid) return "—";
+      const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
+      const name = cam ? (cam.name || "").trim() : "";
+      return name ? `${cid} (${name})` : cid;
+    }
+
     function violationBadges(v) {
       const summary = (v.violation_summary || "").trim();
       if (summary) {
@@ -1716,6 +1724,7 @@
           <td>#${String(startIdx + i + 1).padStart(3, "0")}</td>
           <td>${esc(v.datetime || "—")}</td>
           <td>${esc(v.location || "—")}</td>
+          <td>${esc(violationCameraLabel(v))}</td>
           <td>${violationBadges(v)}</td>
           <td>${v.image ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.image)}">View</a>` : "—"}</td>
           <td>${v.clip ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.clip)}">View Clip</a>` : "—"}</td>
@@ -1729,7 +1738,7 @@
         <div class="table-scroll">
         <table>
           <thead>
-            <tr><th>ID</th><th>Date & Time</th><th>Location</th><th>Violation</th><th>Image</th><th>Clip</th><th>Actions</th></tr>
+            <tr><th>ID</th><th>Date & Time</th><th>Location</th><th>Camera ID</th><th>Violation</th><th>Image</th><th>Clip</th><th>Actions</th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
@@ -2050,12 +2059,13 @@
             <td>#${String(i + 1).padStart(3, "0")}</td>
             <td>${esc(v.datetime || "—")}</td>
             <td>${violationBadges(v)}</td>
+            <td>${esc(violationCameraLabel(v))}</td>
             <td>${esc(v.process_category_label || v.process_category || "unsafe_act")}</td>
           </tr>
         `).join("");
         vioWrap.innerHTML = `
           <table>
-            <thead><tr><th>ID</th><th>Date & Time</th><th>Violation</th><th>Process Category</th></tr></thead>
+            <thead><tr><th>ID</th><th>Date & Time</th><th>Violation</th><th>Camera ID</th><th>Process Category</th></tr></thead>
             <tbody>${rows}</tbody>
           </table>
         `;
@@ -2081,7 +2091,7 @@
             : "";
           const clipHtml = v.clip
             ? `<div class="snapshot-label">Recorded video</div>
-               <video src="${clipOpenUrl}" controls preload="metadata" playsinline></video>
+               <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>
                <a class="snapshot-open-tab" href="${clipOpenUrl}" target="_blank" rel="noopener noreferrer">Open video in new tab</a>`
             : "";
           const actionBtns = v.image
@@ -2098,6 +2108,7 @@
               ${clipHtml}
               <div class="snapshot-meta">
                 <div><strong>${esc(v.datetime || "—")}</strong></div>
+                <div class="snapshot-camera-id"><strong>Camera:</strong> ${esc(violationCameraLabel(v))}</div>
                 <div>${violationBadges(v)}</div>
                 ${actionBtns}
               </div>
