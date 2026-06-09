@@ -7,8 +7,8 @@ import json
 from datetime import datetime
 from threading import Lock
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
+from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+
 READ_JSON = os.path.join(DATA_DIR, "notifications_read.json")
 _lock = Lock()
 

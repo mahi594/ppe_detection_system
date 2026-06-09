@@ -1,10 +1,7 @@
 """
 Re-encode saved violation clips to H.264 MP4 so they play in the browser.
 
-Old clips were often saved with OpenCV codecs (mp4v/openh264) that show black/0:00
-in Chrome. Run once after: pip install imageio-ffmpeg
-
-    python reencode_violation_clips.py
+    python scripts/reencode_violation_clips.py
 """
 import glob
 import os
@@ -12,7 +9,12 @@ import shutil
 import subprocess
 import sys
 
-import violations_log as vlog
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+os.chdir(_ROOT)
+
+from services import violations_log as vlog
 
 
 def _ffmpeg():
@@ -71,5 +73,4 @@ def main():
 
 
 if __name__ == "__main__":
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
     raise SystemExit(main())

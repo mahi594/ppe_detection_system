@@ -1,10 +1,16 @@
 import argparse
 import os
+import sys
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+os.chdir(_ROOT)
 
 try:
-    import app  # noqa: F401
+    import detection.model_loader  # noqa: F401 — ultralytics compat patches
 except Exception:
-    app = None
+    pass
 
 from ultralytics import YOLO
 
@@ -14,7 +20,7 @@ def parse_args():
         description="Fine-tune the PPE detector on additional edge-case examples."
     )
     parser.add_argument("--data", required=True, help="Path to Ultralytics dataset YAML")
-    parser.add_argument("--model", default="models/best.pt", help="Base model weights")
+    parser.add_argument("--model", default=None, help="Base model weights (default: paths.MODEL_PATH)")
     parser.add_argument("--epochs", type=int, default=50, help="Training epochs")
     parser.add_argument("--imgsz", type=int, default=960, help="Training image size")
     parser.add_argument("--batch", type=int, default=8, help="Batch size")
@@ -31,14 +37,17 @@ def parse_args():
 
 def main():
     args = parse_args()
+    from paths import MODEL_PATH
+
+    model_path = args.model or MODEL_PATH
 
     if not os.path.isfile(args.data):
         raise FileNotFoundError(f"Dataset YAML not found: {args.data}")
-    if not os.path.isfile(args.model):
-        raise FileNotFoundError(f"Base model not found: {args.model}")
+    if not os.path.isfile(model_path):
+        raise FileNotFoundError(f"Base model not found: {model_path}")
 
-    print(f"Loading model: {args.model}")
-    model = YOLO(args.model)
+    print(f"Loading model: {model_path}")
+    model = YOLO(model_path)
 
     print("Starting fine-tuning run...")
     model.train(

@@ -6,8 +6,9 @@ import json
 import hashlib
 from threading import Lock
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-USERS_JSON = os.path.join(BASE_DIR, "data", "users.json")
+from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+
+USERS_JSON = os.path.join(DATA_DIR, "users.json")
 _lock = Lock()
 
 def _hash_password(password):

@@ -11,8 +11,8 @@ import sqlite3
 import time
 from threading import RLock
 
-BASE_DIR = os.path.dirname(__file__)
-VIOLATIONS_DIR = os.path.join(BASE_DIR, "violations")
+from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH, MODEL_PATH
+
 VIOLATIONS_JSON = os.path.join(VIOLATIONS_DIR, "violations_data.json")  # legacy migration source
 VIOLATIONS_DB = os.path.join(VIOLATIONS_DIR, "violations.db")
 _lock = RLock()
@@ -171,7 +171,7 @@ def _snapshot_has_ppe_violation_title(frame):
 def _location_uses_ppe_area_rule(location_name):
     """True when this location has no person-in-zone area rules (PPE checks apply)."""
     try:
-        import camera_policies as cam_policies
+        from services import camera_policies as cam_policies
     except ImportError:
         return True
 
@@ -243,9 +243,9 @@ def infer_violation_flags_from_snapshot(image_path, location=None):
 
     try:
         from ultralytics import YOLO
-        from app import get_violation_types_from_results
+        from detection.ppe_rules import get_violation_types_from_results
 
-        model = YOLO("models/best.pt")
+        model = YOLO(MODEL_PATH)
         results = model(frame, conf=0.25, verbose=False)
         nh, nv, ng, nm, _ = get_violation_types_from_results(results, frame=frame)
         if any([nh, nv, ng, nm]):
@@ -535,7 +535,7 @@ def sync_violations_from_disk():
 def backfill_camera_ids():
     """Attach camera_id to imported rows when location + rule type uniquely identifies one camera."""
     try:
-        import camera_policies as cp
+        from services import camera_policies as cp
     except ImportError:
         return 0
     updated = 0

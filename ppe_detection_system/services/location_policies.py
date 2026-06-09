@@ -7,10 +7,10 @@ import json
 import uuid
 from threading import Lock
 
-import camera_policies as cam_policies
+from services import camera_policies as cam_policies
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
+from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+
 LOCATIONS_JSON = os.path.join(DATA_DIR, "locations.json")
 _lock = Lock()
 

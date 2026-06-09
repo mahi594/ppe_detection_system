@@ -1,12 +1,17 @@
 """
 Script to download PPE Detection YOLOv8 model (Helmet, Vest, Mask).
-Primary: Construction-PPE-Detection (Ansarimajid) – ppe.pt, Helmet/Vest/Mask + Person.
-Fallback: Hugging Face Hansung-Cho model.
+Run: python scripts/download_model.py
 """
 import os
 import shutil
+import sys
 import requests
 from pathlib import Path
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+os.chdir(_ROOT)
 
 # Construction-PPE-Detection: helmet, vest, mask, person (https://github.com/Ansarimajid/Construction-PPE-Detection)
 CONSTRUCTION_PPE_URL = "https://raw.githubusercontent.com/Ansarimajid/Construction-PPE-Detection/main/Model/ppe.pt"

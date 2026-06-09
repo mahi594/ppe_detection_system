@@ -8,10 +8,10 @@ import uuid
 from datetime import datetime
 from threading import Lock
 
-import camera_detail_prefs as detail_prefs
+from services import camera_detail_prefs as detail_prefs
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, "data")
+from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+
 POLICIES_JSON = os.path.join(DATA_DIR, "camera_policies.json")
 _lock = Lock()
 
@@ -141,7 +141,7 @@ def sync_demo_cameras_from_config():
     Does not re-add cameras you deleted in the UI (Camera Setup is authoritative).
     """
     try:
-        from config import DEMO_CAMERAS
+        from config.settings import DEMO_CAMERAS
     except ImportError:
         return
 
@@ -268,7 +268,7 @@ def hide_violation_snapshot(camera_id, image_basename):
 
 def get_camera_detail_violations(camera_id, violations=None):
     """Violations for camera detail page only (hidden snapshots excluded)."""
-    import violations_log as vlog
+    from services import violations_log as vlog
 
     cam = get_camera(camera_id)
     if not cam:

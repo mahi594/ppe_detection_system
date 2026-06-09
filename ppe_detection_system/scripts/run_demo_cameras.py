@@ -2,12 +2,12 @@
 Run PPE detection for cameras registered in Camera Setup (camera_policies.json).
 
 Run (with server.py already running in another terminal):
-    python run_demo_cameras.py              # all cameras in parallel (default)
-    python run_demo_cameras.py --sequential # one camera at a time
-    python run_demo_cameras.py --camera "camera 2"  # single camera only (test)
+    python scripts/run_demo_cameras.py              # all cameras in parallel (default)
+    python scripts/run_demo_cameras.py --sequential # one camera at a time
+    python scripts/run_demo_cameras.py --camera "camera 2"  # single camera only (test)
 
 Uses whatever cameras you saved in Camera Setup — does NOT re-add cameras you deleted.
-On a fresh install with no cameras, seeds once from config.py DEMO_CAMERAS.
+On a fresh install with no cameras, seeds once from config.settings DEMO_CAMERAS.
 """
 import argparse
 import multiprocessing as mp
@@ -16,12 +16,26 @@ import signal
 import sys
 import time
 
-import camera_policies as cam_policies
+# Project root on sys.path so services/, detection/, config/ resolve when run as scripts/run_demo_cameras.py
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+os.chdir(_ROOT)
+
+from services import camera_policies as cam_policies
 
 _active_children = []
 _stop_count = 0
 POLL_INTERVAL_SEC = 0.25
 JOIN_TIMEOUT_SEC = 8
+# Stagger parallel worker starts on Windows so all cameras (incl. camera 3) spawn.
+PARALLEL_START_STAGGER_SEC = 3.0 if sys.platform == "win32" else 0.0
+
+
+def _configure_parallel_runtime():
+    """Allow multiple PyTorch/OpenMP workers (required for 3 parallel cameras on Windows)."""
+    os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
 
 
 def _stop_all_children(force=False):
@@ -53,8 +67,11 @@ def _sigint_handler(signum, frame):
 
 def _process_camera_worker(cam):
     """Process one camera video in a separate process."""
+    _configure_parallel_runtime()
+    import detection.model_loader  # noqa: F401 — ultralytics compat in worker process
     from ultralytics import YOLO
-    from app import main
+    from detection.runner import main
+    from paths import MODEL_PATH
 
     src = cam.get("source")
     loc = (cam.get("location_name") or "").strip()
@@ -68,7 +85,7 @@ def _process_camera_worker(cam):
 
     cam_id = (cam.get("id") or "").strip()
     print(f"[{name}] Starting | Location: {loc} | Camera ID: {cam_id or 'n/a'}")
-    model = YOLO("models/best.pt")
+    model = YOLO(MODEL_PATH)
     ok = main(
         source=src,
         location_name=loc,
@@ -104,6 +121,14 @@ def _print_camera_progress(valid_cams, processes, finished_names=None):
     if finished_names:
         for name in finished_names:
             print(f"  [OK] {name} finished")
+    for proc in processes:
+        if proc.is_alive():
+            continue
+        idx = processes.index(proc)
+        name = _camera_name_for_process(proc, processes, valid_cams)
+        code = proc.exitcode
+        if code not in (0, None):
+            print(f"  [FAILED] {name} exited with code {code}")
     alive = [p for p in processes if p.is_alive()]
     if alive:
         print("  Still running:")
@@ -152,11 +177,20 @@ def _run_one_camera(cam, index, total):
 def _run_parallel(valid_cams):
     total = len(valid_cams)
     print(f"\n>>> Processing {total} camera(s) in parallel (0/{total} finished, {total} in progress)")
+    if sys.platform == "win32":
+        print(
+            "Windows: using KMP_DUPLICATE_LIB_OK and staggered worker starts "
+            f"({PARALLEL_START_STAGGER_SEC:g}s) so all cameras launch.\n"
+        )
     processes = []
-    for cam in valid_cams:
+    for i, cam in enumerate(valid_cams):
+        name = (cam.get("name") or f"Camera {i + 1}").strip()
         proc = mp.Process(target=_process_camera_worker, args=(cam,), daemon=False)
         proc.start()
         processes.append(proc)
+        print(f"  Worker started: {name} (pid {proc.pid})")
+        if PARALLEL_START_STAGGER_SEC > 0 and i + 1 < total:
+            time.sleep(PARALLEL_START_STAGGER_SEC)
     _active_children.extend(processes)
     try:
         _wait_for_processes(processes, valid_cams)
@@ -164,12 +198,19 @@ def _run_parallel(valid_cams):
         for proc in processes:
             if proc in _active_children:
                 _active_children.remove(proc)
-    return sum(1 for p in processes if p.exitcode == 0)
+    success = 0
+    for proc, cam in zip(processes, valid_cams):
+        name = (cam.get("name") or "Camera").strip()
+        if proc.exitcode == 0:
+            success += 1
+        elif proc.exitcode is not None:
+            print(f"  [FAILED] {name} (exit code {proc.exitcode})")
+    return success
 
 
 def _use_parallel_workers(camera_count):
     try:
-        from config import PARALLEL_CAMERA_WORKERS
+        from config.settings import PARALLEL_CAMERA_WORKERS
         return bool(PARALLEL_CAMERA_WORKERS) and camera_count > 1
     except ImportError:
         return sys.platform != "win32" and camera_count > 1
@@ -179,7 +220,7 @@ def get_cameras_to_run():
     """Cameras from Camera Setup that have a playable video file on disk."""
     registered = cam_policies.get_cameras()
     if not registered:
-        print("No cameras in Camera Setup — seeding once from config.py DEMO_CAMERAS...")
+        print("No cameras in Camera Setup — seeding once from config.settings DEMO_CAMERAS...")
         cam_policies.sync_demo_cameras_from_config()
         registered = cam_policies.get_cameras()
 
@@ -208,10 +249,7 @@ def _filter_cameras(cameras, only):
 
 if __name__ == "__main__":
     mp.freeze_support()
-
-    # Always run from the package folder so models/, data/, and violations/ resolve correctly.
-    _script_dir = os.path.dirname(os.path.abspath(__file__))
-    os.chdir(_script_dir)
+    _configure_parallel_runtime()
 
     parser = argparse.ArgumentParser(description="Run PPE detection on registered cameras.")
     parser.add_argument(
@@ -244,7 +282,7 @@ if __name__ == "__main__":
     if not valid_cams:
         print(
             "No runnable cameras. Add cameras in Camera Setup (dashboard) with valid video paths,\n"
-            "or set DEMO_CAMERAS in config.py for a first-time empty install."
+            "or set DEMO_CAMERAS in config/settings.py for a first-time empty install."
         )
         raise SystemExit(1)
 

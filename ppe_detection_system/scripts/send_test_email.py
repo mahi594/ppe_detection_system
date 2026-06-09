@@ -1,14 +1,19 @@
-"""Send one sample violation email using a REAL saved snapshot. Run: python send_test_email.py"""
+"""Send one sample violation email using a REAL saved snapshot. Run: python scripts/send_test_email.py"""
 import os
 import sys
 from datetime import datetime
 
-import email_alert
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+os.chdir(_ROOT)
+
+from services import email_alert
 
 
 def _latest_real_snapshot(camera_id=None):
     try:
-        import violations_log as vlog
+        from services import violations_log as vlog
 
         rows = vlog.get_all_violations()
         rows.sort(key=lambda r: (r.get("datetime") or "", r.get("image") or ""), reverse=True)
@@ -36,7 +41,7 @@ def main():
     if not path and not basename:
         print(
             "No saved violation snapshot found for camera 2.\n"
-            "Run run_demo_cameras.py first and wait for a camera 2 violation."
+            "Run scripts/run_demo_cameras.py first and wait for a camera 2 violation."
         )
         return 1
 

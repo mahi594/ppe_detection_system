@@ -11,8 +11,9 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email import encoders
 
-_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-_ENV_PATH = os.path.join(_BASE_DIR, ".env")
+from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+
+_ENV_PATH = ENV_PATH
 _resolved_smtp_host = None
 
 
@@ -139,7 +140,7 @@ def _email_alert_camera_allowlist():
         items = [x.strip() for x in raw.split(",") if x.strip()]
     else:
         try:
-            from config import EMAIL_ALERT_CAMERAS
+            from config.settings import EMAIL_ALERT_CAMERAS
             items = list(EMAIL_ALERT_CAMERAS or [])
         except ImportError:
             items = []
@@ -178,7 +179,7 @@ def _resolve_attachment(image_path=None, image_basename=None):
             return f.read(), basename or os.path.basename(path)
     if basename:
         try:
-            import violations_log as vlog
+            from services import violations_log as vlog
 
             disk_path = os.path.join(vlog.VIOLATIONS_DIR, basename)
             if os.path.isfile(disk_path):
