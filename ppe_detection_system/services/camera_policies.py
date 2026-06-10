@@ -8,9 +8,9 @@ import uuid
 from datetime import datetime
 from threading import Lock
 
-from services import camera_detail_prefs as detail_prefs
-
+from bounds import normalize_bounds
 from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+from services import camera_detail_prefs as detail_prefs
 
 POLICIES_JSON = os.path.join(DATA_DIR, "camera_policies.json")
 _lock = Lock()
@@ -360,9 +360,7 @@ def save_area(area_id=None, camera_id="", name="", bounds=None, rule="", locatio
     """bounds: [x1, y1, x2, y2] normalized 0-1. rule: one of RULE_TYPES id."""
     data = _load()
     areas = list(data.get("areas", []))
-    bounds = bounds or [0, 0, 1, 1]
-    if len(bounds) != 4:
-        bounds = [0, 0, 1, 1]
+    bounds = normalize_bounds(bounds)
     rule = (rule or "").strip() or "ppe"
     loc_area_id = (location_area_id or "").strip() or None
     if area_id:

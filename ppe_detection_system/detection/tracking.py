@@ -1,8 +1,42 @@
 """Same-person and same-vehicle deduplication across frames."""
 import time
 
-from config.settings import REPORTED_PERSON_IOU_THRESHOLD
+from config.settings import REPORTED_PERSON_IOU_THRESHOLD, VIOLATION_LOCK_DISTANCE_FRAC
 from detection.geometry import _box_iou, _center_distance
+
+
+def _match_distance_limit(frame_width, frame_height, threshold_frac, violation_saved=False):
+    base = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
+    if violation_saved:
+        lock = VIOLATION_LOCK_DISTANCE_FRAC * min(frame_width, frame_height) if (frame_width and frame_height) else base
+        return max(base, lock)
+    return base
+
+
+def person_matches_saved_violation(
+    person,
+    reported_list,
+    frame_width,
+    frame_height,
+    lock_frac=None,
+    sole_visible_person=False,
+):
+    """True when this person already has a violation snapshot and is still considered on screen."""
+    saved = [t for t in (reported_list or []) if t.get("violation_saved")]
+    if not saved or person is None:
+        return False
+    if sole_visible_person:
+        return True
+    frac = lock_frac if lock_frac is not None else VIOLATION_LOCK_DISTANCE_FRAC
+    dist_limit = frac * min(frame_width, frame_height) if (frame_width and frame_height) else 200
+    box = person["box"]
+    for tracked in saved:
+        tracked_box = tracked["box"]
+        if _box_iou(box, tracked_box) >= REPORTED_PERSON_IOU_THRESHOLD:
+            return True
+        if _center_distance(box, tracked_box) <= dist_limit:
+            return True
+    return False
 
 def refresh_reported_persons(
     person_detections,
@@ -14,7 +48,6 @@ def refresh_reported_persons(
 ):
     """Update positions for matching reported tracks. Tracks are cleared only when the zone is empty."""
     now = time.time()
-    dist_limit = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
     active = [dict(t) for t in reported_list]
     matched_indices = set()
 
@@ -28,6 +61,10 @@ def refresh_reported_persons(
             tracked_box = tracked["box"]
             iou = _box_iou(current_box, tracked_box)
             dist = _center_distance(current_box, tracked_box)
+            dist_limit = _match_distance_limit(
+                frame_width, frame_height, threshold_frac,
+                violation_saved=bool(tracked.get("violation_saved")),
+            )
             if iou >= REPORTED_PERSON_IOU_THRESHOLD or dist <= dist_limit:
                 score = max(iou, 1.0 - min(1.0, dist / max(dist_limit, 1.0)))
                 if score > best_score:
@@ -55,7 +92,6 @@ def _person_matches_tracked(
     if person_detection is None:
         return False
     now = time.time()
-    dist_limit = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
     current_box = person_detection["box"]
     for tracked in tracked_list:
         if (
@@ -67,6 +103,10 @@ def _person_matches_tracked(
         tracked_box = tracked["box"]
         iou = _box_iou(current_box, tracked_box)
         dist = _center_distance(current_box, tracked_box)
+        dist_limit = _match_distance_limit(
+            frame_width, frame_height, threshold_frac,
+            violation_saved=bool(tracked.get("violation_saved")),
+        )
         if iou >= REPORTED_PERSON_IOU_THRESHOLD or dist <= dist_limit:
             return True
     return False
@@ -134,7 +174,16 @@ def get_unreported_persons(
     new_dist_min = None
     if new_person_distance_frac and frame_width and frame_height:
         new_dist_min = new_person_distance_frac * min(frame_width, frame_height)
+    sole_person = len(person_detections or []) == 1
     for person in person_detections or []:
+        if person_matches_saved_violation(
+            person,
+            reported_list,
+            frame_width,
+            frame_height,
+            sole_visible_person=sole_person,
+        ):
+            continue
         if _person_matches_tracked(
             person,
             reported_list,
@@ -204,7 +253,15 @@ def register_reported_persons(
                 if dist < best_dist:
                     best_dist = dist
                     best_idx = idx
-            if best_idx is not None and best_dist <= dist_limit:
+            merge_limit = dist_limit
+            if best_idx is not None and reported_list[best_idx].get("violation_saved"):
+                merge_limit = max(
+                    merge_limit,
+                    _match_distance_limit(
+                        frame_width, frame_height, threshold_frac, violation_saved=True
+                    ),
+                )
+            if best_idx is not None and best_dist <= merge_limit:
                 reported_list[best_idx]["last_seen"] = now
                 reported_list[best_idx]["box"] = person["box"]
                 reported_list[best_idx]["confidence"] = person["confidence"]
@@ -221,18 +278,9 @@ def register_reported_persons(
 
 def _person_near_reported_violation(person, reported_list, frame_width, frame_height, threshold_frac):
     """True when this box is near someone who already received a violation snapshot."""
-    saved = [t for t in (reported_list or []) if t.get("violation_saved")]
-    if not saved:
-        return False
-    dist_limit = threshold_frac * min(frame_width, frame_height) if (frame_width and frame_height) else 100
-    box = person["box"]
-    for tracked in saved:
-        tracked_box = tracked["box"]
-        if _box_iou(box, tracked_box) >= REPORTED_PERSON_IOU_THRESHOLD:
-            return True
-        if _center_distance(box, tracked_box) <= dist_limit:
-            return True
-    return False
+    return person_matches_saved_violation(
+        person, reported_list, frame_width, frame_height, lock_frac=threshold_frac
+    )
 
 def prune_stale_reported_persons(reported_list, left_frame_sec, now=None):
     """Remove tracks for people who have left the frame long enough to report again."""

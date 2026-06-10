@@ -156,6 +156,48 @@
     .form-field input[type="number"] { text-align: center; }
     .field-hint { font-size: 0.76rem; color: var(--muted); margin: 0.35rem 0 0; }
     .field-hint a { color: var(--accent); }
+    .zone-preview-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 520px;
+      margin-bottom: 0.75rem;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0a1018;
+      aspect-ratio: 16 / 9;
+    }
+    .zone-preview-video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+    }
+    .zone-preview-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      min-height: 140px;
+      padding: 1rem;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .hidden { display: none !important; }
+    .zone-overlay {
+      position: absolute;
+      border: 2px solid var(--accent);
+      background: rgba(0, 212, 170, 0.15);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+      box-sizing: border-box;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .zone-preview-hint { margin: 0 0 0.65rem; }
     .empty { color: var(--muted); padding: 0.75rem; text-align: center; font-size: 0.88rem; }
     .modal-backdrop {
       position: fixed; inset: 0;
@@ -258,6 +300,7 @@
     </div>
   </div>
 
+  <script src="/common.js"></script>
   <script>
     const API = "";
     let cameras = [];
@@ -318,19 +361,100 @@
       block.querySelector(".bound-y1").value = Math.round((b[1] || 0) * 100);
       block.querySelector(".bound-x2").value = Math.round((b[2] || 1) * 100);
       block.querySelector(".bound-y2").value = Math.round((b[3] || 1) * 100);
+      updateZoneOverlay(camId);
     }
 
-    function esc(s) {
-      const d = document.createElement("div");
-      d.textContent = s == null ? "" : String(s);
-      return d.innerHTML;
+    function cameraHasVideoFile(camera) {
+      const src = String(camera?.source || "").trim();
+      return /\.(mp4|avi|webm|mov|mkv)$/i.test(src);
     }
 
-    async function parseApiResponse(res) {
-      const text = await res.text();
-      let data = {};
-      try { data = text ? JSON.parse(text) : {}; } catch (_) {}
-      return { data, text, html404: res.status === 404 && /<html/i.test(text) };
+    function readBoundsFromForm(camId) {
+      const block = document.querySelector(`.add-area-form[data-cam-id="${camId}"]`);
+      if (!block) return null;
+      let x1 = parseInt(block.querySelector(".bound-x1").value, 10);
+      let y1 = parseInt(block.querySelector(".bound-y1").value, 10);
+      let x2 = parseInt(block.querySelector(".bound-x2").value, 10);
+      let y2 = parseInt(block.querySelector(".bound-y2").value, 10);
+      if (!Number.isFinite(x1)) x1 = 0;
+      if (!Number.isFinite(y1)) y1 = 0;
+      if (!Number.isFinite(x2)) x2 = 100;
+      if (!Number.isFinite(y2)) y2 = 100;
+      x1 = Math.max(0, Math.min(100, x1));
+      y1 = Math.max(0, Math.min(100, y1));
+      x2 = Math.max(0, Math.min(100, x2));
+      y2 = Math.max(0, Math.min(100, y2));
+      if (x2 < x1) { const t = x1; x1 = x2; x2 = t; }
+      if (y2 < y1) { const t = y1; y1 = y2; y2 = t; }
+      return { x1, y1, x2, y2 };
+    }
+
+    function updateZoneOverlay(camId) {
+      const wrap = document.querySelector(`.zone-preview-wrap[data-cam-id="${camId}"]`);
+      const overlay = wrap?.querySelector(".zone-overlay");
+      if (!overlay) return;
+      const b = readBoundsFromForm(camId);
+      if (!b) return;
+      overlay.style.left = b.x1 + "%";
+      overlay.style.top = b.y1 + "%";
+      overlay.style.width = (b.x2 - b.x1) + "%";
+      overlay.style.height = (b.y2 - b.y1) + "%";
+      overlay.classList.remove("hidden");
+    }
+
+    function initCameraPreview(camId) {
+      const wrap = document.querySelector(`.zone-preview-wrap[data-cam-id="${camId}"]`);
+      if (!wrap) return;
+      const cam = cameras.find(c => c.id === camId);
+      const placeholder = wrap.querySelector(".zone-preview-placeholder");
+      const video = wrap.querySelector(".zone-preview-video");
+
+      if (!cameraHasVideoFile(cam)) {
+        if (video) video.classList.add("hidden");
+        if (placeholder) {
+          placeholder.classList.remove("hidden");
+          placeholder.textContent = "Preview is available for video file sources (.mp4, .avi, …). Webcam and stream sources are not shown here.";
+        }
+        return;
+      }
+
+      if (!video) return;
+      if (placeholder) {
+        placeholder.classList.remove("hidden");
+        placeholder.textContent = "Loading preview…";
+      }
+      video.classList.add("hidden");
+      video.removeAttribute("src");
+      video.onloadeddata = null;
+      video.onseeked = null;
+      video.onerror = null;
+
+      video.onerror = () => {
+        video.classList.add("hidden");
+        if (placeholder) {
+          placeholder.classList.remove("hidden");
+          placeholder.textContent = "Could not load video. Check the file path on this camera.";
+        }
+      };
+      video.onloadeddata = () => {
+        const seekTo = video.duration && Number.isFinite(video.duration)
+          ? Math.min(1, video.duration * 0.05)
+          : 0;
+        try {
+          video.currentTime = seekTo;
+        } catch (_) {
+          video.classList.remove("hidden");
+          if (placeholder) placeholder.classList.add("hidden");
+          updateZoneOverlay(camId);
+        }
+      };
+      video.onseeked = () => {
+        video.classList.remove("hidden");
+        if (placeholder) placeholder.classList.add("hidden");
+        updateZoneOverlay(camId);
+      };
+      video.src = API + "/camera-media/" + encodeURIComponent(camId);
+      video.load();
     }
 
     async function loadMasterLocations() {
@@ -387,28 +511,18 @@
     }
 
     async function setActiveDetectionArea(camId, areaId) {
-      const postJson = async (url, body) => fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify(body),
-      });
-      let res = await postJson(
+      const res = await fetch(
         API + "/api/camera-policies/cameras/" + encodeURIComponent(camId) + "/active-area",
-        { area_id: areaId }
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ area_id: areaId }),
+        }
       );
-      if (res.status === 404) {
-        res = await postJson(API + "/api/camera-policies/cameras", {
-          id: camId,
-          active_area_id: areaId,
-        });
-      }
       const { data } = await parseApiResponse(res);
       if (!res.ok) {
-        const hint = res.status === 404
-          ? " Restart server.py (python server.py) and try again."
-          : "";
-        alert((data.error || "Could not set active zone for detection.") + hint);
+        alert(data.error || "Could not set active zone for detection.");
         return false;
       }
       const cam = cameras.find(c => c.id === camId);
@@ -475,6 +589,13 @@
           </div>
           <div class="areas-section">
             <p class="areas-section-title">Zone setup</p>
+            <div class="zone-preview-wrap" data-cam-id="${esc(c.id)}">
+              <video class="zone-preview-video hidden" muted playsinline preload="metadata"></video>
+              <div class="zone-preview-placeholder">Loading preview…</div>
+              <div class="zone-overlay hidden"></div>
+            </div>
+            <p class="field-hint zone-preview-hint">Green box = detection zone. Detection <strong>zooms to this area</strong> (only this part is checked). Use 0–100% on all sides for the full camera view. Change x1–y2 before saving.</p>
+            <p class="field-hint active-zone-hint" data-cam-id="${esc(c.id)}">${activeLinked ? "Active for detection: <strong>" + esc(activeLinked.name) + "</strong> (" + esc((activeLinked.rule || "ppe")) + ")" : "No active zone — save a zone below to enable detection bounds."}</p>
             <div class="add-area-form" data-cam-id="${esc(c.id)}">
               <div class="area-picks-row">
                 <div class="form-field">
@@ -490,10 +611,10 @@
                   </select>
                 </div>
               </div>
-              <div class="form-field"><label>x1%</label><input type="number" class="bound-x1" min="0" max="100" value="0"></div>
-              <div class="form-field"><label>y1%</label><input type="number" class="bound-y1" min="0" max="100" value="0"></div>
-              <div class="form-field"><label>x2%</label><input type="number" class="bound-x2" min="0" max="100" value="100"></div>
-              <div class="form-field"><label>y2%</label><input type="number" class="bound-y2" min="0" max="100" value="100"></div>
+              <div class="form-field"><label>x1%</label><input type="number" class="bound-x1" min="0" max="100" step="1" value="0"></div>
+              <div class="form-field"><label>y1%</label><input type="number" class="bound-y1" min="0" max="100" step="1" value="0"></div>
+              <div class="form-field"><label>x2%</label><input type="number" class="bound-x2" min="0" max="100" step="1" value="100"></div>
+              <div class="form-field"><label>y2%</label><input type="number" class="bound-y2" min="0" max="100" step="1" value="100"></div>
               <button type="button" class="btn btn-primary add-area-btn" data-cam-id="${esc(c.id)}" ${!loc || !templates.length ? "disabled" : ""}>Save zone</button>
             </div>
             <p class="field-hint">${hint}</p>
@@ -502,7 +623,10 @@
       }
       el.innerHTML = html;
       bindAreaPickers();
-      cameras.forEach(c => loadZoneFormForCamera(c.id));
+      cameras.forEach(c => {
+        loadZoneFormForCamera(c.id);
+        initCameraPreview(c.id);
+      });
     }
 
     async function saveZoneForCamera(camId) {
@@ -523,10 +647,12 @@
         alert("Select a zone from the dropdown.");
         return;
       }
-      const x1 = parseInt(block.querySelector(".bound-x1").value, 10) / 100;
-      const y1 = parseInt(block.querySelector(".bound-y1").value, 10) / 100;
-      const x2 = parseInt(block.querySelector(".bound-x2").value, 10) / 100;
-      const y2 = parseInt(block.querySelector(".bound-y2").value, 10) / 100;
+      const b = readBoundsFromForm(camId);
+      if (!b) return;
+      const x1 = b.x1 / 100;
+      const y1 = b.y1 / 100;
+      const x2 = b.x2 / 100;
+      const y2 = b.y2 / 100;
       const existing = findCameraAreaForTemplate(camId, tpl.id, tpl.name);
       const res = await fetch(API + "/api/camera-policies/areas", {
         method: "POST",
@@ -546,6 +672,12 @@
       localStorage.setItem(AREA_PICK_KEY(camId), tpl.id);
       templatesByLocation = {};
       await loadCameras();
+      alert(
+        "Saved " + tpl.name + " as the active detection zone.\n\n" +
+        "Restart detection if it is already running:\n" +
+        "  python scripts/run_demo_cameras.py\n\n" +
+        "In the detection terminal you should see this zone name and bounds (e.g. x1=50%)."
+      );
     }
 
     function openCameraModal(editId) {
@@ -609,6 +741,14 @@
       });
       await loadCameras();
     }
+
+    document.getElementById("camerasList").addEventListener("input", (e) => {
+      if (!e.target.matches(".bound-x1, .bound-y1, .bound-x2, .bound-y2")) return;
+      const block = e.target.closest(".add-area-form");
+      if (!block) return;
+      const camId = block.getAttribute("data-cam-id");
+      if (camId) updateZoneOverlay(camId);
+    });
 
     document.getElementById("camerasList").addEventListener("click", async (e) => {
       const addBtn = e.target.closest(".add-area-btn");

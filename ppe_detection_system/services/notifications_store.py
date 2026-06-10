@@ -7,7 +7,7 @@ import json
 from datetime import datetime
 from threading import Lock
 
-from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+from paths import DATA_DIR
 
 READ_JSON = os.path.join(DATA_DIR, "notifications_read.json")
 _lock = Lock()
@@ -63,6 +63,19 @@ def submit_remarks(username, image_basename, remarks):
         with open(READ_JSON, "w") as f:
             json.dump(data, f, indent=2)
 
+def remarks_text(username, image_basename):
+    """Return trimmed remarks string for a violation image, or empty string."""
+    r = get_remarks(username, image_basename)
+    return (r.get("remarks") or "").strip() if r else ""
+
+
+def attach_user_remarks(violations, username):
+    """Add user_remarks field to each violation dict (mutates list)."""
+    for v in violations or []:
+        v["user_remarks"] = remarks_text(username, v.get("image"))
+    return violations
+
+
 def get_remarks(username, image_basename):
     """Return remarks dict for a violation, or None if not reviewed."""
     with _lock:
@@ -75,12 +88,3 @@ def get_remarks(username, image_basename):
     key = (username or "").strip().lower()
     user_data = _normalize_user_data(data.get(key, {}))
     return user_data.get((image_basename or "").strip())
-
-def mark_read(username, image_basename):
-    """Mark a violation as reviewed (no remarks). Kept for backward compatibility."""
-    submit_remarks(username, image_basename, "")
-
-def mark_all_read(username, image_basenames):
-    """Mark multiple violations as reviewed. Kept for backward compatibility."""
-    for b in image_basenames or []:
-        submit_remarks(username, b, "")

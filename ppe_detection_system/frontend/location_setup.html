@@ -210,18 +210,13 @@
     </div>
   </div>
 
+  <script src="/common.js"></script>
   <script>
     const API = "";
     let locations = [];
     let areasByLocation = {};
     let currentLocationId = "";
     let currentLocationName = "";
-
-    function esc(s) {
-      const d = document.createElement("div");
-      d.textContent = s == null ? "" : String(s);
-      return d.innerHTML;
-    }
 
     async function loadLocations() {
       const res = await fetch(API + "/api/locations", { credentials: "same-origin" });

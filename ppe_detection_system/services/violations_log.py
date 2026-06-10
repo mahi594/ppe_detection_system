@@ -244,6 +244,19 @@ def _snapshot_is_person_restricted_area_overlay(frame):
     return int(orange.sum()) > min_orange
 
 
+_infer_yolo_model = None
+
+
+def _get_infer_yolo_model():
+    """Load YOLO once for snapshot backfill (avoid reloading per image)."""
+    global _infer_yolo_model
+    if _infer_yolo_model is None:
+        from ultralytics import YOLO
+
+        _infer_yolo_model = YOLO(MODEL_PATH)
+    return _infer_yolo_model
+
+
 def infer_violation_flags_from_snapshot(image_path, location=None):
     """Read violation type from snapshot overlay text layout or re-run detection."""
     try:
@@ -271,10 +284,9 @@ def infer_violation_flags_from_snapshot(image_path, location=None):
         }
 
     try:
-        from ultralytics import YOLO
         from detection.ppe_rules import get_violation_types_from_results
 
-        model = YOLO(MODEL_PATH)
+        model = _get_infer_yolo_model()
         results = model(frame, conf=0.25, verbose=False)
         nh, nv, ng, nm, _ = get_violation_types_from_results(results, frame=frame)
         if any([nh, nv, ng, nm]):
@@ -305,7 +317,9 @@ def infer_violation_flags_from_snapshot(image_path, location=None):
 
 def backfill_violation_metadata():
     """Fill violation type labels for imported or legacy rows."""
-    generic_summaries = {"", "Violation", "Violation (imported)", "PPE violation (imported)"}
+    generic_summaries = {"", "Violation"}
+    # Rows already labeled by a previous backfill pass — do not re-run inference.
+    stable_imported_summaries = {"Violation (imported)", "PPE violation (imported)"}
     with _lock:
         _ensure_db()
         updated = 0
@@ -318,6 +332,8 @@ def backfill_violation_metadata():
             ).fetchall()
             for row in rows:
                 summary = (row["violation_summary"] or "").strip()
+                if summary in stable_imported_summaries:
+                    continue
                 nh = bool(row["no_helmet"])
                 nv = bool(row["no_vest"])
                 ng = bool(row["no_glasses"])
@@ -326,8 +342,12 @@ def backfill_violation_metadata():
                 image_path = os.path.join(VIOLATIONS_DIR, row["image"])
                 row_location = (row["location"] if "location" in row.keys() else "") or ""
 
-                # Re-check person_detected rows (old backfill often mislabeled PPE snapshots).
-                if pd or "restricted area" in summary.lower():
+                # Re-check only ambiguous person_detected / restricted-area rows (once).
+                needs_person_recheck = (
+                    "restricted area" in summary.lower()
+                    or (pd and summary in generic_summaries)
+                )
+                if needs_person_recheck:
                     inferred = infer_violation_flags_from_snapshot(image_path, location=row_location)
                     if inferred:
                         nh = bool(inferred.get("no_helmet"))
@@ -338,16 +358,23 @@ def backfill_violation_metadata():
                         summary = inferred.get("violation_summary") or build_violation_summary(
                             nh, nv, ng, nm, pd
                         )
-                    conn.execute(
-                        """
-                        UPDATE violations
-                        SET no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
-                            person_detected = ?, violation_summary = ?
-                        WHERE image = ?
-                        """,
-                        (int(nh), int(nv), int(ng), int(nm), int(pd), summary, row["image"]),
+                    new_tuple = (int(nh), int(nv), int(ng), int(nm), int(pd), summary)
+                    old_tuple = (
+                        int(row["no_helmet"]), int(row["no_vest"]), int(row["no_glasses"]),
+                        int(row["no_mask"]), int(row["person_detected"]),
+                        (row["violation_summary"] or "").strip(),
                     )
-                    updated += 1
+                    if new_tuple != old_tuple:
+                        conn.execute(
+                            """
+                            UPDATE violations
+                            SET no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
+                                person_detected = ?, violation_summary = ?
+                            WHERE image = ?
+                            """,
+                            (int(nh), int(nv), int(ng), int(nm), int(pd), summary, row["image"]),
+                        )
+                        updated += 1
                     continue
 
                 if summary not in generic_summaries and (nh or nv or ng or nm or pd):
@@ -356,12 +383,13 @@ def backfill_violation_metadata():
                     continue
 
                 if (nh or nv or ng or nm or pd) and summary in generic_summaries:
-                    summary = build_violation_summary(nh, nv, ng, nm, pd)
-                    conn.execute(
-                        "UPDATE violations SET violation_summary = ? WHERE image = ?",
-                        (summary, row["image"]),
-                    )
-                    updated += 1
+                    new_summary = build_violation_summary(nh, nv, ng, nm, pd)
+                    if new_summary != summary:
+                        conn.execute(
+                            "UPDATE violations SET violation_summary = ? WHERE image = ?",
+                            (new_summary, row["image"]),
+                        )
+                        updated += 1
                     continue
 
                 inferred = infer_violation_flags_from_snapshot(image_path, location=row_location)
@@ -375,16 +403,23 @@ def backfill_violation_metadata():
                 else:
                     summary = "Violation (imported)"
 
-                conn.execute(
-                    """
-                    UPDATE violations
-                    SET no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
-                        person_detected = ?, violation_summary = ?
-                    WHERE image = ?
-                    """,
-                    (int(nh), int(nv), int(ng), int(nm), int(pd), summary, row["image"]),
+                new_tuple = (int(nh), int(nv), int(ng), int(nm), int(pd), summary)
+                old_tuple = (
+                    int(row["no_helmet"]), int(row["no_vest"]), int(row["no_glasses"]),
+                    int(row["no_mask"]), int(row["person_detected"]),
+                    (row["violation_summary"] or "").strip(),
                 )
-                updated += 1
+                if new_tuple != old_tuple:
+                    conn.execute(
+                        """
+                        UPDATE violations
+                        SET no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
+                            person_detected = ?, violation_summary = ?
+                        WHERE image = ?
+                        """,
+                        (int(nh), int(nv), int(ng), int(nm), int(pd), summary, row["image"]),
+                    )
+                    updated += 1
             conn.commit()
         return updated
 
@@ -567,6 +602,19 @@ def backfill_camera_ids():
         from services import camera_policies as cp
     except ImportError:
         return 0
+    all_cameras = cp.get_cameras() or []
+    cams_by_location = {}
+    for cam in all_cameras:
+        loc = (cam.get("location_name") or "").strip()
+        if loc:
+            cams_by_location.setdefault(loc, []).append(cam)
+    rules_by_camera = {}
+
+    def _rules_for_camera(cid):
+        if cid not in rules_by_camera:
+            rules_by_camera[cid] = {a.get("rule") for a in cp.get_areas(cid)}
+        return rules_by_camera[cid]
+
     updated = 0
     with _lock:
         _ensure_db()
@@ -582,10 +630,7 @@ def backfill_camera_ids():
                 loc = (row["location"] or "").strip() or _location_from_violation_filename(row["image"])
                 if not loc:
                     continue
-                cams_at_loc = [
-                    c for c in cp.get_cameras()
-                    if (c.get("location_name") or "").strip() == loc
-                ]
+                cams_at_loc = cams_by_location.get(loc, [])
                 camera_id = ""
                 if len(cams_at_loc) == 1:
                     camera_id = (cams_at_loc[0].get("id") or "").strip()
@@ -594,8 +639,8 @@ def backfill_camera_ids():
                     person_hit = bool(row["person_detected"]) or "restricted area" in summary
                     vehicle_hit = "vehicle" in summary
                     ppe_hit = bool(row["no_helmet"] or row["no_vest"]) or "ppe" in summary or "helmet" in summary or "vest" in summary
-                    if not person_hit:
-                        image_path = os.path.join(VIOLATIONS_DIR, row["image"])
+                    image_path = os.path.join(VIOLATIONS_DIR, row["image"])
+                    if not person_hit and os.path.isfile(image_path):
                         try:
                             import cv2
                             frame = cv2.imread(image_path)
@@ -603,24 +648,10 @@ def backfill_camera_ids():
                                 person_hit = True
                         except Exception:
                             pass
-                    if not (person_hit or vehicle_hit or ppe_hit):
-                        inferred = infer_violation_flags_from_snapshot(
-                            os.path.join(VIOLATIONS_DIR, row["image"]),
-                            location=loc,
-                        )
-                        if inferred:
-                            person_hit = bool(inferred.get("person_detected"))
-                            vehicle_hit = "vehicle" in (inferred.get("violation_summary") or "").lower()
-                            ppe_hit = bool(
-                                inferred.get("no_helmet")
-                                or inferred.get("no_vest")
-                                or inferred.get("no_glasses")
-                                or inferred.get("no_mask")
-                            )
                     matches = []
                     for cam in cams_at_loc:
                         cid = (cam.get("id") or "").strip()
-                        rules = {a.get("rule") for a in cp.get_areas(cid)}
+                        rules = _rules_for_camera(cid)
                         if person_hit and "person_detected" in rules:
                             matches.append(cid)
                         elif vehicle_hit and "vehicle_detected" in rules:
@@ -657,12 +688,47 @@ def _next_id(conn):
     return f"VID{next_num:03d}"
 
 
-def _clip_file_on_disk(clip_basename):
+def _clip_names_on_disk():
+    """Set of clip basenames in violations/ (one listdir per bulk load)."""
+    names = set()
+    try:
+        for name in os.listdir(VIOLATIONS_DIR):
+            lower = name.lower()
+            if lower.endswith((".mp4", ".webm", ".mov", ".avi", ".mkv")):
+                names.add(name)
+    except OSError:
+        pass
+    return names
+
+
+def _clip_file_on_disk(clip_basename, clip_names=None):
     """True when the recorded clip file exists in violations/."""
     name = (clip_basename or "").strip()
     if not name:
         return False
+    if clip_names is not None:
+        return name in clip_names
     return os.path.isfile(os.path.join(VIOLATIONS_DIR, name))
+
+
+def _build_enrichment_cache():
+    """Load camera + zone data once for a violations list response."""
+    try:
+        from services import camera_policies as cam_policies
+
+        cameras = {}
+        detection_areas = {}
+        for cam in cam_policies.get_cameras() or []:
+            cid = (cam.get("id") or "").strip()
+            if not cid:
+                continue
+            cameras[cid] = cam
+            areas = cam_policies.get_detection_areas(cid)
+            if areas:
+                detection_areas[cid] = areas[0]
+        return cameras, detection_areas
+    except Exception:
+        return {}, {}
 
 
 def _violation_select_sql():
@@ -674,12 +740,12 @@ def _violation_select_sql():
     """
 
 
-def _row_to_violation(row):
+def _row_to_violation(row, clip_names=None, enrich_cache=None):
     if not row:
         return None
     process_category = normalize_process_category(row["process_category"] if "process_category" in row.keys() else None)
     clip = (row["clip"] or "").strip()
-    if clip and not _clip_file_on_disk(clip):
+    if clip and not _clip_file_on_disk(clip, clip_names):
         clip = ""
     summary = (row["violation_summary"] or "").strip() if "violation_summary" in row.keys() else ""
     vehicle_hit = bool(row["vehicle_detected"]) if "vehicle_detected" in row.keys() else False
@@ -707,7 +773,7 @@ def _row_to_violation(row):
         "process_category": process_category,
         "process_category_label": PROCESS_CATEGORY_LABELS.get(process_category, "Unsafe Act"),
     }
-    return _enrich_violation(item)
+    return _enrich_violation(item, enrich_cache)
 
 
 def _active_detection_area_for_camera(camera_id):
@@ -740,18 +806,27 @@ def _infer_area_rule_from_violation(item):
     return ""
 
 
-def _enrich_violation(item):
+def _enrich_violation(item, cache=None):
     """Fill camera display name and zone/rule labels from camera policies when missing."""
     if not item:
         return item
     cid = (item.get("camera_id") or "").strip()
     try:
-        from services import camera_policies as cam_policies
-        if cid and not (item.get("camera_name") or "").strip():
-            cam = cam_policies.get_camera(cid)
-            if cam:
-                item["camera_name"] = (cam.get("name") or "").strip()
-        area = _active_detection_area_for_camera(cid) if cid else None
+        if cache:
+            cameras, detection_areas = cache
+            if cid and not (item.get("camera_name") or "").strip():
+                cam = cameras.get(cid)
+                if cam:
+                    item["camera_name"] = (cam.get("name") or "").strip()
+            area = detection_areas.get(cid) if cid else None
+        else:
+            from services import camera_policies as cam_policies
+
+            if cid and not (item.get("camera_name") or "").strip():
+                cam = cam_policies.get_camera(cid)
+                if cam:
+                    item["camera_name"] = (cam.get("name") or "").strip()
+            area = _active_detection_area_for_camera(cid) if cid else None
         if area:
             if not (item.get("zone_name") or "").strip():
                 item["zone_name"] = (area.get("name") or "").strip()
@@ -1128,7 +1203,9 @@ def _get_all_raw():
             rows = conn.execute(
                 _violation_select_sql() + " ORDER BY datetime DESC, id DESC"
             ).fetchall()
-    return [_row_to_violation(row) for row in rows]
+    clip_names = _clip_names_on_disk()
+    enrich_cache = _build_enrichment_cache()
+    return [_row_to_violation(row, clip_names, enrich_cache) for row in rows]
 
 
 def get_violation_by_id(violation_id, locations=None):

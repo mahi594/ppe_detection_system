@@ -1,4 +1,5 @@
 """Bounding-box geometry helpers shared across detection modules."""
+from bounds import normalize_bounds
 from config.settings import HARDHAT_HEAD_REGION_RATIO
 
 
@@ -77,7 +78,7 @@ def _person_center_in_bounds(person_box, bounds, frame_w, frame_h):
     x1, y1, x2, y2 = person_box
     cx = ((x1 + x2) / 2.0) / frame_w
     cy = ((y1 + y2) / 2.0) / frame_h
-    bx1, by1, bx2, by2 = [float(b) for b in (bounds or [0, 0, 1, 1])[:4]]
+    bx1, by1, bx2, by2 = normalize_bounds(bounds)
     return bx1 <= cx <= bx2 and by1 <= cy <= by2
 
 def _torso_region_for_person(person_box):

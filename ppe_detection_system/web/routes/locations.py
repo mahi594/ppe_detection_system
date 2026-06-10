@@ -1,8 +1,8 @@
 """Location and location-area API routes."""
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, jsonify, request
 
 from services import location_policies as loc_policies
-from web.auth_helpers import require_admin
+from web.auth_helpers import require_admin, require_login
 
 locations_bp = Blueprint("locations", __name__)
 
@@ -10,8 +10,9 @@ locations_bp = Blueprint("locations", __name__)
 @locations_bp.route("/api/locations", methods=["GET", "POST"])
 def api_locations():
     if request.method == "GET":
-        if not session.get("user"):
-            return jsonify({"error": "Not logged in"}), 401
+        err, code = require_login()
+        if err is not None:
+            return err, code
         return jsonify(loc_policies.get_locations())
     err, code = require_admin()
     if err is not None:
@@ -38,19 +39,22 @@ def api_delete_location(location_id):
 
 @locations_bp.route("/api/locations/<location_id>/areas", methods=["GET"])
 def api_location_areas(location_id):
-    if not session.get("user"):
-        return jsonify({"error": "Not logged in"}), 401
+    err, code = require_login()
+    if err is not None:
+        return err, code
     return jsonify(loc_policies.get_location_areas(location_id or ""))
 
 
 @locations_bp.route("/api/locations/areas/by-name")
 def api_location_areas_by_name():
-    if not session.get("user"):
-        return jsonify({"error": "Not logged in"}), 401
+    err, code = require_login()
+    if err is not None:
+        return err, code
     name = (request.args.get("location_name") or request.args.get("name") or "").strip()
-    loc = loc_policies.find_location_by_name(name)
-    areas = loc_policies.get_location_areas_by_name(name)
-    return jsonify({"location": loc, "areas": areas})
+    return jsonify({
+        "location": loc_policies.find_location_by_name(name),
+        "areas": loc_policies.get_location_areas_by_name(name),
+    })
 
 
 @locations_bp.route("/api/locations/areas", methods=["POST"])

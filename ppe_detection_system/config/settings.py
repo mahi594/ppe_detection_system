@@ -81,6 +81,9 @@ EMAIL_ALERT_CAMERAS = ["camera 2"]
 # Distance as fraction of min(frame width, height) to treat detections as the same person.
 # Higher = more movement allowed before treating as a different person.
 SAME_PERSON_THRESHOLD = 0.50
+# After a violation snapshot, treat detections within this distance as the same person
+# (even if they walked across the frame) until they leave for PERSON_LEFT_FRAME_SEC_*.
+VIOLATION_LOCK_DISTANCE_FRAC = 0.85
 # Live stream: no one visible this many seconds before any person can be reported again.
 PERSON_LEFT_FRAME_SEC = 25
 # Recorded .mp4: a person must be gone this many seconds of video before they can get a new snapshot.

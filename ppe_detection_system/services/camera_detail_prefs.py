@@ -8,9 +8,8 @@ from datetime import datetime
 from threading import Lock
 
 from services import violations_log as vlog
-from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+from paths import DATA_DIR
 
-#Get the base directory of the current file and the data directory.
 PREFS_JSON = os.path.join(DATA_DIR, "camera_detail_prefs.json")
 _lock = Lock()
 

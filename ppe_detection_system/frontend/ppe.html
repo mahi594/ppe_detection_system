@@ -1238,6 +1238,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/common.js"></script>
   <script>
     const API = "";
     let cameras = [];
@@ -1473,12 +1474,6 @@
       if (closePanelAfter) setViolationFilterPanelOpen(false);
     }
 
-    function esc(s) {
-      const d = document.createElement("div");
-      d.textContent = s == null ? "" : String(s);
-      return d.innerHTML;
-    }
-
     function violationCameraLabel(v) {
       const cid = (v.camera_id || "").trim();
       if (!cid) return "—";
@@ -1587,24 +1582,17 @@
 
     async function fetchViolationDetail(vid) {
       const localHit = findViolationLocally(vid);
-      const urls = [
-        API + "/api/violation/" + encodeURIComponent(vid),
-        API + "/api/violations/" + encodeURIComponent(vid),
-        API + "/api/violations?id=" + encodeURIComponent(vid),
-      ];
-      for (const url of urls) {
-        try {
-          const res = await fetch(url, { credentials: "same-origin" });
-          if (!res.ok) {
-            if (res.status !== 404) break;
-            continue;
-          }
+      try {
+        const res = await fetch(
+          API + "/api/violation/" + encodeURIComponent(vid),
+          { credentials: "same-origin" }
+        );
+        if (res.ok) {
           const parsed = violationDetailFromPayload(await res.json());
           if (parsed) return parsed;
-        } catch (e) {
-          console.error(e);
-          break;
         }
+      } catch (e) {
+        console.error(e);
       }
       if (!localHit) return null;
       return {
@@ -2742,6 +2730,8 @@
       try {
         const user = await loadUser();
         if (!user) return;
+        const dateHint = document.getElementById("violationDateHint");
+        if (dateHint) dateHint.textContent = "Loading violations…";
         await loadData();
         if (activeView !== "camera-detail") {
           applyViewFromUrl();

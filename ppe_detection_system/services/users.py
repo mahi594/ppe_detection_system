@@ -6,7 +6,7 @@ import json
 import hashlib
 from threading import Lock
 
-from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+from paths import DATA_DIR
 
 USERS_JSON = os.path.join(DATA_DIR, "users.json")
 _lock = Lock()
@@ -58,16 +58,3 @@ def get_user(username, password):
                 }
             return None
     return None
-
-def get_user_locations(username):
-    """Return list of locations assigned to user, or None if admin (all locations)."""
-    with _lock:
-        _ensure_file()
-        with open(USERS_JSON, "r") as f:
-            data = json.load(f)
-    for u in data.get("users", []):
-        if (u.get("username") or "").strip().lower() == (username or "").strip().lower():
-            if (u.get("role") or "").lower() == "admin":
-                return None  # all locations
-            return list(u.get("locations") or [])
-    return []

@@ -66,6 +66,12 @@ from detection.detections import (
     get_primary_person_detection,
     get_primary_vehicle_detection,
     frame_has_vehicle_in_areas,
+    get_vehicle_detections,
+)
+from detection.zone_crop import (
+    apply_zone_crop,
+    format_bounds_percent,
+    get_zone_crop_bounds,
 )
 from detection.ppe_rules import (
     get_violation_types_for_person,
@@ -86,6 +92,7 @@ from detection.tracking import (
     get_genuinely_unreported_persons,
     expand_persons_near_anchors,
     register_reported_persons,
+    person_matches_saved_violation,
     refresh_reported_and_check_same,
     _person_matches_tracked,
 )
@@ -247,10 +254,10 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
         for a in (camera_areas or [])
     )
 
-    if camera_areas:
+    def _print_camera_areas(areas, label="loaded"):
         area_label = active_camera_id or active_location
-        print(f"Area rules loaded for camera '{area_label}':")
-        for area in camera_areas:
+        print(f"Area rules {label} for camera '{area_label}':")
+        for area in areas or []:
             rule = (area.get("rule") or "ppe").strip().lower()
             if rule == "person_detected":
                 rule_label = "Person in restricted area (no PPE checks)"
@@ -260,9 +267,29 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 rule_label = "Vehicle in zone (+ PPE on people in zone)"
             else:
                 rule_label = rule
-            print(f"  - {area.get('name', 'Area')}: {rule_label}")
+            b = area.get("bounds") or [0, 0, 1, 1]
+            bx = [max(0.0, min(1.0, float(v))) for v in b[:4]]
+            pct = (
+                f"x1={bx[0]*100:.0f}% y1={bx[1]*100:.0f}% "
+                f"x2={bx[2]*100:.0f}% y2={bx[3]*100:.0f}%"
+            )
+            print(f"  - {area.get('name', 'Area')} ({area.get('id', '')}): {rule_label} | bounds {pct}")
+
+    zone_crop_bounds = get_zone_crop_bounds(camera_areas)
+
+    if camera_areas:
+        _print_camera_areas(camera_areas)
     else:
         print(f"No area rules for '{active_location}' — using PPE detection on full frame.")
+
+    if zone_crop_bounds:
+        print(
+            f"Detection zoom ON — only the selected zone is analyzed "
+            f"({format_bounds_percent(zone_crop_bounds)}). "
+            "Set zone bounds to 0–100% on all sides to restore the full camera view."
+        )
+    elif camera_areas:
+        print("Detection zoom OFF — full camera frame is analyzed.")
 
     width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
@@ -287,6 +314,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
     last_email_time = 0
     violation_save_cooldown_sec = 2  # Min seconds between saving violation images
     reported_persons = []  # [{"last_seen": ts, "box": (x1, y1, x2, y2), "confidence": conf}, ...]
+    ppe_violation_locked = False  # True after first PPE save until everyone leaves the frame
     reported_vehicles = []  # [{"last_seen": ts, "box": (x1, y1, x2, y2), "confidence": conf}, ...]
     vehicle_presence_state = {
         "active": False,      # vehicle currently considered present in zone
@@ -323,18 +351,41 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 break
             loop_now = time.time()
 
-            # Run inference
-            results = model(frame, conf=CONFIDENCE_THRESHOLD)
+            if frame_count > 0 and frame_count % area_rules_reload_every == 0:
+                new_areas = _load_camera_areas()
+                if new_areas != camera_areas:
+                    camera_areas = new_areas
+                    zone_crop_bounds = get_zone_crop_bounds(camera_areas)
+                    _print_camera_areas(camera_areas, label="reloaded")
+                    if zone_crop_bounds:
+                        print(
+                            f"Detection zoom updated ({format_bounds_percent(zone_crop_bounds)})."
+                        )
+                    else:
+                        print("Detection zoom OFF — full camera frame.")
+                has_vehicle_zones = any(
+                    (a.get("rule") or "").strip().lower() == "vehicle_detected"
+                    for a in (camera_areas or [])
+                )
+
+            detect_frame, crop_meta = apply_zone_crop(frame, zone_crop_bounds)
+            is_zoomed = crop_meta is not None
+
+            # Run inference on cropped (zoomed) or full frame
+            results = model(detect_frame, conf=CONFIDENCE_THRESHOLD)
             if run_control["stop"]:
                 break
             has_boxes = len(results[0].boxes) > 0
             has_person = frame_has_person(results) if has_boxes else False
-            fh, fw = frame.shape[:2]
-            vehicle_in_zone_now = (
-                frame_has_vehicle_in_areas(results, camera_areas, fw, fh)
-                if has_boxes and has_vehicle_zones
-                else False
-            )
+            dh, dw = detect_frame.shape[:2]
+            if is_zoomed and has_vehicle_zones:
+                vehicle_in_zone_now = bool(get_vehicle_detections(results)) if has_boxes else False
+            else:
+                vehicle_in_zone_now = (
+                    frame_has_vehicle_in_areas(results, camera_areas, dw, dh)
+                    if has_boxes and has_vehicle_zones
+                    else False
+                )
 
             persons_for_zone = get_person_detections(results) if has_boxes else []
             # Reset per-person memory only when nobody is visible in the frame (true "left").
@@ -350,19 +401,24 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     empty_thresh = max(1, int((fps or 25.0) * person_left_sec))
                     if reported_persons and monitored_zone_empty_frames >= empty_thresh:
                         reported_persons = []
+                        ppe_violation_locked = False
                         monitored_zone_empty_frames = 0
                         monitored_zone_empty_since = None
                         print(
                             f"No person in frame for {person_left_sec:g}s of video "
-                            f"({empty_thresh} frames) — person can be reported again when someone returns."
+                            f"({empty_thresh} frames) — PPE lock cleared; "
+                            "a new violation is allowed if someone returns."
                         )
                 else:
-                    reported_persons = clear_reported_persons_if_zone_empty(
+                    cleared = clear_reported_persons_if_zone_empty(
                         reported_persons,
                         monitored_zone_empty_since,
                         person_left_sec,
                         loop_now,
                     )
+                    if len(cleared) < len(reported_persons):
+                        ppe_violation_locked = False
+                    reported_persons = cleared
                 if (
                     not is_recorded_file
                     and prev_count
@@ -404,6 +460,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 if scene_break:
                     if CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK:
                         reported_persons = []
+                        ppe_violation_locked = False
                     reported_vehicles = []
                     vehicle_presence_state["active"] = False
                     vehicle_presence_state["reported"] = False
@@ -429,14 +486,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 frame_count += 1
                 continue
 
-            if frame_count > 0 and frame_count % area_rules_reload_every == 0:
-                camera_areas = _load_camera_areas()
-                has_vehicle_zones = any(
-                    (a.get("rule") or "").strip().lower() == "vehicle_detected"
-                    for a in (camera_areas or [])
-                )
-
-            h, w = frame.shape[:2]
+            h, w = dh, dw
             vehicle_in_zone = vehicle_in_zone_now if has_vehicle_zones else False
             if vehicle_in_zone:
                 vehicle_presence_state["last_seen"] = loop_now
@@ -461,12 +511,13 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             all_persons = get_person_detections(results) if has_detection else []
 
             primary_person = get_primary_person_detection(results) if has_person else None
-            area_rule = (
-                get_area_rule_for_person(primary_person["box"], camera_areas, w, h)
-                if primary_person
-                else "none"
-            )
-            if has_person and camera_areas and area_rule == "none":
+            if primary_person and is_zoomed and camera_areas:
+                area_rule = (camera_areas[0].get("rule") or "ppe").strip().lower()
+            elif primary_person:
+                area_rule = get_area_rule_for_person(primary_person["box"], camera_areas, w, h)
+            else:
+                area_rule = "none"
+            if has_person and camera_areas and area_rule == "none" and not is_zoomed:
                 if not vehicle_in_zone:
                     continue  # Person is outside all configured zones — ignore frame
 
@@ -491,16 +542,16 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 runtime_notes = []
             else:
                 person_detected_history.append(False)
-                if camera_areas:
+                if is_zoomed:
+                    zone_persons = list(all_persons)
+                elif camera_areas:
                     zone_persons = get_persons_for_area_rule(
                         all_persons, camera_areas, w, h, "ppe"
                     )
                 else:
                     zone_persons = list(all_persons)
-                if not zone_persons and all_persons:
-                    zone_persons = list(all_persons)
                 no_helmet, no_vest, no_glasses, no_mask, _zone_violators, runtime_notes = (
-                    get_zone_ppe_violations(zone_persons, frame_detections, frame)
+                    get_zone_ppe_violations(zone_persons, frame_detections, detect_frame)
                 )
                 helmet_history.append(no_helmet)
                 vest_history.append(no_vest)
@@ -550,7 +601,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             same_vehicle_still_in_frame = False
             person_violation = person_detected or any([no_helmet, no_vest, no_glasses, no_mask])
             if has_detection and all_persons:
-                h, w = frame.shape[:2]
                 reported_persons = refresh_reported_persons(
                     all_persons,
                     reported_persons,
@@ -558,9 +608,13 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     SAME_PERSON_THRESHOLD,
                     person_left_sec,
                 )
-                reported_persons = prune_stale_reported_persons(
-                    reported_persons, person_left_sec, loop_now
-                )
+                if not is_recorded_file:
+                    pruned = prune_stale_reported_persons(
+                        reported_persons, person_left_sec, loop_now
+                    )
+                    if len(pruned) < len(reported_persons):
+                        ppe_violation_locked = False
+                    reported_persons = pruned
                 if vehicle_in_zone:
                     primary_vehicle = get_primary_vehicle_detection(results)
                     if primary_vehicle:
@@ -574,7 +628,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
 
             # Save violation only when: detection, cooldown passed, and not already reported while still in frame
             if has_detection and has_violation and (time.time() - last_violation_save_time) >= violation_save_cooldown_sec:
-                h, w = frame.shape[:2]
                 skip_person_save = False
                 persons_to_register = []
                 relevant_persons = []
@@ -585,8 +638,16 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     and person_violation
                 ):
                     skip_person_save = True
+                if (
+                    PER_PERSON_VIOLATION_TRACKING
+                    and person_violation
+                    and ppe_violation_locked
+                ):
+                    skip_person_save = True
                 if person_violation and all_persons and not skip_person_save:
-                    if person_detected:
+                    if is_zoomed:
+                        relevant_persons = list(all_persons)
+                    elif person_detected:
                         relevant_persons = get_persons_for_area_rule(
                             all_persons, camera_areas, w, h, "person_detected"
                         )
@@ -596,8 +657,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                             if camera_areas
                             else list(all_persons)
                         )
-                    if not relevant_persons:
-                        relevant_persons = list(all_persons)
                     if PER_PERSON_VIOLATION_TRACKING:
                         unreported = get_unreported_persons(
                             relevant_persons,
@@ -607,48 +666,43 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                             person_left_sec,
                             NEW_PERSON_MIN_DISTANCE_FRAC,
                         )
+                        sole_person = len(all_persons or []) == 1
                         if person_detected:
-                            unreported_violators = list(unreported)
+                            unreported_violators = [
+                                p for p in unreported
+                                if not person_matches_saved_violation(
+                                    p,
+                                    reported_persons,
+                                    w,
+                                    h,
+                                    sole_visible_person=sole_person,
+                                )
+                            ]
                         else:
                             unreported_violators = [
                                 p for p in unreported
-                                if person_has_ppe_violation(p, frame_detections, frame)
+                                if person_has_ppe_violation(p, frame_detections, detect_frame)
+                                and not person_matches_saved_violation(
+                                    p,
+                                    reported_persons,
+                                    w,
+                                    h,
+                                    sole_visible_person=sole_person,
+                                )
                             ]
                         if unreported_violators:
-                            # One snapshot for this batch; mark every current violator as reported
-                            # so the same people do not trigger more saves while still in frame.
                             persons_to_register = expand_persons_near_anchors(
                                 unreported_violators,
                                 relevant_persons or all_persons,
                                 w, h,
                                 SAME_PERSON_THRESHOLD,
                             )
-                            saved_tracks = [
-                                t for t in reported_persons if t.get("violation_saved")
-                            ]
-                            if saved_tracks:
-                                new_dist_min = (
-                                    NEW_PERSON_MIN_DISTANCE_FRAC * min(w, h)
-                                    if w and h
-                                    else 100
-                                )
-                                has_new_entrant = any(
-                                    min(
-                                        _center_distance(p["box"], t["box"])
-                                        for t in saved_tracks
-                                    )
-                                    >= new_dist_min
-                                    for p in persons_to_register
-                                )
-                                if not has_new_entrant:
-                                    skip_person_save = True
-                                    persons_to_register = []
                             if persons_to_register:
                                 skip_person_save = False
                                 save_nh = save_nv = save_ng = save_nm = False
                                 for p in unreported_violators:
                                     nh, nv, ng, nm, _ = get_violation_types_for_person(
-                                        p, frame_detections, frame
+                                        p, frame_detections, detect_frame
                                     )
                                     save_nh = save_nh or nh
                                     save_nv = save_nv or nv
@@ -794,6 +848,12 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     last_violation_save_time = time.time()
                     segment_last_save_time = loop_now
                     if person_violation:
+                        if not ppe_violation_locked:
+                            print(
+                                "PPE violation locked — no more alerts for this person "
+                                f"until they leave the frame for {person_left_sec:g}s."
+                            )
+                        ppe_violation_locked = True
                         last_person_scene_save_time = time.time()
                         if is_recorded_file and ONE_PPE_SNAPSHOT_PER_VIDEO_FILE:
                             file_ppe_snapshot_saved = True
@@ -809,7 +869,14 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                 "box": primary_vehicle["box"],
                                 "confidence": primary_vehicle["confidence"],
                             })
-                    if person_detected and relevant_persons:
+                    if person_violation:
+                        mark_reported = expand_persons_near_anchors(
+                            persons_to_register or relevant_persons or all_persons,
+                            relevant_persons or all_persons,
+                            w, h,
+                            SAME_PERSON_THRESHOLD,
+                        )
+                    elif person_detected and relevant_persons:
                         mark_reported = list(relevant_persons)
                     else:
                         mark_reported = expand_persons_near_anchors(
