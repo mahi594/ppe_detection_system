@@ -742,6 +742,32 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 if skip_save:
                     pass  # Same person/vehicle still in frame – don't report again until they leave
                 else:
+                    save_zone_name = format_violation_area_names(
+                        camera_areas,
+                        w,
+                        h,
+                        results,
+                        primary_person,
+                        vehicle_detected,
+                        person_detected,
+                        person_violation,
+                    )
+                    save_area_rule = ""
+                    if camera_areas:
+                        if len(camera_areas) == 1:
+                            active_area = camera_areas[0]
+                            save_area_rule = (
+                                (active_area.get("rule") or "ppe").strip().lower()
+                            )
+                            zone_label = (active_area.get("name") or "").strip()
+                            if zone_label:
+                                save_zone_name = zone_label
+                        elif vehicle_detected:
+                            save_area_rule = "vehicle_detected"
+                        elif person_detected:
+                            save_area_rule = "person_detected"
+                        else:
+                            save_area_rule = "ppe"
                     path, dt_str, basename, clip_basename = save_violation_image(
                         snapshot_frame,
                         no_helmet=no_helmet,
@@ -752,6 +778,9 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                         vehicle_detected=vehicle_detected,
                         location=active_location,
                         camera_id=active_camera_id or None,
+                        camera_name=active_camera_name or None,
+                        zone_name=save_zone_name,
+                        area_rule=save_area_rule,
                     )
                     if vehicle_detected:
                         vtype = VEHICLE_DETECTED_VIOLATION_LABEL

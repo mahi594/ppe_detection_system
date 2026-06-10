@@ -62,10 +62,9 @@ def api_save_location_area():
     area_id = (data.get("id") or "").strip() or None
     location_id = (data.get("location_id") or "").strip()
     name = (data.get("name") or "").strip()
-    rule = (data.get("rule") or "ppe").strip()
     try:
         new_id = loc_policies.save_location_area(
-            area_id, location_id=location_id, name=name, rule=rule,
+            area_id, location_id=location_id, name=name,
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400

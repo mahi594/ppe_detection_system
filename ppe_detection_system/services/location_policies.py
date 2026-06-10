@@ -1,6 +1,6 @@
 """
-Location & Area Setup: master list of locations and area templates.
-Camera Setup links cameras to these templates and sets per-camera bounds.
+Location & Area Setup: master list of locations and zone name templates.
+Violation rules are configured per camera in Camera Setup, not here.
 """
 import os
 import json
@@ -32,7 +32,7 @@ def _load():
             data = {"locations": [], "location_areas": []}
         data.setdefault("locations", [])
         data.setdefault("location_areas", [])
-        return data
+        return _strip_legacy_area_rules_inplace(data)
 
 
 def _save(data):
@@ -40,6 +40,28 @@ def _save(data):
         _ensure_file()
         with open(LOCATIONS_JSON, "w") as f:
             json.dump(data, f, indent=2)
+
+
+def _area_template(area):
+    """Location areas are name-only zone templates (no violation rule)."""
+    return {
+        "id": area.get("id") or "",
+        "location_id": area.get("location_id") or "",
+        "name": area.get("name") or "",
+    }
+
+
+def _strip_legacy_area_rules_inplace(data):
+    """Remove legacy rule field from location area templates (caller holds _lock)."""
+    changed = False
+    for area in data.get("location_areas") or []:
+        if "rule" in area:
+            del area["rule"]
+            changed = True
+    if changed:
+        with open(LOCATIONS_JSON, "w") as f:
+            json.dump(data, f, indent=2)
+    return data
 
 
 def _norm_name(name):
@@ -136,7 +158,7 @@ def get_location_areas(location_id):
         if (a.get("location_id") or "") == lid
     ]
     areas.sort(key=lambda x: (x.get("name") or "").lower())
-    return areas
+    return [_area_template(a) for a in areas]
 
 
 def get_location_areas_by_name(location_name):
@@ -150,21 +172,17 @@ def get_location_area(location_area_id):
     aid = (location_area_id or "").strip()
     for area in _load().get("location_areas") or []:
         if (area.get("id") or "") == aid:
-            return area
+            return _area_template(area)
     return None
 
 
-def save_location_area(area_id=None, location_id="", name="", rule=""):
+def save_location_area(area_id=None, location_id="", name=""):
     location_id = (location_id or "").strip()
     if not location_id:
         raise ValueError("location_id is required")
     if not get_location(location_id):
         raise ValueError("Location not found")
     name = (name or "").strip() or "Area"
-    rule = (rule or "").strip() or "ppe"
-    valid_rules = {r["id"] for r in cam_policies.get_rule_types()}
-    if rule not in valid_rules:
-        rule = "ppe"
     data = _load()
     areas = list(data.get("location_areas") or [])
     if area_id:
@@ -174,7 +192,6 @@ def save_location_area(area_id=None, location_id="", name="", rule=""):
                     "id": area_id,
                     "location_id": location_id,
                     "name": name,
-                    "rule": rule,
                 }
                 data["location_areas"] = areas
                 _save(data)
@@ -184,7 +201,6 @@ def save_location_area(area_id=None, location_id="", name="", rule=""):
         "id": new_id,
         "location_id": location_id,
         "name": name,
-        "rule": rule,
     })
     data["location_areas"] = areas
     _save(data)

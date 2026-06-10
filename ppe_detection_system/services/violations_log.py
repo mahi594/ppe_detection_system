@@ -18,6 +18,7 @@ VIOLATIONS_DB = os.path.join(VIOLATIONS_DIR, "violations.db")
 _lock = RLock()
 _metadata_backfill_complete = False
 _camera_id_backfill_complete = False
+_zone_metadata_backfill_complete = False
 _last_disk_sync_at = 0.0
 DISK_SYNC_INTERVAL_SEC = 15
 SYNC_MIN_FILE_AGE_SEC = 3
@@ -124,9 +125,37 @@ def _ensure_columns(conn):
             "ALTER TABLE violations ADD COLUMN camera_id TEXT NOT NULL DEFAULT ''"
         )
         conn.commit()
+    columns = {
+        row["name"] for row in conn.execute("PRAGMA table_info(violations)").fetchall()
+    }
+    for col, ddl in (
+        ("camera_name", "ALTER TABLE violations ADD COLUMN camera_name TEXT NOT NULL DEFAULT ''"),
+        ("zone_name", "ALTER TABLE violations ADD COLUMN zone_name TEXT NOT NULL DEFAULT ''"),
+        ("area_rule", "ALTER TABLE violations ADD COLUMN area_rule TEXT NOT NULL DEFAULT ''"),
+        ("vehicle_detected", "ALTER TABLE violations ADD COLUMN vehicle_detected INTEGER NOT NULL DEFAULT 0"),
+    ):
+        if col not in columns:
+            conn.execute(ddl)
+            conn.commit()
+            columns.add(col)
 
 
 PERSON_DETECTED_SUMMARY = "Violation - person is detected in the restricted area"
+VEHICLE_DETECTED_SUMMARY = "Vehicle detected"
+
+
+def _area_rule_label(rule_id):
+    rid = (rule_id or "").strip().lower()
+    if not rid:
+        return ""
+    try:
+        from services.camera_policies import get_rule_types
+        for item in get_rule_types():
+            if (item.get("id") or "").strip().lower() == rid:
+                return (item.get("label") or rid).strip()
+    except ImportError:
+        pass
+    return rid.replace("_", " ").title()
 
 
 def build_violation_summary(
@@ -636,13 +665,29 @@ def _clip_file_on_disk(clip_basename):
     return os.path.isfile(os.path.join(VIOLATIONS_DIR, name))
 
 
+def _violation_select_sql():
+    return """
+        SELECT id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
+               person_detected, location, camera_id, clip, process_category, violation_summary,
+               camera_name, zone_name, area_rule, vehicle_detected
+        FROM violations
+    """
+
+
 def _row_to_violation(row):
+    if not row:
+        return None
     process_category = normalize_process_category(row["process_category"] if "process_category" in row.keys() else None)
     clip = (row["clip"] or "").strip()
     if clip and not _clip_file_on_disk(clip):
         clip = ""
-    return {
-        "id": row["id"],
+    summary = (row["violation_summary"] or "").strip() if "violation_summary" in row.keys() else ""
+    vehicle_hit = bool(row["vehicle_detected"]) if "vehicle_detected" in row.keys() else False
+    if not vehicle_hit and summary.lower() == VEHICLE_DETECTED_SUMMARY.lower():
+        vehicle_hit = True
+    area_rule = (row["area_rule"] or "").strip() if "area_rule" in row.keys() else ""
+    item = {
+        "id": (row["id"] or "").strip(),
         "datetime": row["datetime"],
         "image": row["image"],
         "no_helmet": bool(row["no_helmet"]),
@@ -650,13 +695,186 @@ def _row_to_violation(row):
         "no_glasses": bool(row["no_glasses"]),
         "no_mask": bool(row["no_mask"]),
         "person_detected": bool(row["person_detected"]) if "person_detected" in row.keys() else False,
-        "violation_summary": (row["violation_summary"] or "").strip() if "violation_summary" in row.keys() else "",
+        "vehicle_detected": vehicle_hit,
+        "violation_summary": summary,
         "location": row["location"] or "",
         "camera_id": (row["camera_id"] or "").strip() if "camera_id" in row.keys() else "",
+        "camera_name": (row["camera_name"] or "").strip() if "camera_name" in row.keys() else "",
+        "zone_name": (row["zone_name"] or "").strip() if "zone_name" in row.keys() else "",
+        "area_rule": area_rule,
+        "area_rule_label": _area_rule_label(area_rule),
         "clip": clip,
         "process_category": process_category,
         "process_category_label": PROCESS_CATEGORY_LABELS.get(process_category, "Unsafe Act"),
     }
+    return _enrich_violation(item)
+
+
+def _active_detection_area_for_camera(camera_id):
+    """Return the camera's active detection zone config, if any."""
+    cid = (camera_id or "").strip()
+    if not cid:
+        return None
+    try:
+        from services import camera_policies as cam_policies
+        areas = cam_policies.get_detection_areas(cid)
+        if areas:
+            return areas[0]
+    except Exception:
+        pass
+    return None
+
+
+def _infer_area_rule_from_violation(item):
+    if item.get("vehicle_detected"):
+        return "vehicle_detected"
+    if item.get("person_detected"):
+        return "person_detected"
+    summary = (item.get("violation_summary") or "").lower()
+    if "vehicle detected" in summary:
+        return "vehicle_detected"
+    if "restricted area" in summary or "person is detected" in summary:
+        return "person_detected"
+    if item.get("no_helmet") or item.get("no_vest") or item.get("no_glasses") or item.get("no_mask"):
+        return "ppe"
+    return ""
+
+
+def _enrich_violation(item):
+    """Fill camera display name and zone/rule labels from camera policies when missing."""
+    if not item:
+        return item
+    cid = (item.get("camera_id") or "").strip()
+    try:
+        from services import camera_policies as cam_policies
+        if cid and not (item.get("camera_name") or "").strip():
+            cam = cam_policies.get_camera(cid)
+            if cam:
+                item["camera_name"] = (cam.get("name") or "").strip()
+        area = _active_detection_area_for_camera(cid) if cid else None
+        if area:
+            if not (item.get("zone_name") or "").strip():
+                item["zone_name"] = (area.get("name") or "").strip()
+            if not (item.get("area_rule") or "").strip():
+                item["area_rule"] = (area.get("rule") or "ppe").strip().lower()
+        if not (item.get("area_rule") or "").strip():
+            inferred = _infer_area_rule_from_violation(item)
+            if inferred:
+                item["area_rule"] = inferred
+    except Exception:
+        pass
+    if not (item.get("area_rule_label") or "").strip() and (item.get("area_rule") or "").strip():
+        item["area_rule_label"] = _area_rule_label(item.get("area_rule"))
+    return item
+
+
+def _normalize_location_key(name):
+    return (name or "").strip().casefold()
+
+
+def _location_allowed(item, locations):
+    if locations is None:
+        return True
+    allowed = {_normalize_location_key(loc) for loc in locations if loc}
+    if not allowed:
+        return True
+    return _normalize_location_key(item.get("location")) in allowed
+
+
+def location_allowed(item, locations):
+    """Public helper for routes that check violation access by user locations."""
+    return _location_allowed(item, locations)
+
+
+def backfill_violation_zone_metadata():
+    """Fill empty zone_name / area_rule from each camera's active detection zone."""
+    with _lock:
+        _ensure_db()
+        updated = 0
+        with _get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT image, camera_id, zone_name, area_rule,
+                       person_detected, vehicle_detected,
+                       no_helmet, no_vest, no_glasses, no_mask, violation_summary
+                FROM violations
+                WHERE camera_id IS NOT NULL AND TRIM(camera_id) != ''
+                  AND (
+                    zone_name IS NULL OR TRIM(zone_name) = ''
+                    OR area_rule IS NULL OR TRIM(area_rule) = ''
+                  )
+                """
+            ).fetchall()
+            for row in rows:
+                cid = (row["camera_id"] or "").strip()
+                zone = (row["zone_name"] or "").strip()
+                rule = (row["area_rule"] or "").strip().lower()
+                area = _active_detection_area_for_camera(cid)
+                if area:
+                    if not zone:
+                        zone = (area.get("name") or "").strip()
+                    if not rule:
+                        rule = (area.get("rule") or "ppe").strip().lower()
+                if not rule:
+                    rule = _infer_area_rule_from_violation(
+                        {
+                            "person_detected": bool(row["person_detected"]),
+                            "vehicle_detected": bool(row["vehicle_detected"]),
+                            "no_helmet": bool(row["no_helmet"]),
+                            "no_vest": bool(row["no_vest"]),
+                            "no_glasses": bool(row["no_glasses"]),
+                            "no_mask": bool(row["no_mask"]),
+                            "violation_summary": row["violation_summary"] or "",
+                        }
+                    )
+                if not zone and not rule:
+                    continue
+                conn.execute(
+                    """
+                    UPDATE violations
+                    SET zone_name = CASE WHEN TRIM(COALESCE(zone_name, '')) = '' THEN ? ELSE zone_name END,
+                        area_rule = CASE WHEN TRIM(COALESCE(area_rule, '')) = '' THEN ? ELSE area_rule END
+                    WHERE image = ?
+                    """,
+                    (zone, rule, row["image"]),
+                )
+                updated += 1
+            conn.commit()
+        return updated
+
+
+def backfill_violation_ids():
+    """Assign VID### ids to legacy rows that have no id."""
+    with _lock:
+        _ensure_db()
+        with _get_connection() as conn:
+            _init_db(conn)
+            rows = conn.execute(
+                "SELECT image FROM violations WHERE id IS NULL OR TRIM(id) = ''"
+            ).fetchall()
+            for row in rows:
+                vid = _next_id(conn)
+                conn.execute(
+                    "UPDATE violations SET id = ? WHERE image = ?",
+                    (vid, row["image"]),
+                )
+            conn.commit()
+
+
+def _normalize_violation_id_query(raw):
+    """Accept VID042, vid42, 042 -> canonical VID042 style for lookup."""
+    q = (raw or "").strip()
+    if not q:
+        return ""
+    upper = q.upper()
+    if upper.startswith("VID"):
+        digits = upper[3:].lstrip("0") or "0"
+        if digits.isdigit():
+            return f"VID{int(digits):03d}"
+        return upper
+    if q.isdigit():
+        return f"VID{int(q):03d}"
+    return upper
 
 
 def add_violation(
@@ -667,8 +885,12 @@ def add_violation(
     no_glasses=False,
     no_mask=False,
     person_detected=False,
+    vehicle_detected=False,
     location=None,
     camera_id=None,
+    camera_name=None,
+    zone_name=None,
+    area_rule=None,
     clip=None,
     image_path=None,
     process_category=PROCESS_CATEGORY_UNSAFE_ACT,
@@ -687,6 +909,9 @@ def add_violation(
             _init_db(conn)
             new_location = (location or "").strip()
             new_camera_id = (camera_id or "").strip()
+            new_camera_name = (camera_name or "").strip()
+            new_zone = (zone_name or "").strip()
+            new_area_rule = (area_rule or "").strip().lower()
             row_vals = (
                 datetime_str,
                 int(bool(no_helmet)),
@@ -694,8 +919,12 @@ def add_violation(
                 int(bool(no_glasses)),
                 int(bool(no_mask)),
                 int(bool(person_detected)),
+                int(bool(vehicle_detected)),
                 new_location,
                 new_camera_id,
+                new_camera_name,
+                new_zone,
+                new_area_rule,
                 (clip or "").strip(),
                 normalize_process_category(process_category),
                 image_blob,
@@ -703,12 +932,18 @@ def add_violation(
                 (summary or "").strip(),
             )
             existing = conn.execute(
-                "SELECT camera_id, location FROM violations WHERE image = ? LIMIT 1",
+                """
+                SELECT camera_id, location, camera_name, zone_name, area_rule
+                FROM violations WHERE image = ? LIMIT 1
+                """,
                 (image_basename,),
             ).fetchone()
             if existing:
                 merged_location = new_location or (existing["location"] or "").strip()
                 merged_camera = new_camera_id or (existing["camera_id"] or "").strip()
+                merged_cam_name = new_camera_name or (existing["camera_name"] or "").strip()
+                merged_zone = new_zone or (existing["zone_name"] or "").strip()
+                merged_rule = new_area_rule or (existing["area_rule"] or "").strip()
                 row_vals = (
                     row_vals[0],
                     row_vals[1],
@@ -716,19 +951,24 @@ def add_violation(
                     row_vals[3],
                     row_vals[4],
                     row_vals[5],
+                    row_vals[6],
                     merged_location,
                     merged_camera,
-                    row_vals[8],
-                    row_vals[9],
-                    row_vals[10],
-                    row_vals[11],
+                    merged_cam_name,
+                    merged_zone,
+                    merged_rule,
                     row_vals[12],
+                    row_vals[13],
+                    row_vals[14],
+                    row_vals[15],
+                    row_vals[16],
                 )
                 conn.execute(
                     """
                     UPDATE violations
                     SET datetime = ?, no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
-                        person_detected = ?, location = ?, camera_id = ?, clip = ?,
+                        person_detected = ?, vehicle_detected = ?, location = ?, camera_id = ?,
+                        camera_name = ?, zone_name = ?, area_rule = ?, clip = ?,
                         process_category = ?, image_blob = ?, image_mime = ?, violation_summary = ?
                     WHERE image = ?
                     """,
@@ -741,9 +981,10 @@ def add_violation(
                         """
                         INSERT INTO violations (
                             id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
-                            person_detected, location, camera_id, clip, process_category,
+                            person_detected, vehicle_detected, location, camera_id, camera_name,
+                            zone_name, area_rule, clip, process_category,
                             image_blob, image_mime, violation_summary
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (vid, datetime_str, image_basename) + row_vals[1:],
                     )
@@ -752,7 +993,8 @@ def add_violation(
                         """
                         UPDATE violations
                         SET datetime = ?, no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
-                            person_detected = ?, location = ?, camera_id = ?, clip = ?,
+                            person_detected = ?, vehicle_detected = ?, location = ?, camera_id = ?,
+                            camera_name = ?, zone_name = ?, area_rule = ?, clip = ?,
                             process_category = ?, image_blob = ?, image_mime = ?, violation_summary = ?
                         WHERE image = ?
                         """,
@@ -879,23 +1121,64 @@ def update_violation_process_category(image_basename, process_category):
 
 def _get_all_raw():
     """Return list of violation records (newest first), no filter."""
+    backfill_violation_ids()
     with _lock:
         _ensure_db()
         with _get_connection() as conn:
             rows = conn.execute(
-                """
-                SELECT id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
-                       person_detected, location, camera_id, clip, process_category, violation_summary
-                FROM violations
-                ORDER BY datetime DESC, id DESC
-                """
+                _violation_select_sql() + " ORDER BY datetime DESC, id DESC"
             ).fetchall()
     return [_row_to_violation(row) for row in rows]
 
 
+def get_violation_by_id(violation_id, locations=None):
+    """Return one violation by VID### id, or None if not found / not allowed."""
+    vid = _normalize_violation_id_query(violation_id)
+    if not vid:
+        return None
+    backfill_violation_ids()
+    with _lock:
+        _ensure_db()
+        with _get_connection() as conn:
+            row = conn.execute(
+                _violation_select_sql() + " WHERE UPPER(id) = ? LIMIT 1",
+                (vid.upper(),),
+            ).fetchone()
+    item = _row_to_violation(row) if row else None
+    if item and not _location_allowed(item, locations):
+        return None
+    return item
+
+
+def get_violations_for_camera(camera_id, locations=None, exclude_id=None, limit=50):
+    """Return violations for one camera (newest first), for detail history panel."""
+    cid = (camera_id or "").strip()
+    if not cid:
+        return []
+    backfill_violation_ids()
+    with _lock:
+        _ensure_db()
+        with _get_connection() as conn:
+            rows = conn.execute(
+                _violation_select_sql()
+                + " WHERE camera_id = ? ORDER BY datetime DESC, id DESC LIMIT ?",
+                (cid, max(1, int(limit))),
+            ).fetchall()
+    items = [_row_to_violation(row) for row in rows]
+    ex = _normalize_violation_id_query(exclude_id)
+    filtered = []
+    for item in items:
+        if not _location_allowed(item, locations):
+            continue
+        if ex and (item.get("id") or "").strip().upper() == ex.upper():
+            continue
+        filtered.append(item)
+    return filtered
+
+
 def get_all_violations(locations=None):
     """Return list of violation records (newest first)."""
-    global _metadata_backfill_complete, _camera_id_backfill_complete, _last_disk_sync_at
+    global _metadata_backfill_complete, _camera_id_backfill_complete, _zone_metadata_backfill_complete, _last_disk_sync_at
     now = time.time()
     sync_result = {"imported": 0, "updated": 0}
     if now - _last_disk_sync_at >= DISK_SYNC_INTERVAL_SEC:
@@ -907,13 +1190,13 @@ def get_all_violations(locations=None):
     if not _camera_id_backfill_complete or sync_result.get("imported"):
         backfill_camera_ids()
         _camera_id_backfill_complete = True
+    if not _zone_metadata_backfill_complete or sync_result.get("imported"):
+        backfill_violation_zone_metadata()
+        _zone_metadata_backfill_complete = True
     items = _get_all_raw()
-    if not locations:
+    if locations is None:
         return items
-    allowed = {str(location).strip() for location in locations if location}
-    if not allowed:
-        return items
-    return [item for item in items if (item.get("location") or "").strip() in allowed]
+    return [item for item in items if _location_allowed(item, locations)]
 
 
 def get_kpis(locations=None):
@@ -940,13 +1223,7 @@ def get_violation_by_file(filename):
         _ensure_db()
         with _get_connection() as conn:
             row = conn.execute(
-                """
-                SELECT id, datetime, image, no_helmet, no_vest, no_glasses, no_mask,
-                       person_detected, location, camera_id, clip, process_category, violation_summary
-                FROM violations
-                WHERE image = ? OR clip = ?
-                LIMIT 1
-                """,
+                _violation_select_sql() + " WHERE image = ? OR clip = ? LIMIT 1",
                 ((filename or "").strip(), (filename or "").strip()),
             ).fetchone()
     return _row_to_violation(row) if row else None

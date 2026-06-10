@@ -33,17 +33,58 @@ def api_process_categories():
     return jsonify(vlog.get_process_category_choices())
 
 
+def _violation_detail_payload(violation_id, locations, username):
+    violation = vlog.get_violation_by_id(violation_id, locations)
+    if not violation:
+        return None
+    r = notif_store.get_remarks(username, violation.get("image"))
+    violation["user_remarks"] = (r.get("remarks") or "").strip() if r else ""
+    related = vlog.get_violations_for_camera(
+        violation.get("camera_id"),
+        locations=locations,
+        exclude_id=violation.get("id"),
+        limit=50,
+    )
+    for item in related:
+        rr = notif_store.get_remarks(username, item.get("image"))
+        item["user_remarks"] = (rr.get("remarks") or "").strip() if rr else ""
+    return {"violation": violation, "related": related}
+
+
 @violations_bp.route("/api/violations")
 def api_violations():
     if not session.get("user"):
         return jsonify({"error": "Not logged in"}), 401
     locations = get_user_locations()
+    violation_id = (request.args.get("id") or "").strip()
+    if violation_id:
+        payload = _violation_detail_payload(
+            violation_id, locations, session["user"].get("username")
+        )
+        if not payload:
+            return jsonify({"error": "Violation not found"}), 404
+        return jsonify(payload)
     violations = vlog.get_all_violations(locations)
     username = session["user"].get("username")
     for v in violations:
         r = notif_store.get_remarks(username, v.get("image"))
         v["user_remarks"] = (r.get("remarks") or "").strip() if r else ""
     return jsonify(violations)
+
+
+@violations_bp.route("/api/violation/<violation_id>")
+@violations_bp.route("/api/violations/<violation_id>")
+def api_violation_detail(violation_id):
+    """Return one violation plus related rows from the same camera."""
+    if not session.get("user"):
+        return jsonify({"error": "Not logged in"}), 401
+    locations = get_user_locations()
+    payload = _violation_detail_payload(
+        violation_id, locations, session["user"].get("username")
+    )
+    if not payload:
+        return jsonify({"error": "Violation not found"}), 404
+    return jsonify(payload)
 
 
 @violations_bp.route("/api/violations/delete", methods=["POST"])
@@ -73,7 +114,7 @@ def serve_violation_file(filename):
     violation = vlog.get_violation_by_file(filename)
     if not violation:
         return jsonify({"error": "Not found"}), 404
-    if locations is not None and (violation.get("location") or "").strip() not in locations:
+    if not vlog.location_allowed(violation, locations):
         return jsonify({"error": "Forbidden"}), 403
 
     if (violation.get("image") or "") == filename:

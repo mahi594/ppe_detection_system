@@ -41,6 +41,9 @@ def save_violation_image(
     extra_label="",
     location=None,
     camera_id=None,
+    camera_name=None,
+    zone_name=None,
+    area_rule=None,
 ):
     """Save violation snapshot with date/time; return (full_path, datetime_str, image_basename)."""
     from services import violations_log as vlog
@@ -100,13 +103,12 @@ def save_violation_image(
         print(f"Warning: could not write violation snapshot to {filename}")
     basename = os.path.basename(filename)
     clip_basename = os.path.splitext(basename)[0] + "_clip.mp4"
-    from services.violations_log import build_violation_summary
+    from services import violations_log as vlog
 
-#Insert one violation row and store the image bytes in the database.
     summary = (
         VEHICLE_DETECTED_VIOLATION_LABEL
         if vehicle_detected
-        else build_violation_summary(
+        else vlog.build_violation_summary(
             no_helmet, no_vest, no_glasses, no_mask, person_detected
         )
     )
@@ -118,8 +120,12 @@ def save_violation_image(
         no_glasses=no_glasses,
         no_mask=no_mask,
         person_detected=person_detected,
+        vehicle_detected=vehicle_detected,
         location=active_loc,
         camera_id=camera_id,
+        camera_name=camera_name,
+        zone_name=zone_name,
+        area_rule=area_rule,
         clip=clip_basename,
         image_path=filename,
         violation_summary=summary,
