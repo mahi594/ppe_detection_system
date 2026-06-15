@@ -12,9 +12,9 @@ def is_full_frame(bounds, tol=0.01):
 def get_zone_crop_bounds(camera_areas):
     """
     Return normalized [x1, y1, x2, y2] to crop to before YOLO, or None for full frame.
-    Uses the single active detection area from Camera Setup.
+    Uses the camera's zone assignment from Camera Setup (first area when listed).
     """
-    if not camera_areas or len(camera_areas) != 1:
+    if not camera_areas:
         return None
     bounds = normalize_bounds(camera_areas[0].get("bounds"))
     if is_full_frame(bounds):

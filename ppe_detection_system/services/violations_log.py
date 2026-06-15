@@ -1194,6 +1194,23 @@ def update_violation_process_category(image_basename, process_category):
             conn.commit()
 
 
+def bulk_update_violation_process_category(image_basenames, process_category):
+    """Update process_category for many violations in one transaction."""
+    images = [str(img).strip() for img in (image_basenames or []) if str(img).strip()]
+    if not images:
+        return 0
+    category = normalize_process_category(process_category)
+    with _lock:
+        _ensure_db()
+        with _get_connection() as conn:
+            conn.executemany(
+                "UPDATE violations SET process_category = ? WHERE image = ?",
+                [(category, img) for img in images],
+            )
+            conn.commit()
+    return len(images)
+
+
 def _get_all_raw():
     """Return list of violation records (newest first), no filter."""
     backfill_violation_ids()

@@ -3,792 +3,707 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Camera Setup — PPE Monitoring</title>
+  <title>Camera Management — PPE Monitoring</title>
   <style>
-    :root {
-      --bg: #0f1419;
-      --card: #1a2332;
-      --accent: #00d4aa;
-      --muted: #8b98a5;
-      --danger: #f85149;
-      --border: #30363d;
-      --line: #2a3647;
-      --text: #e6edf3;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: "Segoe UI", system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-    }
-    .app {
-      min-height: 100vh;
+    :root { --bg:#0f1419; --card:#1a2332; --accent:#00d4aa; --muted:#8b98a5; --danger:#f85149; --border:#30363d; --line:#2a3647; --text:#e6edf3; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+    .app { min-height:100vh; display:grid; grid-template-columns:minmax(0,250px) minmax(0,1fr); }
+    .sidebar { border-right:1px solid var(--line); background:linear-gradient(180deg,#0c1320 0%,#0f1623 100%); padding:1rem 0.75rem; position:sticky; top:0; height:100vh; overflow-y:auto; }
+    .brand { padding:0.6rem 0.8rem 1rem; border-bottom:1px solid var(--line); margin-bottom:0.8rem; }
+    .brand h1 { margin:0; font-size:1.08rem; }
+    .brand p { margin:0.25rem 0 0; color:var(--muted); font-size:0.8rem; }
+    .menu-link { display:block; text-decoration:none; color:#c5d3e6; border-radius:10px; font-size:0.9rem; padding:0.58rem 0.75rem; margin-bottom:0.3rem; border:1px solid transparent; }
+    .menu-link:hover { background:#172233; color:#fff; }
+    .menu-link.active { background:rgba(59,130,246,0.2); border-color:rgba(59,130,246,0.3); color:#fff; }
+    .main { padding:1.2rem 1.35rem; min-width:0; }
+    .intro { color:var(--muted); font-size:0.9rem; margin:0.5rem 0 1rem; line-height:1.55; max-width:820px; }
+    .btn { background:var(--card); color:var(--accent); border:1px solid var(--border); padding:0.45rem 0.9rem; border-radius:8px; cursor:pointer; font-size:0.85rem; }
+    .btn-primary { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+    .btn-danger { color:var(--danger); border-color:var(--danger); }
+    .loc-card { border:1px solid var(--border); border-radius:12px; margin-bottom:1rem; overflow:hidden; background:var(--card); }
+    .loc-head { padding:0.85rem 1rem; background:#151b23; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; }
+    .loc-head h3 { margin:0; font-size:1.05rem; color:var(--accent); }
+    .zone-block { padding:0.75rem 1rem; border-bottom:1px solid var(--line); }
+    .zone-block:last-child { border-bottom:none; }
+    .zone-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.5rem; }
+    .zone-head h4 { margin:0; font-size:0.92rem; }
+    .cam-chips { display:flex; flex-wrap:wrap; gap:0.4rem; margin:0.5rem 0; }
+    .cam-chip { background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.4rem 0.65rem; font-size:0.82rem; cursor:pointer; }
+    .cam-chip:hover { border-color:var(--accent); }
+    .cam-chip.active { border-color:var(--accent); background:rgba(0,212,170,0.12); }
+    .cam-chip small { display:block; color:var(--muted); font-size:0.72rem; margin-top:0.15rem; }
+    .detail-panel { border:1px solid var(--accent); border-radius:12px; padding:1rem; margin:0.75rem 0 0; background:rgba(0,0,0,0.25); }
+    .detail-head { display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.5rem; margin-bottom:0.75rem; }
+    .detail-grid { display:grid; grid-template-columns:minmax(280px,1fr) minmax(0,1fr); gap:1rem; }
+    @media (max-width:900px) { .detail-grid { grid-template-columns:1fr; } .app { grid-template-columns:1fr; } }
+    .zone-preview-wrap { position:relative; width:100%; aspect-ratio:16/9; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:#000; }
+    .zone-preview-video { width:100%; height:100%; object-fit:contain; display:block; }
+    .zone-video-layer { position:absolute; pointer-events:none; z-index:2; }
+    .zone-draw-surface { position:absolute; inset:0; cursor:crosshair; pointer-events:auto; z-index:3; }
+    .zone-overlay { position:absolute; border:2px solid var(--accent); background:rgba(0,212,170,0.15); box-shadow:0 0 0 9999px rgba(0,0,0,0.45); pointer-events:none; z-index:2; }
+    .zone-preview-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem; margin-top:0.45rem; }
+    .zone-zoom-status { font-size:0.78rem; color:var(--muted); flex:1; min-width:12rem; }
+    .zone-zoom-status.is-on { color:var(--accent); }
+    .zone-preview-placeholder { display:flex; align-items:center; justify-content:center; height:100%; color:var(--muted); font-size:0.82rem; padding:1rem; text-align:center; position:relative; z-index:1; }
+    .form-field { margin-bottom:0.65rem; }
+    .form-field label { display:block; font-size:0.75rem; color:var(--muted); margin-bottom:0.2rem; }
+    .form-field input, .form-field select { width:100%; background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.42rem 0.5rem; color:var(--text); font-size:0.85rem; }
+    .bounds-grid {
       display: grid;
-      grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
-    }
-    .sidebar {
-      border-right: 1px solid var(--line);
-      background: linear-gradient(180deg, #0c1320 0%, #0f1623 100%);
-      padding: 1rem 0.75rem;
-      position: sticky;
-      top: 0;
-      height: 100vh;
-      overflow-y: auto;
-    }
-    .brand { padding: 0.6rem 0.8rem 1rem; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; }
-    .brand h1 { margin: 0; font-size: 1.08rem; }
-    .brand p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8rem; }
-    .menu-link {
-      display: block;
-      text-decoration: none;
-      color: #c5d3e6;
-      border-radius: 10px;
-      font-size: 0.9rem;
-      padding: 0.58rem 0.75rem;
-      margin-bottom: 0.3rem;
-      border: 1px solid transparent;
-    }
-    .menu-link:hover { background: #172233; color: #fff; }
-    .menu-link.active {
-      background: rgba(59, 130, 246, 0.2);
-      border-color: rgba(59, 130, 246, 0.3);
-      color: #fff;
-    }
-    .main { padding: 1.2rem 1.35rem; min-width: 0; }
-    .topbar h2 { margin: 0; font-size: 1.35rem; }
-    .btn {
-      background: var(--card);
-      color: var(--accent);
-      border: 1px solid var(--border);
-      padding: 0.45rem 0.9rem;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 0.88rem;
-    }
-    .btn:hover { background: #252d3a; }
-    .btn-primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
-    .btn-danger { color: var(--danger); border-color: var(--danger); }
-    .container { max-width: 1100px; }
-    .intro { color: var(--muted); font-size: 0.9rem; margin: 0.5rem 0 1rem; line-height: 1.5; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1rem 1.25rem;
-      margin-bottom: 1rem;
-    }
-    .card-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 0.5rem;
-      margin-bottom: 0.75rem;
     }
-    .card-head h3 { margin: 0; font-size: 1rem; }
-    .camera-block {
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      margin-bottom: 0.85rem;
-      overflow: hidden;
-    }
-    .camera-head {
+    .bounds-grid label {
       display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.75rem 1rem;
-      background: #151b23;
-    }
-    .camera-meta { font-size: 0.88rem; }
-    .camera-meta strong { font-size: 0.95rem; }
-    .camera-meta span { color: var(--muted); margin-left: 0.5rem; }
-    .camera-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-    .camera-actions .btn { font-size: 0.78rem; padding: 0.35rem 0.55rem; }
-    .areas-section {
-      padding: 0.85rem 1rem 1rem;
-      border-top: 1px solid var(--border);
-      background: rgba(0, 0, 0, 0.12);
-    }
-    .areas-section-title {
+      flex-direction: column;
+      gap: 0.25rem;
       font-size: 0.72rem;
-      font-weight: 600;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
       color: var(--muted);
-      margin: 0 0 0.65rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
     }
-    .add-area-form {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-      align-items: flex-end;
-      margin-bottom: 0.75rem;
-    }
-    .area-picks-row {
-      display: flex;
-      flex: 1 1 340px;
-      gap: 0.45rem;
+    .bounds-grid input {
+      width: 100%;
       min-width: 0;
+      text-align: center;
+      background: #151b23;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.45rem 0.35rem;
+      color: var(--text);
+      font-size: 0.9rem;
+      font-variant-numeric: tabular-nums;
     }
-    .area-picks-row .form-field {
-      flex: 1;
-      min-width: 140px;
-    }
-    .form-field label {
+    .roi-field { margin-top: 0.65rem; }
+    .roi-field > label {
       display: block;
       font-size: 0.75rem;
       color: var(--muted);
-      margin-bottom: 0.2rem;
+      margin-bottom: 0.35rem;
     }
-    .form-field input, .form-field select {
-      width: 100%;
-      background: #151b23;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.42rem 0.5rem;
-      color: var(--text);
-      font-size: 0.84rem;
-    }
-    .form-field input[type="number"] { text-align: center; }
-    .field-hint { font-size: 0.76rem; color: var(--muted); margin: 0.35rem 0 0; }
-    .field-hint a { color: var(--accent); }
-    .zone-preview-wrap {
-      position: relative;
-      width: 100%;
-      max-width: 520px;
-      margin-bottom: 0.75rem;
-      border-radius: 8px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-      background: #0a1018;
-      aspect-ratio: 16 / 9;
-    }
-    .zone-preview-video {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      background: #000;
-    }
-    .zone-preview-placeholder {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-      height: 100%;
-      min-height: 140px;
-      padding: 1rem;
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.82rem;
-      line-height: 1.45;
-    }
-    .hidden { display: none !important; }
-    .zone-overlay {
-      position: absolute;
-      border: 2px solid var(--accent);
-      background: rgba(0, 212, 170, 0.15);
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
-      box-sizing: border-box;
-      pointer-events: none;
-      z-index: 2;
-    }
-    .zone-preview-hint { margin: 0 0 0.65rem; }
-    .empty { color: var(--muted); padding: 0.75rem; text-align: center; font-size: 0.88rem; }
-    .modal-backdrop {
-      position: fixed; inset: 0;
-      background: rgba(15,20,25,0.9);
-      display: none; align-items: center; justify-content: center;
-      z-index: 1000;
-    }
-    .modal {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.25rem;
-      max-width: 440px;
-      width: 90%;
-    }
-    .modal h3 { margin: 0 0 1rem; font-size: 1rem; }
-    .modal-close {
-      float: right; background: none; border: none;
-      color: var(--muted); font-size: 1.3rem; cursor: pointer;
-    }
-    .form-row { margin-bottom: 0.75rem; }
-    .form-row label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
-    .form-row input {
-      width: 100%;
-      max-width: 320px;
-      background: #151b23;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.5rem 0.65rem;
-      color: var(--text);
-      font-size: 0.9rem;
-    }
-    @media (max-width: 900px) {
-      .area-picks-row {
-        flex: 1 1 100%;
-      }
-    }
-    @media (max-width: 1024px) {
-      .app { grid-template-columns: 1fr; }
-      .sidebar { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
-    }
+    .status-list { font-size:0.85rem; line-height:1.6; color:var(--muted); }
+    .status-list strong { color:var(--text); }
+    .empty { color:var(--muted); padding:1rem; text-align:center; }
+    .hidden { display:none !important; }
+    .modal-backdrop { position:fixed; inset:0; background:rgba(15,20,25,0.9); display:none; align-items:center; justify-content:center; z-index:1000; }
+    .modal { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:1.25rem; max-width:440px; width:90%; }
+    .modal h3 { margin:0 0 1rem; }
+    .field-hint { font-size:0.76rem; color:var(--muted); margin:0.35rem 0 0; }
+    .field-hint a { color:var(--accent); }
   </style>
 </head>
 <body>
   <div class="app">
     <aside class="sidebar">
-      <div class="brand">
-        <h1>SafeBuild Dashboard</h1>
-        <p>PPE Monitoring Console</p>
-      </div>
+      <div class="brand"><h1>SafeBuild Dashboard</h1><p>PPE Monitoring Console</p></div>
       <a class="menu-link" href="/dashboard-v2">Dashboard</a>
-      <a class="menu-link" href="/location-setup">1) Location &amp; Area Setup</a>
-      <a class="menu-link active" href="/camera-setup">2) Camera Setup</a>
+      <a class="menu-link" href="/location-setup">1) Location &amp; Zone Names</a>
+      <a class="menu-link active" href="/camera-setup">2) Camera Management</a>
       <a class="menu-link" href="/dashboard-v2?view=all-cameras">3) All Cameras</a>
-      <a class="menu-link" href="/dashboard-v2?view=safety-checks">4) Safety Checks</a>
-      <a class="menu-link" href="/dashboard-v2?view=help-support">5) Help &amp; Support</a>
-      <a class="menu-link" href="/logout">6) Logout</a>
+      <a class="menu-link" href="/dashboard-v2?view=violation-lookup">4) Violation Lookup</a>
+      <a class="menu-link" href="/dashboard-v2?view=safety-checks">5) Safety Checks</a>
+      <a class="menu-link" href="/dashboard-v2?view=help-support">6) Help &amp; Support</a>
+      <a class="menu-link" href="/logout">Logout</a>
     </aside>
-
     <main class="main">
-      <div class="topbar"><h2>Camera Setup</h2></div>
-      <div class="container">
-        <p class="intro">
-          Add cameras and set a location. Pick a zone from that location, choose the violation type, set bounds, and save.
-        </p>
-        <div class="card">
-          <div class="card-head">
-            <h3>Cameras</h3>
-            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-              <button type="button" class="btn" id="clearAllCameraDetailBtn">Clear ALL camera details</button>
-              <button type="button" class="btn btn-primary" id="addCameraBtn">+ Add camera</button>
-            </div>
-          </div>
-          <div id="camerasList"><div class="empty">Loading…</div></div>
-        </div>
+      <h2>Camera Management</h2>
+      <p class="intro">
+        Hierarchy: <strong>Location → Zone → Camera</strong>. Cameras are created inside a zone.
+        RTSP/video source, detection frame (ROI), violation rule, and email alerts are configured per camera when you open it.
+        Define locations and zone names in <a href="/location-setup">Location Setup</a> first.
+      </p>
+      <div style="margin-bottom:0.75rem;">
+        <button type="button" class="btn" id="clearAllCameraDetailBtn">Clear ALL camera details</button>
       </div>
+      <div id="hierarchyRoot"><div class="empty">Loading…</div></div>
     </main>
   </div>
 
-  <div class="modal-backdrop" id="cameraModal">
+  <div class="modal-backdrop" id="addCameraModal">
     <div class="modal">
-      <button type="button" class="modal-close" id="closeCameraModal">&times;</button>
-      <h3 id="cameraModalTitle">Add camera</h3>
-      <input type="hidden" id="cameraId" value="">
-      <div class="form-row">
-        <label>Name</label>
-        <input type="text" id="cameraName" placeholder="e.g. Gate Camera">
-      </div>
-      <div class="form-row">
-        <label>Source (camera index 0, 1, 2… or URL)</label>
-        <input type="text" id="cameraSource" placeholder="0 or http://...">
-      </div>
-      <div class="form-row">
-        <label>Location name</label>
-        <input type="text" id="cameraLocation" list="locationNameList" placeholder="e.g. main gate" autocomplete="off">
-        <datalist id="locationNameList"></datalist>
-        <p class="field-hint">Use a location from Location &amp; Area Setup.</p>
-      </div>
-      <button type="button" class="btn btn-primary" id="saveCameraBtn">Save</button>
+      <h3 id="addCameraModalTitle">Add camera to zone</h3>
+      <input type="hidden" id="addCamLocationId">
+      <input type="hidden" id="addCamLocationName">
+      <input type="hidden" id="addCamZoneId">
+      <input type="hidden" id="addCamZoneName">
+      <div class="form-field"><label>Camera name</label><input type="text" id="addCamName" placeholder="e.g. Gate Camera 1"></div>
+      <div class="form-field"><label>RTSP / video source (URL, file path, or 0 for webcam)</label><input type="text" id="addCamSource" placeholder="rtsp://... or C:\videos\cam.mp4"></div>
+      <p class="field-hint">Location: <span id="addCamLocLabel">—</span> · Zone: <span id="addCamZoneLabel">—</span></p>
+      <button type="button" class="btn btn-primary" id="confirmAddCameraBtn">Create &amp; assign</button>
+      <button type="button" class="btn" id="closeAddCameraModal">Cancel</button>
     </div>
   </div>
 
   <script src="/common.js"></script>
   <script>
     const API = "";
-    let cameras = [];
-    let areasByCamera = {};
-    let masterLocations = [];
-    let templatesByLocation = {};
+    let hierarchyTree = [];
     let ruleTypes = [];
-
-    const AREA_PICK_KEY = (camId) => "ppe_area_pick_" + camId;
-
-    function ruleLabel(ruleId) {
-      const r = ruleTypes.find(x => x.id === ruleId);
-      return r ? r.label : (ruleId || "—");
-    }
+    let selectedCameraId = "";
+    let emailStatus = { configured: false, filter_label: "" };
 
     async function loadRuleTypes() {
       const res = await fetch(API + "/api/camera-policies/rule-types", { credentials: "same-origin" });
       ruleTypes = res.ok ? await res.json() : [];
     }
 
-    function buildRuleSelectOptions(selectedId) {
-      if (!ruleTypes.length) {
-        return `<option value="ppe"${selectedId === "ppe" ? " selected" : ""}>PPE violation</option>`;
+    async function loadEmailStatus() {
+      const res = await fetch(API + "/api/email-alert/status", { credentials: "same-origin" });
+      emailStatus = res.ok ? await res.json() : { configured: false, filter_label: "" };
+    }
+
+    async function loadHierarchy() {
+      const res = await fetch(API + "/api/camera-policies/hierarchy", { credentials: "same-origin" });
+      if (res.status === 401) { window.location.href = "/login"; return; }
+      if (res.status === 403) { window.location.href = "/dashboard-v2"; return; }
+      hierarchyTree = res.ok ? await res.json() : [];
+      renderHierarchy();
+      if (selectedCameraId) {
+        const cam = findCamera(selectedCameraId);
+        if (cam) populateCameraDetailPanel(cam);
+        else selectedCameraId = "";
       }
-      return ruleTypes.map(r =>
-        `<option value="${esc(r.id)}"${r.id === selectedId ? " selected" : ""}>${esc(r.label)}</option>`
-      ).join("");
     }
 
-    function findCameraAreaForTemplate(camId, templateId, templateName) {
-      const areas = areasByCamera[camId] || [];
-      if (templateId) {
-        const byLink = areas.find(a => (a.location_area_id || "") === templateId);
-        if (byLink) return byLink;
+    function findCamera(camId) {
+      for (const loc of hierarchyTree) {
+        for (const zone of (loc.zones || [])) {
+          const cam = (zone.cameras || []).find(c => c.id === camId);
+          if (cam) return { ...cam, _location: loc, _zone: zone };
+        }
       }
-      const name = (templateName || "").trim().toLowerCase();
-      if (!name) return null;
-      return areas.find(a => (a.name || "").trim().toLowerCase() === name) || null;
+      return null;
     }
 
-    function loadZoneFormForCamera(camId) {
-      const block = document.querySelector(`.add-area-form[data-cam-id="${camId}"]`);
-      if (!block) return;
-      const pick = block.querySelector(".area-pick");
-      const ruleSel = block.querySelector(".area-rule-pick");
-      if (!pick || !ruleSel) return;
-      const templateId = pick.value.trim();
-      const cam = cameras.find(c => c.id === camId);
-      const loc = (cam?.location_name || "").trim();
-      const templates = templatesByLocation[(loc || "").toLowerCase()] || [];
-      const tpl = templates.find(t => t.id === templateId);
-      const linked = findCameraAreaForTemplate(camId, templateId, tpl?.name);
-      const rule = linked?.rule || "ppe";
-      ruleSel.innerHTML = buildRuleSelectOptions(rule);
-      ruleSel.value = rule;
-      const b = linked?.bounds || [0, 0, 1, 1];
-      block.querySelector(".bound-x1").value = Math.round((b[0] || 0) * 100);
-      block.querySelector(".bound-y1").value = Math.round((b[1] || 0) * 100);
-      block.querySelector(".bound-x2").value = Math.round((b[2] || 1) * 100);
-      block.querySelector(".bound-y2").value = Math.round((b[3] || 1) * 100);
-      updateZoneOverlay(camId);
+    function ruleOptions(selected) {
+      const types = ruleTypes.length ? ruleTypes : [{ id: "ppe", label: "PPE violation" }];
+      return types.map(r => `<option value="${esc(r.id)}"${r.id === selected ? " selected" : ""}>${esc(r.label)}</option>`).join("");
     }
 
-    function cameraHasVideoFile(camera) {
-      const src = String(camera?.source || "").trim();
+    function cameraHasPreview(cam) {
+      const src = String(cam?.source || "").trim();
+      if (/^https?:\/\//i.test(src) || /^rtsp:\/\//i.test(src)) return true;
       return /\.(mp4|avi|webm|mov|mkv)$/i.test(src);
     }
 
-    function readBoundsFromForm(camId) {
-      const block = document.querySelector(`.add-area-form[data-cam-id="${camId}"]`);
-      if (!block) return null;
-      let x1 = parseInt(block.querySelector(".bound-x1").value, 10);
-      let y1 = parseInt(block.querySelector(".bound-y1").value, 10);
-      let x2 = parseInt(block.querySelector(".bound-x2").value, 10);
-      let y2 = parseInt(block.querySelector(".bound-y2").value, 10);
-      if (!Number.isFinite(x1)) x1 = 0;
-      if (!Number.isFinite(y1)) y1 = 0;
-      if (!Number.isFinite(x2)) x2 = 100;
-      if (!Number.isFinite(y2)) y2 = 100;
-      x1 = Math.max(0, Math.min(100, x1));
-      y1 = Math.max(0, Math.min(100, y1));
-      x2 = Math.max(0, Math.min(100, x2));
-      y2 = Math.max(0, Math.min(100, y2));
-      if (x2 < x1) { const t = x1; x1 = x2; x2 = t; }
-      if (y2 < y1) { const t = y1; y1 = y2; y2 = t; }
-      return { x1, y1, x2, y2 };
+    function previewSrc(cam) {
+      const src = String(cam?.source || "").trim();
+      if (/^https?:\/\//i.test(src)) return src;
+      if (/\.(mp4|avi|webm|mov|mkv)$/i.test(src)) return API + "/camera-media/" + encodeURIComponent(cam.id);
+      return "";
     }
 
-    function updateZoneOverlay(camId) {
-      const wrap = document.querySelector(`.zone-preview-wrap[data-cam-id="${camId}"]`);
-      const overlay = wrap?.querySelector(".zone-overlay");
+    function pctBounds(cam) {
+      const b = cam.zone_bounds || [0, 0, 1, 1];
+      return boundsToPct(b);
+    }
+
+    function boundsToPct(b) {
+      const n = normalizePctBounds([
+        Math.round((b[0] || 0) * 100),
+        Math.round((b[1] || 0) * 100),
+        Math.round((b[2] || 1) * 100),
+        Math.round((b[3] || 1) * 100),
+      ]);
+      return { x1: n[0], y1: n[1], x2: n[2], y2: n[3] };
+    }
+
+    function normalizePctBounds(b) {
+      let x1 = Math.round(Math.max(0, Math.min(100, Number(b[0]) || 0)));
+      let y1 = Math.round(Math.max(0, Math.min(100, Number(b[1]) || 0)));
+      let x2 = Math.round(Math.max(0, Math.min(100, Number(b[2]) || 100)));
+      let y2 = Math.round(Math.max(0, Math.min(100, Number(b[3]) || 100)));
+      if (x2 < x1) [x1, x2] = [x2, x1];
+      if (y2 < y1) [y1, y2] = [y2, y1];
+      const minSpan = 5;
+      if (x2 - x1 < minSpan) x2 = Math.min(100, x1 + minSpan);
+      if (y2 - y1 < minSpan) y2 = Math.min(100, y1 + minSpan);
+      return [x1, y1, x2, y2];
+    }
+
+    function isFullFramePct(b) {
+      const [x1, y1, x2, y2] = normalizePctBounds(b);
+      return x1 <= 1 && y1 <= 1 && x2 >= 99 && y2 >= 99;
+    }
+
+    function readBoundsFromPanel(panel) {
+      const num = (sel, fallback) => {
+        const raw = panel.querySelector(sel)?.value;
+        const n = Math.round(Number(raw));
+        return Number.isFinite(n) ? n : fallback;
+      };
+      return normalizePctBounds([
+        num(".bound-x1", 0),
+        num(".bound-y1", 0),
+        num(".bound-x2", 100),
+        num(".bound-y2", 100),
+      ]);
+    }
+
+    function writeBoundsToPanel(panel, bounds) {
+      const [x1, y1, x2, y2] = normalizePctBounds(bounds);
+      const set = (sel, val) => {
+        const el = panel.querySelector(sel);
+        if (el) el.value = val;
+      };
+      set(".bound-x1", x1);
+      set(".bound-y1", y1);
+      set(".bound-x2", x2);
+      set(".bound-y2", y2);
+    }
+
+    function getVideoDisplayRect(video, wrap) {
+      const wrapW = wrap.clientWidth;
+      const wrapH = wrap.clientHeight;
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!wrapW || !wrapH || !vw || !vh) {
+        return { left: 0, top: 0, width: wrapW || 1, height: wrapH || 1 };
+      }
+      const videoAspect = vw / vh;
+      const wrapAspect = wrapW / wrapH;
+      let width, height, left, top;
+      if (videoAspect > wrapAspect) {
+        width = wrapW;
+        height = wrapW / videoAspect;
+        left = 0;
+        top = (wrapH - height) / 2;
+      } else {
+        height = wrapH;
+        width = wrapH * videoAspect;
+        top = 0;
+        left = (wrapW - width) / 2;
+      }
+      return { left, top, width, height };
+    }
+
+    function layoutZoneVideoLayer(panel) {
+      const wrap = panel.querySelector(".zone-preview-wrap");
+      const video = panel.querySelector("#detailPreviewVideo");
+      const layer = panel.querySelector(".zone-video-layer");
+      if (!wrap || !video || !layer || video.classList.contains("hidden")) return;
+      const rect = getVideoDisplayRect(video, wrap);
+      layer.style.left = rect.left + "px";
+      layer.style.top = rect.top + "px";
+      layer.style.width = rect.width + "px";
+      layer.style.height = rect.height + "px";
+      layer.classList.remove("hidden");
+    }
+
+    function updateDetailOverlay(panel) {
+      if (!panel) panel = document.getElementById("cameraDetailPanel");
+      const overlay = panel.querySelector(".zone-overlay");
       if (!overlay) return;
-      const b = readBoundsFromForm(camId);
-      if (!b) return;
-      overlay.style.left = b.x1 + "%";
-      overlay.style.top = b.y1 + "%";
-      overlay.style.width = (b.x2 - b.x1) + "%";
-      overlay.style.height = (b.y2 - b.y1) + "%";
+      layoutZoneVideoLayer(panel);
+      const [x1, y1, x2, y2] = readBoundsFromPanel(panel);
+      overlay.style.left = x1 + "%";
+      overlay.style.top = y1 + "%";
+      overlay.style.width = (x2 - x1) + "%";
+      overlay.style.height = (y2 - y1) + "%";
       overlay.classList.remove("hidden");
+      updateZoomStatus(panel);
     }
 
-    function initCameraPreview(camId) {
-      const wrap = document.querySelector(`.zone-preview-wrap[data-cam-id="${camId}"]`);
-      if (!wrap) return;
-      const cam = cameras.find(c => c.id === camId);
-      const placeholder = wrap.querySelector(".zone-preview-placeholder");
-      const video = wrap.querySelector(".zone-preview-video");
+    function updateZoomStatus(panel) {
+      const el = panel.querySelector("#zoneZoomStatus");
+      if (!el) return;
+      const [x1, y1, x2, y2] = readBoundsFromPanel(panel);
+      if (isFullFramePct([x1, y1, x2, y2])) {
+        el.textContent = "Full frame — entire video is analyzed";
+        el.classList.remove("is-on");
+      } else {
+        el.textContent = `Detection area: ${x1}%–${x2}% horizontal, ${y1}%–${y2}% vertical`;
+        el.classList.add("is-on");
+      }
+    }
 
-      if (!cameraHasVideoFile(cam)) {
-        if (video) video.classList.add("hidden");
+    function adjustRoiZoom(panel, zoomIn) {
+      const [x1, y1, x2, y2] = readBoundsFromPanel(panel);
+      if (isFullFramePct([x1, y1, x2, y2]) && zoomIn) {
+        const cx = 50, cy = 50, half = 40;
+        writeBoundsToPanel(panel, [cx - half, cy - half, cx + half, cy + half]);
+      } else {
+        const cx = (x1 + x2) / 2;
+        const cy = (y1 + y2) / 2;
+        const factor = zoomIn ? 0.9 : 1.1;
+        let hw = ((x2 - x1) / 2) * factor;
+        let hh = ((y2 - y1) / 2) * factor;
+        hw = Math.max(2.5, Math.min(50, hw));
+        hh = Math.max(2.5, Math.min(50, hh));
+        let nx1 = cx - hw;
+        let ny1 = cy - hh;
+        let nx2 = cx + hw;
+        let ny2 = cy + hh;
+        if (nx1 < 0) { nx2 -= nx1; nx1 = 0; }
+        if (ny1 < 0) { ny2 -= ny1; ny1 = 0; }
+        if (nx2 > 100) { nx1 -= (nx2 - 100); nx2 = 100; }
+        if (ny2 > 100) { ny1 -= (ny2 - 100); ny2 = 100; }
+        writeBoundsToPanel(panel, [nx1, ny1, nx2, ny2]);
+      }
+      updateDetailOverlay(panel);
+    }
+
+    let roiDrag = null;
+
+    function initRoiEditor(panel) {
+      const surface = panel.querySelector(".zone-draw-surface");
+      const wrap = panel.querySelector(".zone-preview-wrap");
+      const video = panel.querySelector("#detailPreviewVideo");
+      if (!surface || !wrap || !video) return;
+
+      const normFromEvent = (e) => {
+        const rect = surface.getBoundingClientRect();
+        const nx = Math.round(((e.clientX - rect.left) / rect.width) * 100);
+        const ny = Math.round(((e.clientY - rect.top) / rect.height) * 100);
+        return [
+          Math.max(0, Math.min(100, nx)),
+          Math.max(0, Math.min(100, ny)),
+        ];
+      };
+
+      const pointInBounds = (nx, ny, b) => nx >= b[0] && nx <= b[2] && ny >= b[1] && ny <= b[3];
+
+      surface.onmousedown = (e) => {
+        if (e.button !== 0) return;
+        const [nx, ny] = normFromEvent(e);
+        const b = readBoundsFromPanel(panel);
+        if (pointInBounds(nx, ny, b) && !isFullFramePct(b)) {
+          roiDrag = { mode: "move", startX: nx, startY: ny, orig: b.slice() };
+        } else {
+          roiDrag = { mode: "draw", startX: nx, startY: ny, curX: nx, curY: ny };
+        }
+        e.preventDefault();
+      };
+
+      surface.onmousemove = (e) => {
+        if (!roiDrag) return;
+        const [nx, ny] = normFromEvent(e);
+        if (roiDrag.mode === "draw") {
+          roiDrag.curX = nx;
+          roiDrag.curY = ny;
+          writeBoundsToPanel(panel, [roiDrag.startX, roiDrag.startY, nx, ny]);
+        } else {
+          const dx = nx - roiDrag.startX;
+          const dy = ny - roiDrag.startY;
+          const [x1, y1, x2, y2] = roiDrag.orig;
+          const w = x2 - x1;
+          const h = y2 - y1;
+          let nx1 = x1 + dx;
+          let ny1 = y1 + dy;
+          let nx2 = x2 + dx;
+          let ny2 = y2 + dy;
+          if (nx1 < 0) { nx2 -= nx1; nx1 = 0; }
+          if (ny1 < 0) { ny2 -= ny1; ny1 = 0; }
+          if (nx2 > 100) { nx1 -= (nx2 - 100); nx2 = 100; }
+          if (ny2 > 100) { ny1 -= (ny2 - 100); ny2 = 100; }
+          writeBoundsToPanel(panel, [nx1, ny1, nx2, ny2]);
+        }
+        updateDetailOverlay(panel);
+      };
+
+      const endDrag = () => { roiDrag = null; };
+      surface.onmouseup = endDrag;
+      surface.onmouseleave = endDrag;
+
+      surface.onwheel = (e) => {
+        e.preventDefault();
+        adjustRoiZoom(panel, e.deltaY < 0);
+      };
+
+      const relayout = () => updateDetailOverlay(panel);
+      video.addEventListener("loadedmetadata", relayout);
+      window.addEventListener("resize", relayout);
+    }
+
+    function renderHierarchy() {
+      const root = document.getElementById("hierarchyRoot");
+      if (!hierarchyTree.length) {
+        root.innerHTML = '<div class="empty">No locations yet. Add locations and zones in <a href="/location-setup">Location Setup</a>.</div>';
+        return;
+      }
+      root.innerHTML = hierarchyTree.map(loc => {
+        const zonesHtml = (loc.zones || []).map(zone => {
+          const isUnassigned = zone.name === "Unassigned";
+          const hasSelectedCam = (zone.cameras || []).some(c => c.id === selectedCameraId);
+          const chips = (zone.cameras || []).map(c => `
+            <button type="button" class="cam-chip${c.id === selectedCameraId ? " active" : ""}" data-cam-id="${esc(c.id)}">
+              ${esc(c.name || c.id)}
+              <small>${esc(c.id)}</small>
+            </button>
+          `).join("") || '<span style="color:var(--muted);font-size:0.82rem;">No cameras</span>';
+          const detailSlot = hasSelectedCam
+            ? `<div id="cameraDetailPanel" class="detail-panel"></div>`
+            : "";
+          return `
+            <div class="zone-block" data-zone-id="${esc(zone.id || "")}">
+              <div class="zone-head">
+                <h4>Zone: ${esc(zone.name || "—")}</h4>
+                ${isUnassigned ? "" : `<button type="button" class="btn btn-primary btn-add-cam" data-loc-id="${esc(loc.id)}" data-loc-name="${esc(loc.name)}" data-zone-id="${esc(zone.id)}" data-zone-name="${esc(zone.name)}">+ Add camera</button>`}
+              </div>
+              <div class="cam-chips">${chips}</div>
+              ${detailSlot}
+            </div>
+          `;
+        }).join("");
+        return `
+          <div class="loc-card" data-loc-id="${esc(loc.id)}">
+            <div class="loc-head">
+              <h3>Location: ${esc(loc.name || "—")}</h3>
+              <a class="btn" href="/location-setup">Manage zones</a>
+            </div>
+            ${zonesHtml || '<div class="empty">No zones — add zones in Location Setup</div>'}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function initDetailPreview(cam) {
+      const video = document.getElementById("detailPreviewVideo");
+      const placeholder = document.getElementById("detailPreviewPlaceholder");
+      if (!video) return;
+      const src = previewSrc(cam);
+      if (!src) {
+        video.classList.add("hidden");
         if (placeholder) {
           placeholder.classList.remove("hidden");
-          placeholder.textContent = "Preview is available for video file sources (.mp4, .avi, …). Webcam and stream sources are not shown here.";
+          placeholder.textContent = cameraHasPreview(cam)
+            ? "Could not load preview."
+            : "Preview for RTSP streams may not work in browser; detection still uses the source.";
         }
         return;
       }
-
-      if (!video) return;
-      if (placeholder) {
-        placeholder.classList.remove("hidden");
-        placeholder.textContent = "Loading preview…";
-      }
-      video.classList.add("hidden");
-      video.removeAttribute("src");
-      video.onloadeddata = null;
-      video.onseeked = null;
-      video.onerror = null;
-
+      video.src = src;
+      video.classList.remove("hidden");
+      video.onloadeddata = () => {
+        if (placeholder) placeholder.classList.add("hidden");
+        const panel = document.getElementById("cameraDetailPanel");
+        updateDetailOverlay(panel);
+      };
       video.onerror = () => {
         video.classList.add("hidden");
         if (placeholder) {
           placeholder.classList.remove("hidden");
-          placeholder.textContent = "Could not load video. Check the file path on this camera.";
+          placeholder.textContent = "Could not load video. Check the source path or URL.";
         }
       };
-      video.onloadeddata = () => {
-        const seekTo = video.duration && Number.isFinite(video.duration)
-          ? Math.min(1, video.duration * 0.05)
-          : 0;
-        try {
-          video.currentTime = seekTo;
-        } catch (_) {
-          video.classList.remove("hidden");
-          if (placeholder) placeholder.classList.add("hidden");
-          updateZoneOverlay(camId);
-        }
+    }
+
+    function renderCameraDetail(cam) {
+      selectedCameraId = cam.id;
+      renderHierarchy();
+      populateCameraDetailPanel(cam);
+    }
+
+    function populateCameraDetailPanel(cam) {
+      const panel = document.getElementById("cameraDetailPanel");
+      if (!panel) return;
+      const b = pctBounds(cam);
+      const rule = cam.zone_rule || "ppe";
+      const zoneName = cam.zone_name || cam._zone?.name || "—";
+      const locName = cam.location_name || cam._location?.name || "—";
+      const statusCls = cam.has_video_source ? "Ready" : "No video source";
+      const emailOn = cam.email_alerts !== false;
+      panel.innerHTML = `
+        <div class="detail-head">
+          <div>
+            <h3 style="margin:0">${esc(cam.name || cam.id)}</h3>
+            <p style="margin:0.25rem 0 0;color:var(--muted);font-size:0.85rem">${esc(locName)} → ${esc(zoneName)} · ${esc(cam.id)}</p>
+          </div>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            <button type="button" class="btn" id="btnClearDetail">Clear detail</button>
+            <button type="button" class="btn btn-danger" id="btnDeleteCam">Delete</button>
+          </div>
+        </div>
+        <div class="detail-grid">
+          <div>
+            <div class="zone-preview-wrap">
+              <video id="detailPreviewVideo" class="zone-preview-video" muted playsinline preload="metadata"></video>
+              <div id="detailPreviewPlaceholder" class="zone-preview-placeholder">Loading preview…</div>
+              <div class="zone-video-layer hidden">
+                <div class="zone-overlay"></div>
+                <div class="zone-draw-surface" title="Drag to draw detection area. Scroll to zoom in/out."></div>
+              </div>
+            </div>
+            <div class="zone-preview-toolbar">
+              <span id="zoneZoomStatus" class="zone-zoom-status">Detection area: —</span>
+              <button type="button" class="btn" id="btnFullFrame">Reset to full frame</button>
+            </div>
+            <div class="form-field roi-field">
+              <label>Detection frame (ROI %)</label>
+              <div class="bounds-grid">
+                <label>x1 <input type="number" class="bound-x1" min="0" max="100" step="1" value="${b.x1}"></label>
+                <label>y1 <input type="number" class="bound-y1" min="0" max="100" step="1" value="${b.y1}"></label>
+                <label>x2 <input type="number" class="bound-x2" min="0" max="100" step="1" value="${b.x2}"></label>
+                <label>y2 <input type="number" class="bound-y2" min="0" max="100" step="1" value="${b.y2}"></label>
+              </div>
+            </div>
+            <p class="field-hint">Drag on the video to draw the detection area, or edit the percentages above. Scroll on the video to resize the area. Save to apply.</p>
+          </div>
+          <div>
+            <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
+            <div class="form-field"><label>Violation rule (this camera)</label><select id="detailRule">${ruleOptions(rule)}</select></div>
+            <div class="form-field">
+              <label><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
+              <p class="field-hint">${emailStatus.configured ? "SMTP configured. Global filter: " + esc(emailStatus.filter_label || "all cameras") : "Set SENDER_EMAIL, RECEIVER_EMAIL, EMAIL_PASSWORD in .env to enable email."}</p>
+            </div>
+            <div class="status-list">
+              <strong>Status</strong><br>
+              Video: ${esc(statusCls)}<br>
+              Zone: ${esc(zoneName)}<br>
+              Location: ${esc(locName)}
+            </div>
+            <button type="button" class="btn btn-primary" id="btnSaveCameraConfig" style="margin-top:0.75rem">Save camera configuration</button>
+          </div>
+        </div>
+      `;
+      initDetailPreview(cam);
+      initRoiEditor(panel);
+      updateDetailOverlay(panel);
+      panel.querySelector("#btnSaveCameraConfig").onclick = () => saveCameraConfig(cam);
+      panel.querySelector("#btnClearDetail").onclick = () => clearCameraDetail(cam.id, cam.name);
+      panel.querySelector("#btnDeleteCam").onclick = () => deleteCamera(cam.id, cam.name);
+      panel.querySelector("#btnFullFrame").onclick = () => {
+        writeBoundsToPanel(panel, [0, 0, 100, 100]);
+        updateDetailOverlay(panel);
       };
-      video.onseeked = () => {
-        video.classList.remove("hidden");
-        if (placeholder) placeholder.classList.add("hidden");
-        updateZoneOverlay(camId);
-      };
-      video.src = API + "/camera-media/" + encodeURIComponent(camId);
-      video.load();
-    }
-
-    async function loadMasterLocations() {
-      const res = await fetch(API + "/api/locations", { credentials: "same-origin" });
-      masterLocations = res.ok ? await res.json() : [];
-      const dl = document.getElementById("locationNameList");
-      if (dl) {
-        dl.innerHTML = masterLocations.map(l => `<option value="${esc(l.name || "")}"></option>`).join("");
-      }
-    }
-
-    async function fetchLocationAreaTemplates(locationName) {
-      const key = (locationName || "").trim().toLowerCase();
-      if (!key) return [];
-      if (templatesByLocation[key]) return templatesByLocation[key];
-      const res = await fetch(
-        API + "/api/locations/areas/by-name?location_name=" + encodeURIComponent(locationName.trim()),
-        { credentials: "same-origin" }
-      );
-      if (!res.ok) {
-        templatesByLocation[key] = [];
-        return [];
-      }
-      const data = await res.json();
-      templatesByLocation[key] = Array.isArray(data.areas) ? data.areas : [];
-      return templatesByLocation[key];
-    }
-
-    async function loadCameras() {
-      const res = await fetch(API + "/api/camera-policies/cameras", { credentials: "same-origin" });
-      if (res.status === 401) { window.location.href = "/login"; return; }
-      if (res.status === 403) { window.location.href = "/dashboard-v2"; return; }
-      cameras = res.ok ? await res.json() : [];
-      for (const c of cameras) {
-        const aRes = await fetch(
-          API + "/api/camera-policies/cameras/" + encodeURIComponent(c.id) + "/areas",
-          { credentials: "same-origin" }
-        );
-        areasByCamera[c.id] = aRes.ok ? await aRes.json() : [];
-        await fetchLocationAreaTemplates(c.location_name);
-      }
-      await renderCameras();
-    }
-
-    function buildAreaDropdownOptions(templates, selectedId) {
-      if (!templates.length) {
-        return '<option value="">No zones for this location</option>';
-      }
-      let html = '<option value="">— Select zone —</option>';
-      templates.forEach(t => {
-        html += `<option value="${esc(t.id)}"${t.id === selectedId ? " selected" : ""}>${esc(t.name)}</option>`;
-      });
-      return html;
-    }
-
-    async function setActiveDetectionArea(camId, areaId) {
-      const res = await fetch(
-        API + "/api/camera-policies/cameras/" + encodeURIComponent(camId) + "/active-area",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify({ area_id: areaId }),
-        }
-      );
-      const { data } = await parseApiResponse(res);
-      if (!res.ok) {
-        alert(data.error || "Could not set active zone for detection.");
-        return false;
-      }
-      const cam = cameras.find(c => c.id === camId);
-      if (cam) cam.active_area_id = areaId;
-      const linked = (areasByCamera[camId] || []).find(a => a.id === areaId);
-      if (linked && linked.location_area_id) {
-        localStorage.setItem(AREA_PICK_KEY(camId), linked.location_area_id);
-      }
-      await renderCameras();
-      return true;
-    }
-
-    function bindAreaPickers() {
-      document.querySelectorAll(".area-pick").forEach(sel => {
-        if (sel.dataset.bound === "1") return;
-        sel.dataset.bound = "1";
-        const camId = sel.getAttribute("data-cam-id");
-        sel.addEventListener("change", async () => {
-          const templateId = sel.value;
-          localStorage.setItem(AREA_PICK_KEY(camId), templateId);
-          loadZoneFormForCamera(camId);
-          const linked = findCameraAreaForTemplate(camId, templateId);
-          if (linked) {
-            await setActiveDetectionArea(camId, linked.id);
-          }
+      panel.querySelectorAll(".bound-x1,.bound-y1,.bound-x2,.bound-y2").forEach(inp => {
+        inp.addEventListener("input", () => {
+          writeBoundsToPanel(panel, readBoundsFromPanel(panel));
+          updateDetailOverlay(panel);
+        });
+        inp.addEventListener("change", () => {
+          writeBoundsToPanel(panel, readBoundsFromPanel(panel));
+          updateDetailOverlay(panel);
         });
       });
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
 
-    async function renderCameras() {
-      const el = document.getElementById("camerasList");
-      if (!cameras.length) {
-        el.innerHTML = '<div class="empty">No cameras. Click "+ Add camera" to create one.</div>';
-        return;
-      }
-      let html = "";
-      for (const c of cameras) {
-        const areas = areasByCamera[c.id] || [];
-        const loc = (c.location_name || "").trim();
-        const templates = loc ? await fetchLocationAreaTemplates(loc) : [];
-        const activeAreaId = (c.active_area_id || "").trim();
-        const activeLinked = areas.find(a => a.id === activeAreaId);
-        const savedPick = (activeLinked && activeLinked.location_area_id)
-          || localStorage.getItem(AREA_PICK_KEY(c.id))
-          || "";
-        const hint = !loc
-          ? "Set a location on this camera (Edit) before configuring zones."
-          : (!templates.length
-            ? 'No zones for "' + esc(loc) + '". Add them in <a href="/location-setup">Location &amp; Area Setup</a>.'
-            : "Select a zone, choose violation type, set bounds, then Save zone.");
-
-        html += `<div class="camera-block" data-cam-id="${esc(c.id)}">
-          <div class="camera-head">
-            <div class="camera-meta">
-              <strong>${esc(c.name)}</strong>
-              <span>Location: ${esc(loc || "—")}</span>
-              <span>Source: ${esc(String(c.source))}</span>
-            </div>
-            <div class="camera-actions">
-              <button type="button" class="btn" data-edit-cam="${esc(c.id)}">Edit</button>
-              <button type="button" class="btn" data-clear-detail="${esc(c.id)}" data-cam-name="${esc(c.name)}">Clear camera detail</button>
-              <button type="button" class="btn btn-danger" data-delete-cam="${esc(c.id)}" data-cam-name="${esc(c.name)}">Delete</button>
-            </div>
-          </div>
-          <div class="areas-section">
-            <p class="areas-section-title">Zone setup</p>
-            <div class="zone-preview-wrap" data-cam-id="${esc(c.id)}">
-              <video class="zone-preview-video hidden" muted playsinline preload="metadata"></video>
-              <div class="zone-preview-placeholder">Loading preview…</div>
-              <div class="zone-overlay hidden"></div>
-            </div>
-            <p class="field-hint zone-preview-hint">Green box = detection zone. Detection <strong>zooms to this area</strong> (only this part is checked). Use 0–100% on all sides for the full camera view. Change x1–y2 before saving.</p>
-            <p class="field-hint active-zone-hint" data-cam-id="${esc(c.id)}">${activeLinked ? "Active for detection: <strong>" + esc(activeLinked.name) + "</strong> (" + esc((activeLinked.rule || "ppe")) + ")" : "No active zone — save a zone below to enable detection bounds."}</p>
-            <div class="add-area-form" data-cam-id="${esc(c.id)}">
-              <div class="area-picks-row">
-                <div class="form-field">
-                  <label>Zone</label>
-                  <select class="area-pick" data-cam-id="${esc(c.id)}" ${!loc || !templates.length ? "disabled" : ""}>
-                    ${buildAreaDropdownOptions(templates, savedPick)}
-                  </select>
-                </div>
-                <div class="form-field">
-                  <label>Violation type</label>
-                  <select class="area-rule-pick" data-cam-id="${esc(c.id)}" ${!loc || !templates.length ? "disabled" : ""}>
-                    ${buildRuleSelectOptions("ppe")}
-                  </select>
-                </div>
-              </div>
-              <div class="form-field"><label>x1%</label><input type="number" class="bound-x1" min="0" max="100" step="1" value="0"></div>
-              <div class="form-field"><label>y1%</label><input type="number" class="bound-y1" min="0" max="100" step="1" value="0"></div>
-              <div class="form-field"><label>x2%</label><input type="number" class="bound-x2" min="0" max="100" step="1" value="100"></div>
-              <div class="form-field"><label>y2%</label><input type="number" class="bound-y2" min="0" max="100" step="1" value="100"></div>
-              <button type="button" class="btn btn-primary add-area-btn" data-cam-id="${esc(c.id)}" ${!loc || !templates.length ? "disabled" : ""}>Save zone</button>
-            </div>
-            <p class="field-hint">${hint}</p>
-          </div>
-        </div>`;
-      }
-      el.innerHTML = html;
-      bindAreaPickers();
-      cameras.forEach(c => {
-        loadZoneFormForCamera(c.id);
-        initCameraPreview(c.id);
-      });
-    }
-
-    async function saveZoneForCamera(camId) {
-      const cam = cameras.find(c => c.id === camId);
-      if (!cam) return;
-      const loc = (cam.location_name || "").trim();
-      if (!loc) {
-        alert("Set a location on this camera first (Edit).");
-        return;
-      }
-      const block = document.querySelector(`.add-area-form[data-cam-id="${camId}"]`);
-      if (!block) return;
-      const templateId = block.querySelector(".area-pick").value.trim();
-      const rule = (block.querySelector(".area-rule-pick").value || "ppe").trim();
-      const templates = await fetchLocationAreaTemplates(loc);
-      const tpl = templates.find(t => t.id === templateId);
-      if (!tpl) {
-        alert("Select a zone from the dropdown.");
-        return;
-      }
-      const b = readBoundsFromForm(camId);
-      if (!b) return;
-      const x1 = b.x1 / 100;
-      const y1 = b.y1 / 100;
-      const x2 = b.x2 / 100;
-      const y2 = b.y2 / 100;
-      const existing = findCameraAreaForTemplate(camId, tpl.id, tpl.name);
-      const res = await fetch(API + "/api/camera-policies/areas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          id: existing?.id || undefined,
-          camera_id: camId,
-          name: tpl.name,
-          rule: rule,
-          bounds: [x1, y1, x2, y2],
-          location_area_id: tpl.id,
-          set_active: true,
-        }),
-      });
-      if (!res.ok) { alert("Failed to save zone"); return; }
-      localStorage.setItem(AREA_PICK_KEY(camId), tpl.id);
-      templatesByLocation = {};
-      await loadCameras();
-      alert(
-        "Saved " + tpl.name + " as the active detection zone.\n\n" +
-        "Restart detection if it is already running:\n" +
-        "  python scripts/run_demo_cameras.py\n\n" +
-        "In the detection terminal you should see this zone name and bounds (e.g. x1=50%)."
-      );
-    }
-
-    function openCameraModal(editId) {
-      document.getElementById("cameraId").value = editId || "";
-      document.getElementById("cameraModalTitle").textContent = editId ? "Edit camera" : "Add camera";
-      const c = editId ? cameras.find(x => x.id === editId) : null;
-      document.getElementById("cameraName").value = c ? c.name : "";
-      document.getElementById("cameraSource").value = c ? String(c.source) : "0";
-      document.getElementById("cameraLocation").value = c ? (c.location_name || "") : "";
-      document.getElementById("cameraModal").style.display = "flex";
-    }
-
-    async function saveCamera() {
-      const id = document.getElementById("cameraId").value.trim();
-      const name = document.getElementById("cameraName").value.trim();
-      let source = document.getElementById("cameraSource").value.trim();
+    async function saveCameraConfig(cam) {
+      const panel = document.getElementById("cameraDetailPanel");
+      const sourceRaw = panel.querySelector("#detailSource").value.trim();
+      let source = sourceRaw;
       if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
-      const location_name = document.getElementById("cameraLocation").value.trim();
-      const res = await fetch(API + "/api/camera-policies/cameras", {
-        method: "POST",
+      const rule = panel.querySelector("#detailRule").value;
+      const emailAlerts = panel.querySelector("#detailEmailAlerts").checked;
+      const [px1, py1, px2, py2] = readBoundsFromPanel(panel);
+      const x1 = px1 / 100;
+      const y1 = py1 / 100;
+      const x2 = px2 / 100;
+      const y2 = py2 / 100;
+      const zoneId = cam.location_area_id || cam._zone?.id;
+      if (!zoneId) { alert("Assign this camera to a zone first."); return; }
+
+      const camRes = await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ id: id || undefined, name, source, location_name }),
+        body: JSON.stringify({ id: cam.id, source, email_alerts: emailAlerts }),
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert(err.error || "Failed to save camera");
-        return;
-      }
-      const data = await res.json().catch(() => ({}));
-      if (data.violations_reset) {
-        alert("Video source updated. Camera detail will only show new violations from now on.");
-      }
-      templatesByLocation = {};
-      document.getElementById("cameraModal").style.display = "none";
-      await loadCameras();
+      if (!camRes.ok) { alert((await camRes.json().catch(() => ({}))).error || "Failed to save camera"); return; }
+
+      const zoneRes = await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(cam.id) + "/zone-assignment", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ location_area_id: zoneId, rule, bounds: [x1, y1, x2, y2] }),
+      });
+      if (!zoneRes.ok) { alert((await zoneRes.json().catch(() => ({}))).error || "Failed to save zone assignment"); return; }
+      const [zx1, zy1, zx2, zy2] = readBoundsFromPanel(panel);
+      const zoomMsg = isFullFramePct([zx1, zy1, zx2, zy2])
+        ? "Detection will use the full camera frame."
+        : `Detection area set to x1=${zx1}% y1=${zy1}% x2=${zx2}% y2=${zy2}%.`;
+      alert("Saved. " + zoomMsg);
+      await loadHierarchy();
     }
 
-    async function resetViolationHistory(id, name) {
+    function openAddCameraModal(locId, locName, zoneId, zoneName) {
+      document.getElementById("addCamLocationId").value = locId;
+      document.getElementById("addCamLocationName").value = locName;
+      document.getElementById("addCamZoneId").value = zoneId;
+      document.getElementById("addCamZoneName").value = zoneName;
+      document.getElementById("addCamLocLabel").textContent = locName;
+      document.getElementById("addCamZoneLabel").textContent = zoneName;
+      document.getElementById("addCamName").value = "";
+      document.getElementById("addCamSource").value = "";
+      document.getElementById("addCameraModal").style.display = "flex";
+    }
+
+    async function confirmAddCamera() {
+      const locName = document.getElementById("addCamLocationName").value.trim();
+      const zoneId = document.getElementById("addCamZoneId").value.trim();
+      const name = document.getElementById("addCamName").value.trim();
+      let source = document.getElementById("addCamSource").value.trim();
+      if (!name) { alert("Camera name is required."); return; }
+      if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
+
+      const camRes = await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, source, location_name: locName }),
+      });
+      const camData = await camRes.json().catch(() => ({}));
+      if (!camRes.ok) { alert(camData.error || "Failed to create camera"); return; }
+
+      const zoneRes = await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(camData.id) + "/zone-assignment", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ location_area_id: zoneId, rule: "ppe", bounds: [0, 0, 1, 1] }),
+      });
+      if (!zoneRes.ok) { alert((await zoneRes.json().catch(() => ({}))).error || "Camera created but zone assignment failed"); return; }
+
+      document.getElementById("addCameraModal").style.display = "none";
+      selectedCameraId = camData.id;
+      await loadHierarchy();
+    }
+
+    async function clearCameraDetail(id, name) {
       if (!confirm('Clear camera detail for "' + name + '"?')) return;
-      const res = await fetch(API + "/api/camera-policies/cameras", {
-        method: "POST",
-        credentials: "same-origin",
+      await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, clear_camera_detail: true }),
       });
-      const { data, html404 } = await parseApiResponse(res);
-      if (!res.ok) {
-        alert(data.error || (html404 ? "Restart server.py and try again." : "Could not clear camera detail."));
-        return;
-      }
-      alert("Camera detail cleared from " + (data.detail_violations_since || "now") + ".");
-      await loadCameras();
+      await loadHierarchy();
     }
 
     async function deleteCamera(id, name) {
-      if (!confirm('Delete camera "' + name + '" and all its areas?')) return;
-      await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(id), {
-        method: "DELETE",
-        credentials: "same-origin",
-      });
-      await loadCameras();
+      if (!confirm('Delete camera "' + name + '"?')) return;
+      await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(id), { method: "DELETE", credentials: "same-origin" });
+      selectedCameraId = "";
+      await loadHierarchy();
     }
 
-    document.getElementById("camerasList").addEventListener("input", (e) => {
-      if (!e.target.matches(".bound-x1, .bound-y1, .bound-x2, .bound-y2")) return;
-      const block = e.target.closest(".add-area-form");
-      if (!block) return;
-      const camId = block.getAttribute("data-cam-id");
-      if (camId) updateZoneOverlay(camId);
-    });
-
-    document.getElementById("camerasList").addEventListener("click", async (e) => {
-      const addBtn = e.target.closest(".add-area-btn");
+    document.getElementById("hierarchyRoot").addEventListener("click", (e) => {
+      const chip = e.target.closest(".cam-chip");
+      if (chip) {
+        const cam = findCamera(chip.getAttribute("data-cam-id"));
+        if (cam) renderCameraDetail(cam);
+        return;
+      }
+      const addBtn = e.target.closest(".btn-add-cam");
       if (addBtn) {
-        await saveZoneForCamera(addBtn.getAttribute("data-cam-id"));
-        return;
-      }
-      const editBtn = e.target.closest("[data-edit-cam]");
-      if (editBtn) { openCameraModal(editBtn.getAttribute("data-edit-cam")); return; }
-      const clearBtn = e.target.closest("[data-clear-detail]");
-      if (clearBtn) {
-        await resetViolationHistory(clearBtn.getAttribute("data-clear-detail"), clearBtn.getAttribute("data-cam-name"));
-        return;
-      }
-      const delCam = e.target.closest("[data-delete-cam]");
-      if (delCam) {
-        await deleteCamera(delCam.getAttribute("data-delete-cam"), delCam.getAttribute("data-cam-name"));
+        openAddCameraModal(
+          addBtn.getAttribute("data-loc-id"),
+          addBtn.getAttribute("data-loc-name"),
+          addBtn.getAttribute("data-zone-id"),
+          addBtn.getAttribute("data-zone-name")
+        );
       }
     });
 
-    document.getElementById("addCameraBtn").onclick = () => openCameraModal();
+    document.getElementById("confirmAddCameraBtn").onclick = confirmAddCamera;
+    document.getElementById("closeAddCameraModal").onclick = () => { document.getElementById("addCameraModal").style.display = "none"; };
     document.getElementById("clearAllCameraDetailBtn").onclick = async () => {
-      if (!confirm("Clear snapshots on every camera detail page?")) return;
-      const res = await fetch(API + "/api/camera-policies/cameras", {
-        method: "POST",
-        credentials: "same-origin",
+      if (!confirm("Clear all camera detail pages?")) return;
+      await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ clear_all_camera_details: true }),
       });
-      if (!res.ok) { alert("Could not clear"); return; }
-      alert("Done. Refresh the dashboard to see the change.");
-      await loadCameras();
-    };
-    document.getElementById("closeCameraModal").onclick = () => { document.getElementById("cameraModal").style.display = "none"; };
-    document.getElementById("saveCameraBtn").onclick = saveCamera;
-    document.getElementById("cameraModal").onclick = (e) => {
-      if (e.target.id === "cameraModal") e.target.style.display = "none";
+      await loadHierarchy();
     };
 
-    loadRuleTypes().then(() => loadMasterLocations()).then(() => loadCameras());
+    Promise.all([loadRuleTypes(), loadEmailStatus()]).then(loadHierarchy);
   </script>
 </body>
 </html>

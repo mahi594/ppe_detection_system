@@ -19,14 +19,13 @@ def person_matches_saved_violation(
     frame_width,
     frame_height,
     lock_frac=None,
-    sole_visible_person=False,
 ):
     """True when this person already has a violation snapshot and is still considered on screen."""
     saved = [t for t in (reported_list or []) if t.get("violation_saved")]
     if not saved or person is None:
         return False
-    if sole_visible_person:
-        return True
+    # Match by position only — do not block every sole person in frame (blocks new people
+    # in demo videos when the previous violator left but tracking was not cleared yet).
     frac = lock_frac if lock_frac is not None else VIOLATION_LOCK_DISTANCE_FRAC
     dist_limit = frac * min(frame_width, frame_height) if (frame_width and frame_height) else 200
     box = person["box"]
@@ -174,14 +173,12 @@ def get_unreported_persons(
     new_dist_min = None
     if new_person_distance_frac and frame_width and frame_height:
         new_dist_min = new_person_distance_frac * min(frame_width, frame_height)
-    sole_person = len(person_detections or []) == 1
     for person in person_detections or []:
         if person_matches_saved_violation(
             person,
             reported_list,
             frame_width,
             frame_height,
-            sole_visible_person=sole_person,
         ):
             continue
         if _person_matches_tracked(

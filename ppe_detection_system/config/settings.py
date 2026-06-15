@@ -86,8 +86,8 @@ SAME_PERSON_THRESHOLD = 0.50
 VIOLATION_LOCK_DISTANCE_FRAC = 0.85
 # Live stream: no one visible this many seconds before any person can be reported again.
 PERSON_LEFT_FRAME_SEC = 25
-# Recorded .mp4: a person must be gone this many seconds of video before they can get a new snapshot.
-PERSON_LEFT_FRAME_SEC_FILE = 12.0
+# Recorded .mp4: no person visible this many seconds of video before the next snapshot is allowed.
+PERSON_LEFT_FRAME_SEC_FILE = 4.0
 # Demo video files play once (no loop). At most one PPE snapshot per file per run.
 ONE_PPE_SNAPSHOT_PER_VIDEO_FILE = False
 REPORTED_PERSON_IOU_THRESHOLD = 0.18

@@ -1,6 +1,8 @@
 """
-Camera setup: cameras and area-wise violation policies.
-Each camera can have multiple areas; each area has a rule type that defines what counts as a violation.
+Camera setup and zone-centric policies.
+
+Hierarchy: Location → Zone → Camera (one camera belongs to exactly one zone).
+RTSP/source, ROI bounds, violation rule, and email prefs are per camera assignment.
 """
 import os
 import json
@@ -15,7 +17,7 @@ from services import camera_detail_prefs as detail_prefs
 POLICIES_JSON = os.path.join(DATA_DIR, "camera_policies.json")
 _lock = Lock()
 
-# Rule types: what violation is generated when condition is met in that area
+# Rule types: what violation is generated when condition is met in that area that is being called in cameras.py
 RULE_TYPES = [
     {"id": "ppe", "label": "PPE violation", "description": "No helmet, no vest, no glasses, no mask"},
     {"id": "person_detected", "label": "Violation - person is detected in the restricted area", "description": "Any person in this restricted area is a violation"},
@@ -27,22 +29,32 @@ def _ensure_file():
     os.makedirs(DATA_DIR, exist_ok=True)
     if not os.path.exists(POLICIES_JSON):
         with open(POLICIES_JSON, "w") as f:
-            json.dump({"cameras": [], "areas": []}, f, indent=2)
+            json.dump({"cameras": [], "zone_configs": []}, f, indent=2)
+
+
+def _persist(data):
+    with open(POLICIES_JSON, "w") as f:
+        json.dump(data, f, indent=2)
+
 
 def _load():
-    with _lock: #Lock to prevent multiple threads from accessing the file at the same time.
+    with _lock:
         _ensure_file()
         try:
             with open(POLICIES_JSON, "r") as f:
-                return json.load(f)
+                data = json.load(f)
         except (json.JSONDecodeError, FileNotFoundError):
-            return {"cameras": [], "areas": []}
+            data = {"cameras": [], "zone_configs": []}
+        data.setdefault("cameras", [])
+        data.setdefault("zone_configs", [])
+        if _migrate_legacy_areas(data):
+            _persist(data)
+        return data
 
 def _save(data):
     with _lock:
         _ensure_file()
-        with open(POLICIES_JSON, "w") as f:
-            json.dump(data, f, indent=2)
+        _persist(data)
 
 def get_rule_types():
     return list(RULE_TYPES)
@@ -56,13 +68,13 @@ def _source_identity(source):
         return f"index:{int(source)}"
     return str(source).strip()
 
-
+#use of this function is to cutoff the violations history from the current time
 def _now_violations_cutoff():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 VIDEO_EXTENSIONS = (".mp4", ".avi", ".webm", ".mov", ".mkv")
 
-
+#to resolve the video file path if the file is not found in the same directory
 def resolve_video_file_path(source):
     """Return an existing video path, correcting common filename typos when possible."""
     if source is None or isinstance(source, (int, float)):
@@ -97,7 +109,7 @@ def resolve_video_file_path(source):
 
     return source
 
-
+#to check if the camera has a usable video file, stream URL, or webcam index
 def camera_has_video_source(cam):
     """True when camera has a usable video file, stream URL, or webcam index."""
     source = cam.get("source") if cam else None
@@ -117,14 +129,16 @@ def camera_has_video_source(cam):
     return False
 
 
+def _is_video_file_source(source):
+    return isinstance(source, str) and source.strip().lower().endswith(VIDEO_EXTENSIONS)
+
+
 def _normalize_camera_sources(data):
     """Fix saved camera paths when the real file exists under a nearby name."""
     changed = False
     for i, cam in enumerate(data.get("cameras", [])):
         source = cam.get("source")
-        if not isinstance(source, str):
-            continue
-        if not source.strip().lower().endswith(VIDEO_EXTENSIONS):
+        if not _is_video_file_source(source):
             continue
         resolved = resolve_video_file_path(source)
         if resolved != source and os.path.isfile(str(resolved)):
@@ -133,6 +147,194 @@ def _normalize_camera_sources(data):
     if changed:
         _save(data)
     return data
+
+
+def _load_normalized():
+    """Load policies JSON and persist any corrected video paths."""
+    return _normalize_camera_sources(_load())
+
+
+def _resolve_camera_source(cam):
+    """Return a copy of cam with a resolved local video path when applicable."""
+    entry = dict(cam)
+    source = entry.get("source")
+    if _is_video_file_source(source):
+        entry["source"] = str(resolve_video_file_path(source))
+    return entry
+
+
+def _zone_name(location_area_id):
+    lid = (location_area_id or "").strip()
+    if not lid or lid.startswith("legacy_"):
+        return ""
+    try:
+        from services import location_policies as loc_policies
+        tpl = loc_policies.get_location_area(lid)
+        return (tpl.get("name") or "").strip() if tpl else ""
+    except Exception:
+        return ""
+
+
+def _build_camera_zone_lookup(data=None):
+    if data is None:
+        data = _load()
+    lookup = {}
+    for zc in data.get("zone_configs", []):
+        lid = (zc.get("location_area_id") or "").strip()
+        if not lid:
+            continue
+        zone_name = _zone_name(lid) or lid
+        zone_rule = (zc.get("rule") or "ppe").strip()
+        try:
+            from services import location_policies as loc_policies
+            area_tpl = loc_policies.get_location_area(lid)
+            location_id = (area_tpl.get("location_id") or "").strip() if area_tpl else ""
+            loc = loc_policies.get_location(location_id) if location_id else None
+            location_name = (loc.get("name") or "").strip() if loc else ""
+        except Exception:
+            location_id = ""
+            location_name = ""
+        for assign in zc.get("cameras") or []:
+            cid = (assign.get("camera_id") or "").strip()
+            if not cid:
+                continue
+            lookup[cid] = {
+                "location_area_id": lid,
+                "zone_name": zone_name,
+                "location_id": location_id,
+                "location_name": location_name,
+                "rule": (assign.get("rule") or zone_rule or "ppe").strip(),
+                "bounds": normalize_bounds(assign.get("bounds")),
+            }
+    return lookup
+
+
+def _enrich_camera(cam, include_has_video_source=False, zone_lookup=None):
+    entry = _resolve_camera_source(cam)
+    if include_has_video_source:
+        entry["has_video_source"] = camera_has_video_source(entry)
+    entry = detail_prefs.merge_into_camera(entry)
+    if zone_lookup is None:
+        zone_lookup = _build_camera_zone_lookup()
+    zinfo = zone_lookup.get((entry.get("id") or "").strip())
+    if zinfo:
+        entry["zone_name"] = zinfo.get("zone_name") or ""
+        entry["location_area_id"] = zinfo.get("location_area_id") or ""
+        entry["zone_rule"] = zinfo.get("rule") or "ppe"
+        entry["zone_bounds"] = zinfo.get("bounds")
+        if zinfo.get("location_name"):
+            entry["location_name"] = zinfo["location_name"]
+        if zinfo.get("location_id"):
+            entry["location_id"] = zinfo["location_id"]
+    else:
+        entry.setdefault("zone_name", "")
+        entry.setdefault("location_area_id", "")
+    if entry.get("email_alerts") is None:
+        entry["email_alerts"] = True
+    if not (entry.get("location_id") or "").strip() and (entry.get("location_name") or "").strip():
+        try:
+            from services import location_policies as loc_policies
+            loc = loc_policies.find_location_by_name(entry.get("location_name"))
+            if loc:
+                entry["location_id"] = (loc.get("id") or "").strip()
+        except ImportError:
+            pass
+    return entry
+
+
+def _migrate_legacy_areas(data):
+    legacy_areas = data.get("areas") or []
+    active_by_cam = {}
+    for cam in data.get("cameras", []):
+        cid = (cam.get("id") or "").strip()
+        aid = (cam.get("active_area_id") or "").strip()
+        if cid and aid:
+            active_by_cam[cid] = aid
+        if "active_area_id" in cam:
+            cam.pop("active_area_id", None)
+
+    changed = bool(legacy_areas) or any("active_area_id" in c for c in data.get("cameras", []))
+
+    if not legacy_areas:
+        if "areas" in data:
+            data.pop("areas", None)
+            changed = True
+        return changed
+
+    zone_map = {}
+    for zc in data.get("zone_configs", []):
+        lid = (zc.get("location_area_id") or "").strip()
+        if not lid:
+            continue
+        entry = zone_map.setdefault(lid, {"location_area_id": lid, "rule": "ppe", "cameras": {}})
+        entry["rule"] = (zc.get("rule") or entry["rule"] or "ppe").strip()
+        for assign in zc.get("cameras") or []:
+            cid = (assign.get("camera_id") or "").strip()
+            if cid:
+                entry["cameras"][cid] = {
+                    "bounds": normalize_bounds(assign.get("bounds")),
+                    "rule": (assign.get("rule") or entry["rule"] or "ppe").strip(),
+                }
+
+    for area in legacy_areas:
+        cid = (area.get("camera_id") or "").strip()
+        if not cid:
+            continue
+        area_id = (area.get("id") or "").strip()
+        if active_by_cam.get(cid) and active_by_cam[cid] != area_id:
+            continue
+        lid = (area.get("location_area_id") or "").strip()
+        if not lid:
+            lid = f"legacy_{area_id}" if area_id else f"legacy_{cid}_{(area.get('name') or 'zone').strip()}"
+        entry = zone_map.setdefault(lid, {"location_area_id": lid, "rule": "ppe", "cameras": {}})
+        entry["rule"] = (area.get("rule") or entry["rule"] or "ppe").strip()
+        entry["cameras"][cid] = {
+            "bounds": normalize_bounds(area.get("bounds")),
+            "rule": (area.get("rule") or entry["rule"] or "ppe").strip(),
+        }
+
+    data["zone_configs"] = [
+        {
+            "location_area_id": z["location_area_id"],
+            "rule": z["rule"],
+            "cameras": [
+                {
+                    "camera_id": cid,
+                    "bounds": info["bounds"],
+                    "rule": info.get("rule") or z["rule"],
+                }
+                for cid, info in z["cameras"].items()
+            ],
+        }
+        for z in zone_map.values()
+    ]
+    data.pop("areas", None)
+    return True
+
+
+def _detection_area_dict(zone_config, assignment):
+    lid = (zone_config.get("location_area_id") or "").strip()
+    rule = (assignment.get("rule") or zone_config.get("rule") or "ppe").strip()
+    return {
+        "id": lid,
+        "location_area_id": lid,
+        "name": _zone_name(lid) or "Zone",
+        "rule": rule,
+        "bounds": normalize_bounds(assignment.get("bounds")),
+        "camera_id": (assignment.get("camera_id") or "").strip(),
+    }
+
+
+def _detection_areas_from_data(data, camera_id):
+    cid = (camera_id or "").strip()
+    if not cid:
+        return []
+    results = []
+    for zc in data.get("zone_configs", []):
+        for assign in zc.get("cameras") or []:
+            if (assign.get("camera_id") or "").strip() == cid:
+                results.append(_detection_area_dict(zc, assign))
+    return results
 
 
 def sync_demo_cameras_from_config():
@@ -162,35 +364,41 @@ def sync_demo_cameras_from_config():
 
 
 def get_cameras():
-    """Return list of cameras (id, name, source, location_name, has_video_source)."""
-    data = _normalize_camera_sources(_load())
-    cameras = []
-    for cam in data.get("cameras", []):
-        entry = dict(cam)
-        source = entry.get("source")
-        if isinstance(source, str) and source.strip().lower().endswith(VIDEO_EXTENSIONS):
-            entry["source"] = str(resolve_video_file_path(source))
-        entry["has_video_source"] = camera_has_video_source(entry)
-        cameras.append(detail_prefs.merge_into_camera(entry))
-    return cameras
+    data = _load_normalized()
+    zone_lookup = _build_camera_zone_lookup(data)
+    return [
+        _enrich_camera(cam, include_has_video_source=True, zone_lookup=zone_lookup)
+        for cam in data.get("cameras", [])
+    ]
+
 
 def get_camera(camera_id):
-    data = _normalize_camera_sources(_load())
-    for c in data.get("cameras", []):
-        if (c.get("id") or "") == camera_id:
-            cam = dict(c)
-            source = cam.get("source")
-            if isinstance(source, str) and source.strip().lower().endswith(VIDEO_EXTENSIONS):
-                cam["source"] = str(resolve_video_file_path(source))
-            return detail_prefs.merge_into_camera(cam)
+    cid = (camera_id or "").strip()
+    if not cid:
+        return None
+    data = _load_normalized()
+    zone_lookup = _build_camera_zone_lookup(data)
+    for cam in data.get("cameras", []):
+        if (cam.get("id") or "").strip() == cid:
+            return _enrich_camera(cam, zone_lookup=zone_lookup)
     return None
 
-def save_camera(camera_id=None, name="", source=0, location_name=""):
+def save_camera(camera_id=None, name="", source=0, location_name="", email_alerts=None):
     """
-    Create or update camera. source can be int (index) or string (URL).
-    Returns (camera_id, violations_reset) where violations_reset is True when
-    the video source changed and old violations should be hidden for this camera.
+    Create or update camera. source can be int (index) or string (URL/RTSP).
+    Returns (camera_id, violations_reset).
     """
+    loc_name = (location_name or "").strip()
+    if loc_name:
+        try:
+            from services import location_policies as loc_policies
+            if not loc_policies.find_location_by_name(loc_name):
+                raise ValueError(
+                    f"Location '{loc_name}' is not defined. Add it in Location Setup first."
+                )
+        except ImportError:
+            pass
+
     data = _load()
     cameras = list(data.get("cameras", []))
     new_source = source if isinstance(source, (int, float)) else str(source)
@@ -202,6 +410,7 @@ def save_camera(camera_id=None, name="", source=0, location_name=""):
                 source_changed = _source_identity(old_source) != _source_identity(new_source)
                 if source_changed:
                     violations_since = _now_violations_cutoff()
+                email_flag = c.get("email_alerts", True) if email_alerts is None else bool(email_alerts)
                 cameras[i] = {
                     "id": camera_id,
                     "name": (name or "").strip() or c.get("name", ""),
@@ -213,7 +422,7 @@ def save_camera(camera_id=None, name="", source=0, location_name=""):
                         else (c.get("detail_violations_since") or "").strip()
                     ),
                     "hidden_violation_images": list(c.get("hidden_violation_images") or []),
-                    "active_area_id": (c.get("active_area_id") or "").strip(),
+                    "email_alerts": email_flag,
                 }
                 data["cameras"] = cameras
                 _save(data)
@@ -227,6 +436,7 @@ def save_camera(camera_id=None, name="", source=0, location_name=""):
         "violations_since": _now_violations_cutoff(),
         "detail_violations_since": "",
         "hidden_violation_images": [],
+        "email_alerts": True if email_alerts is None else bool(email_alerts),
     })
     data["cameras"] = cameras
     _save(data)
@@ -270,9 +480,17 @@ def get_camera_detail_violations(camera_id, violations=None):
     """Violations for camera detail page only (hidden snapshots excluded)."""
     from services import violations_log as vlog
 
-    cam = get_camera(camera_id)
-    if not cam:
+    cid = (camera_id or "").strip()
+    if not cid:
         return []
+    data = _load_normalized()
+    cam_raw = next(
+        (c for c in data.get("cameras", []) if (c.get("id") or "").strip() == cid),
+        None,
+    )
+    if not cam_raw:
+        return []
+    cam = _enrich_camera(cam_raw)
     cam_id = (cam.get("id") or "").strip()
     loc = (cam.get("location_name") or "").strip()
     if violations is None:
@@ -280,7 +498,7 @@ def get_camera_detail_violations(camera_id, violations=None):
 
     # Count cameras sharing this location to avoid cross-camera mixing on legacy rows.
     same_location_cams = [
-        c for c in get_cameras()
+        c for c in data.get("cameras", [])
         if (c.get("location_name") or "").strip() == loc
     ]
     location_is_unique = len(same_location_cams) <= 1
@@ -305,122 +523,208 @@ def get_camera_detail_violations(camera_id, violations=None):
 
 
 def delete_camera(camera_id):
-    """Remove camera, its areas, and camera-detail hide prefs."""
     cid = (camera_id or "").strip()
     data = _load()
     data["cameras"] = [c for c in data.get("cameras", []) if (c.get("id") or "") != cid]
-    data["areas"] = [a for a in data.get("areas", []) if (a.get("camera_id") or "") != cid]
+    _remove_camera_from_all_zones(data, cid)
     _save(data)
     detail_prefs.remove_camera_prefs(cid)
 
-def get_areas(camera_id):
-    """Return list of areas for a camera. Each area: id, camera_id, name, bounds, rule."""
-    data = _load()
-    return [a for a in data.get("areas", []) if (a.get("camera_id") or "") == camera_id]
-
 
 def get_detection_areas(camera_id):
-    """
-    Areas used by run_demo_cameras / app.py for violations.
-    When active_area_id is set on the camera, only that linked zone applies.
-    """
+    """Zones watching this camera (for detection runner)."""
+    return _detection_areas_from_data(_load(), camera_id)
+
+
+def _remove_camera_from_all_zones(data, camera_id):
     cid = (camera_id or "").strip()
     if not cid:
+        return
+    for zc in data.get("zone_configs", []):
+        zc["cameras"] = [
+            a for a in (zc.get("cameras") or [])
+            if (a.get("camera_id") or "").strip() != cid
+        ]
+
+
+def _zone_config_template(zc):
+    lid = (zc.get("location_area_id") or "").strip()
+    return {
+        "location_area_id": lid,
+        "name": _zone_name(lid) or lid,
+        "rule": (zc.get("rule") or "ppe").strip(),
+        "cameras": [
+            {
+                "camera_id": (a.get("camera_id") or "").strip(),
+                "bounds": normalize_bounds(a.get("bounds")),
+                "rule": (a.get("rule") or zc.get("rule") or "ppe").strip(),
+            }
+            for a in (zc.get("cameras") or [])
+            if (a.get("camera_id") or "").strip()
+        ],
+    }
+
+
+def get_zone_configs():
+    return [_zone_config_template(zc) for zc in _load().get("zone_configs", [])]
+
+
+def get_zone_config(location_area_id):
+    lid = (location_area_id or "").strip()
+    for zc in _load().get("zone_configs", []):
+        if (zc.get("location_area_id") or "").strip() == lid:
+            return _zone_config_template(zc)
+    return None
+
+
+def update_camera_zone_assignment(camera_id, location_area_id, rule="ppe", bounds=None):
+    """Assign camera to exactly one zone with per-camera rule and ROI bounds."""
+    cid = (camera_id or "").strip()
+    lid = (location_area_id or "").strip()
+    if not cid or not lid:
+        raise ValueError("camera_id and location_area_id are required")
+    try:
+        from services import location_policies as loc_policies
+        area_tpl = loc_policies.get_location_area(lid)
+        if not area_tpl and not lid.startswith("legacy_"):
+            raise ValueError("Zone not found in Location Setup")
+        location_id = (area_tpl.get("location_id") or "").strip() if area_tpl else ""
+        loc = loc_policies.get_location(location_id) if location_id else None
+        expected_loc = (loc.get("name") or "").strip().casefold() if loc else ""
+    except ImportError:
+        expected_loc = ""
+
+    data = _load()
+    cam = next((c for c in data.get("cameras", []) if (c.get("id") or "").strip() == cid), None)
+    if not cam:
+        raise ValueError(f"Camera not found: {cid}")
+    if expected_loc:
+        cam_loc = (cam.get("location_name") or "").strip().casefold()
+        if cam_loc != expected_loc:
+            raise ValueError(
+                f"Camera must belong to location '{loc.get('name')}' for this zone"
+            )
+
+    rule = (rule or "ppe").strip() or "ppe"
+    assignment = {
+        "camera_id": cid,
+        "bounds": normalize_bounds(bounds),
+        "rule": rule,
+    }
+    _remove_camera_from_all_zones(data, cid)
+
+    zone_configs = list(data.get("zone_configs", []))
+    updated = None
+    for i, zc in enumerate(zone_configs):
+        if (zc.get("location_area_id") or "").strip() != lid:
+            continue
+        cameras = [a for a in (zc.get("cameras") or []) if (a.get("camera_id") or "").strip() != cid]
+        cameras.append(assignment)
+        zone_configs[i] = {
+            "location_area_id": lid,
+            "rule": (zc.get("rule") or rule).strip(),
+            "cameras": cameras,
+        }
+        updated = zone_configs[i]
+        break
+    if not updated:
+        updated = {"location_area_id": lid, "rule": rule, "cameras": [assignment]}
+        zone_configs.append(updated)
+    data["zone_configs"] = zone_configs
+    _save(data)
+    return _zone_config_template(updated)
+
+
+def get_hierarchy_tree():
+    try:
+        from services import location_policies as loc_policies
+    except ImportError:
         return []
-    areas = get_areas(cid)
-    cam = get_camera(cid)
-    active_id = ((cam or {}).get("active_area_id") or "").strip()
-    if active_id:
-        active = [a for a in areas if (a.get("id") or "") == active_id]
-        if active:
-            return active
-    return areas
+
+    data = _load_normalized()
+    zone_lookup = _build_camera_zone_lookup(data)
+    cameras = [
+        _enrich_camera(cam, include_has_video_source=True, zone_lookup=zone_lookup)
+        for cam in data.get("cameras", [])
+    ]
+    cam_by_id = {(c.get("id") or "").strip(): c for c in cameras}
+    assigned_ids = set(zone_lookup.keys())
+    tree = []
+
+    for loc in loc_policies.get_locations():
+        loc_id = (loc.get("id") or "").strip()
+        loc_name = (loc.get("name") or "").strip()
+        loc_norm = loc_name.casefold()
+        loc_entry = {"id": loc_id, "name": loc_name, "zones": []}
+
+        for area in loc_policies.get_location_areas(loc_id):
+            aid = (area.get("id") or "").strip()
+            zc = next(
+                (z for z in data.get("zone_configs", [])
+                 if (z.get("location_area_id") or "").strip() == aid),
+                None,
+            )
+            zone_cams = []
+            for assign in (zc.get("cameras") or []) if zc else []:
+                cid = (assign.get("camera_id") or "").strip()
+                if cid in cam_by_id:
+                    zone_cams.append(cam_by_id[cid])
+            loc_entry["zones"].append({
+                "id": aid,
+                "name": (area.get("name") or "").strip() or aid,
+                "rule": (zc.get("rule") or "ppe").strip() if zc else "ppe",
+                "cameras": zone_cams,
+            })
+
+        unassigned = [
+            c for c in cameras
+            if (c.get("id") or "").strip() not in assigned_ids
+            and (c.get("location_name") or "").strip().casefold() == loc_norm
+        ]
+        if unassigned:
+            loc_entry["zones"].append({
+                "id": "",
+                "name": "Unassigned",
+                "rule": "",
+                "cameras": unassigned,
+            })
+        tree.append(loc_entry)
+    return tree
+
+
+# Legacy API shims (old Camera → Zone UI)
+def get_areas(camera_id):
+    return get_detection_areas(camera_id)
 
 
 def set_active_area(camera_id, area_id):
-    """Mark which camera area is used for detection (from Camera Setup selection)."""
-    cid = (camera_id or "").strip()
-    aid = (area_id or "").strip()
-    if not cid or not aid:
-        return False
-    areas = get_areas(cid)
-    if not any((a.get("id") or "") == aid for a in areas):
-        return False
-    data = _load()
-    cameras = list(data.get("cameras", []))
-    i = _camera_index(cameras, cid)
-    if i < 0:
-        return False
-    cameras[i]["active_area_id"] = aid
-    data["cameras"] = cameras
-    _save(data)
-    return True
+    return False
+
 
 def save_area(area_id=None, camera_id="", name="", bounds=None, rule="", location_area_id=None):
-    """bounds: [x1, y1, x2, y2] normalized 0-1. rule: one of RULE_TYPES id."""
-    data = _load()
-    areas = list(data.get("areas", []))
-    bounds = normalize_bounds(bounds)
-    rule = (rule or "").strip() or "ppe"
-    loc_area_id = (location_area_id or "").strip() or None
-    if area_id:
-        for i, a in enumerate(areas):
-            if (a.get("id") or "") == area_id:
-                areas[i] = {
-                    "id": area_id,
-                    "camera_id": (camera_id or a.get("camera_id", "")),
-                    "name": (name or "").strip() or a.get("name", "Area"),
-                    "bounds": bounds,
-                    "rule": rule,
-                    "location_area_id": loc_area_id or a.get("location_area_id"),
-                }
-                data["areas"] = areas
-                _save(data)
-                return area_id
-    new_id = "area_" + uuid.uuid4().hex[:8]
-    areas.append({
-        "id": new_id,
-        "camera_id": (camera_id or "").strip(),
-        "name": (name or "").strip() or "Area",
-        "bounds": bounds,
-        "rule": rule,
-        "location_area_id": loc_area_id,
-    })
-    data["areas"] = areas
-    _save(data)
-    return new_id
+    lid = (location_area_id or "").strip()
+    if not lid:
+        raise ValueError("location_area_id is required")
+    update_camera_zone_assignment(camera_id, lid, rule=rule, bounds=bounds)
+    areas = get_detection_areas(camera_id)
+    return areas[0].get("id") if areas else "zone"
+
 
 def delete_area(area_id):
-    aid = (area_id or "").strip()
-    data = _load()
-    removed = None
-    for a in data.get("areas", []):
-        if (a.get("id") or "") == aid:
-            removed = a
-            break
-    data["areas"] = [a for a in data.get("areas", []) if (a.get("id") or "") != aid]
-    if removed:
-        cam_id = (removed.get("camera_id") or "").strip()
-        for i, cam in enumerate(data.get("cameras", [])):
-            if (cam.get("id") or "") == cam_id and (cam.get("active_area_id") or "") == aid:
-                data["cameras"][i]["active_area_id"] = ""
-    _save(data)
-
-def get_policies_for_camera(camera_id):
-    """Return camera dict with areas list (for detection app)."""
-    cam = get_camera(camera_id)
-    if not cam:
-        return None
-    cam["areas"] = get_detection_areas(camera_id)
-    return cam
+    pass
 
 
 def get_areas_for_location(location_name):
-    """Return active detection areas for the camera registered at this location name."""
-    loc = (location_name or "").strip()
+    loc = (location_name or "").strip().casefold()
     if not loc:
         return []
-    for cam in get_cameras():
-        if (cam.get("location_name") or "").strip() == loc:
-            return get_detection_areas(cam.get("id") or "")
-    return []
+    data = _load()
+    results = []
+    for zc in data.get("zone_configs", []):
+        for assign in zc.get("cameras") or []:
+            cid = (assign.get("camera_id") or "").strip()
+            cam = next((c for c in data.get("cameras", []) if (c.get("id") or "").strip() == cid), None)
+            if cam and (cam.get("location_name") or "").strip().casefold() == loc:
+                results.append(_detection_area_dict(zc, assign))
+    return results
+

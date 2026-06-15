@@ -14,7 +14,7 @@ from detection.runner import main
 # Re-exports used by violations_log backfill, train_ppe.py, and legacy imports
 from detection.constants import (  # noqa: F401
     PERSON_DETECTED_VIOLATION_LABEL,
-    VEHICLE_DETECTED_VIOLATION_LABEL,
+            VEHICLE_DETECTED_VIOLATION_LABEL,
     VIOLATION_CLASS_MAP,
 )
 from detection.detections import extract_detections, get_person_detections  # noqa: F401

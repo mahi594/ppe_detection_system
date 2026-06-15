@@ -10,7 +10,8 @@ from web.media_helpers import video_mime_for_path
 
 cameras_bp = Blueprint("cameras", __name__)
 
-
+#JSON list of rule types (ppe, person_detected, vehicle_detected, person_out_of_lane)
+#Hardcoded in camera_policies.py → RULE_TYPES (not JSON)
 @cameras_bp.route("/api/camera-policies/rule-types")
 def api_rule_types():
     err, code = require_admin()
@@ -55,18 +56,7 @@ def api_cameras():
             "hidden_violation_images": (cam or {}).get("hidden_violation_images") or [],
         })
 
-    if cam_id and "active_area_id" in data:
-        area_id = (data.get("active_area_id") or "").strip()
-        if not area_id:
-            return jsonify({"error": "active_area_id is required"}), 400
-        if not cam_policies.set_active_area(cam_id, area_id):
-            return jsonify({"error": "Camera or area not found"}), 404
-        cam = cam_policies.get_camera(cam_id)
-        return jsonify({
-            "ok": True,
-            "id": cam_id,
-            "active_area_id": (cam or {}).get("active_area_id") or "",
-        })
+    email_alerts = data.get("email_alerts") if "email_alerts" in data else None
 
     name = (data.get("name") or "").strip()
     if (
@@ -75,7 +65,6 @@ def api_cameras():
         and "name" not in data
         and "source" not in data
         and "location_name" not in data
-        and "active_area_id" not in data
     ):
         return jsonify({"error": "Nothing to save"}), 400
     source = data.get("source", 0) if "source" in data else None
@@ -96,12 +85,66 @@ def api_cameras():
             return jsonify({
                 "error": f"Video file not found: {source}. Check the path and filename (e.g. sample_video3.mp4).",
             }), 400
-    new_id, violations_reset = cam_policies.save_camera(
-        cam_id, name=name, source=source, location_name=location_name
-    )
+    try:
+        new_id, violations_reset = cam_policies.save_camera(
+            cam_id,
+            name=name,
+            source=source,
+            location_name=location_name,
+            email_alerts=email_alerts,
+        )
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     return jsonify({"ok": True, "id": new_id, "violations_reset": violations_reset})
 
 
+@cameras_bp.route("/api/camera-policies/hierarchy")
+def api_hierarchy():
+    err, code = require_login()
+    if err is not None:
+        return err, code
+    return jsonify(cam_policies.get_hierarchy_tree())
+
+
+@cameras_bp.route("/api/camera-policies/cameras/<camera_id>/zone-assignment", methods=["POST"])
+def api_camera_zone_assignment(camera_id):
+    err, code = require_admin()
+    if err is not None:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    try:
+        zone = cam_policies.update_camera_zone_assignment(
+            camera_id or "",
+            data.get("location_area_id") or "",
+            rule=(data.get("rule") or "ppe").strip(),
+            bounds=data.get("bounds"),
+        )
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    return jsonify({"ok": True, "zone": zone})
+
+
+@cameras_bp.route("/api/camera-policies/cameras/<camera_id>/detection-zone")
+def api_camera_detection_zone(camera_id):
+    err, code = require_login()
+    if err is not None:
+        return err, code
+    areas = cam_policies.get_detection_areas(camera_id or "")
+    return jsonify({"zone": areas[0] if areas else None, "zones": areas})
+
+
+@cameras_bp.route("/api/email-alert/status")
+def api_email_alert_status():
+    err, code = require_login()
+    if err is not None:
+        return err, code
+    from services import email_alert
+    return jsonify({
+        "configured": email_alert.is_email_configured(),
+        "filter_label": email_alert.email_alert_camera_filter_label(),
+    })
+
+#
 @cameras_bp.route("/api/camera-policies/cameras/<camera_id>/detail-violations")
 def api_camera_detail_violations(camera_id):
     """Violations filtered for camera detail (respects clear/hide prefs)."""

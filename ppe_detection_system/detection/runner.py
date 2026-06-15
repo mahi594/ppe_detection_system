@@ -248,7 +248,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
         return cam_policies.get_areas_for_location(active_location)
 
     camera_areas = _load_camera_areas()
-    area_rules_reload_every = 30  # pick up Camera Setup changes without restarting detection
+    area_rules_reload_every = 15  # pick up Camera Setup ROI/zoom changes without restarting detection
     has_vehicle_zones = any(
         (a.get("rule") or "").strip().lower() == "vehicle_detected"
         for a in (camera_areas or [])
@@ -638,12 +638,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     and person_violation
                 ):
                     skip_person_save = True
-                if (
-                    PER_PERSON_VIOLATION_TRACKING
-                    and person_violation
-                    and ppe_violation_locked
-                ):
-                    skip_person_save = True
                 if person_violation and all_persons and not skip_person_save:
                     if is_zoomed:
                         relevant_persons = list(all_persons)
@@ -666,7 +660,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                             person_left_sec,
                             NEW_PERSON_MIN_DISTANCE_FRAC,
                         )
-                        sole_person = len(all_persons or []) == 1
                         if person_detected:
                             unreported_violators = [
                                 p for p in unreported
@@ -675,7 +668,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                     reported_persons,
                                     w,
                                     h,
-                                    sole_visible_person=sole_person,
                                 )
                             ]
                         else:
@@ -687,7 +679,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                     reported_persons,
                                     w,
                                     h,
-                                    sole_visible_person=sole_person,
                                 )
                             ]
                         if unreported_violators:

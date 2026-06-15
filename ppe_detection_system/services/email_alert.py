@@ -149,8 +149,18 @@ def _email_alert_camera_allowlist():
     return {x.lower() for x in items}
 
 
-def camera_sends_email_alerts(camera_id=None, camera_name=None):
+def camera_sends_email_alerts(camera_id=None, camera_name=None, camera_record=None):
     """True when this camera is allowed to trigger violation emails."""
+    if camera_record is not None and camera_record.get("email_alerts") is False:
+        return False
+    if camera_id and camera_record is None:
+        try:
+            from services import camera_policies as cam_policies
+            cam = cam_policies.get_camera(camera_id)
+            if cam and cam.get("email_alerts") is False:
+                return False
+        except Exception:
+            pass
     allowed = _email_alert_camera_allowlist()
     if allowed is None:
         return True
