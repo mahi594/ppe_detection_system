@@ -81,33 +81,35 @@ EMAIL_ALERT_CAMERAS = ["camera 2"]
 # Distance as fraction of min(frame width, height) to treat detections as the same person.
 # Higher = more movement allowed before treating as a different person.
 SAME_PERSON_THRESHOLD = 0.50
-# After a violation snapshot, treat detections within this distance as the same person
-# (even if they walked across the frame) until they leave for PERSON_LEFT_FRAME_SEC_*.
-VIOLATION_LOCK_DISTANCE_FRAC = 0.85
+# After a violation snapshot, treat detections within this distance as the same person.
+VIOLATION_LOCK_DISTANCE_FRAC = 0.55
+# Tight radius for merging duplicate YOLO boxes on one body (not for separating people).
+PERSON_DUPLICATE_CLUSTER_FRAC = 0.22
 # Live stream: no one visible this many seconds before any person can be reported again.
 PERSON_LEFT_FRAME_SEC = 25
 # Recorded .mp4: no person visible this many seconds of video before the next snapshot is allowed.
-PERSON_LEFT_FRAME_SEC_FILE = 4.0
+PERSON_LEFT_FRAME_SEC_FILE = 18.0
 # Demo video files play once (no loop). At most one PPE snapshot per file per run.
 ONE_PPE_SNAPSHOT_PER_VIDEO_FILE = False
 REPORTED_PERSON_IOU_THRESHOLD = 0.18
 # Min center distance (fraction of frame) before a person counts as someone new on screen.
 NEW_PERSON_MIN_DISTANCE_FRAC = 0.35
-# Stitched multi-clip videos: scene breaks reset vehicle dedup only (not per-person memory).
-# Per-person violations reset only when the monitored zone is empty for PERSON_LEFT_FRAME_SEC_*.
+# Stitched multi-clip videos: scene breaks reset person + vehicle dedup so each new scene can alert.
 ENABLE_SCENE_BREAK_RESET = True
-SCENE_BREAK_NO_PERSON_SEC = 2.0
-# Scene-break gaps do NOT clear reported persons — avoids repeat alerts in the same scene.
-CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK = False
-# Visual cut reset often causes repeat vehicle/machinery alerts on the same scene — off by default.
-ENABLE_SCENE_BREAK_VISUAL_RESET = False
+SCENE_BREAK_NO_PERSON_SEC = 1.5
+# Clear reported persons on scene break so new people in the next clip can trigger violations.
+CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK = True
+# Detect hard cuts (e.g. samplevideo10) even when there is no empty gap between scenes.
+ENABLE_SCENE_BREAK_VISUAL_RESET = True
 SCENE_BREAK_VISUAL_CORRELATION = 0.30
 # Min seconds between saves for the same scene (bypassed when a new person violates).
-SCENE_MIN_SECONDS_BETWEEN_SAVES = 4
+SCENE_MIN_SECONDS_BETWEEN_SAVES = 10
 # At most one "Vehicle detected" snapshot per scene segment (same loader/saw not repeated).
 SEGMENT_MAX_VEHICLE_VIOLATIONS = 1
 # Extra guard between person snapshots when no new unreported person is present.
-PERSON_SCENE_COOLDOWN_SEC = 3
+PERSON_SCENE_COOLDOWN_SEC = 10
+# Minimum seconds between saving any two violation images (global throttle).
+VIOLATION_SAVE_COOLDOWN_SEC = 6
 # True: one snapshot per violating person; new snapshot only for a new person after the prior left the frame.
 PER_PERSON_VIOLATION_TRACKING = True
 REPORTED_PERSON_DUPLICATE_IOU_THRESHOLD = 0.7

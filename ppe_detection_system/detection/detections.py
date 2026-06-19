@@ -2,6 +2,7 @@
 from config.settings import PERSON_MIN_CONFIDENCE, REPORTED_PERSON_DUPLICATE_IOU_THRESHOLD
 from detection.constants import PERSON_CLASS_KEYWORDS, VEHICLE_CLASS_KEYWORDS
 from detection.geometry import _box_area, _box_iou, _normalize_label, _person_center_in_bounds
+from detection.polygons import box_center_in_polygons
 
 def get_vehicle_detections(results):
     """Return machinery/vehicle detections from YOLO results."""
@@ -94,8 +95,13 @@ def frame_has_vehicle_in_areas(results, areas, frame_w, frame_h):
     for vehicle in get_vehicle_detections(results):
         box = vehicle["box"]
         for area in vehicle_areas:
-            bounds = area.get("bounds") or [0, 0, 1, 1]
-            if _person_center_in_bounds(box, bounds, frame_w, frame_h):
-                return True
+            polygons = area.get("detection_areas") or []
+            if polygons:
+                if box_center_in_polygons(box, polygons, frame_w, frame_h):
+                    return True
+            else:
+                bounds = area.get("bounds") or [0, 0, 1, 1]
+                if _person_center_in_bounds(box, bounds, frame_w, frame_h):
+                    return True
     return False
 

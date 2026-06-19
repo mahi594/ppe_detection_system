@@ -68,6 +68,12 @@ from detection.detections import (
     frame_has_vehicle_in_areas,
     get_vehicle_detections,
 )
+from detection.polygons import (
+    adjust_box_to_full_frame,
+    box_center_in_polygons,
+    detection_frame_metrics,
+    get_polygons_from_camera_areas,
+)
 from detection.zone_crop import (
     apply_zone_crop,
     format_bounds_percent,
@@ -79,11 +85,10 @@ from detection.ppe_rules import (
     person_has_ppe_violation,
 )
 from detection.zones import (
-    get_area_rule_for_person,
-    get_persons_for_area_rule,
     format_violation_area_names,
+    get_enabled_rules_from_areas,
+    get_monitored_zone_persons,
 )
-from detection.geometry import _center_distance
 from detection.tracking import (
     refresh_reported_persons,
     prune_stale_reported_persons,
@@ -104,6 +109,17 @@ from detection.scene import (
 from detection.snapshots import save_violation_image
 from detection.clips import _write_clip_thread
 from detection.video_source import open_ip_camera
+
+
+def _persons_for_zone_check(persons, crop_meta):
+    if not crop_meta:
+        return list(persons or [])
+    adjusted = []
+    for person in persons or []:
+        entry = dict(person)
+        entry["box"] = adjust_box_to_full_frame(person.get("box"), crop_meta)
+        adjusted.append(entry)
+    return adjusted
 
 
 def main(source=None, location_name=None, camera_id=None, camera_name=None, show_gui=None, model=None):
@@ -249,31 +265,34 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
 
     camera_areas = _load_camera_areas()
     area_rules_reload_every = 15  # pick up Camera Setup ROI/zoom changes without restarting detection
-    has_vehicle_zones = any(
-        (a.get("rule") or "").strip().lower() == "vehicle_detected"
-        for a in (camera_areas or [])
-    )
+
+    def _camera_enabled_rules(areas):
+        return get_enabled_rules_from_areas(areas)
+
+    enabled_rules = _camera_enabled_rules(camera_areas)
+    has_vehicle_zones = "vehicle_detected" in enabled_rules
+    rule_labels = {
+        "ppe": "PPE (helmet, vest, mask, glasses)",
+        "person_detected": "Person in restricted area",
+        "vehicle_detected": "Vehicle detected",
+    }
 
     def _print_camera_areas(areas, label="loaded"):
         area_label = active_camera_id or active_location
-        print(f"Area rules {label} for camera '{area_label}':")
+        active = ", ".join(rule_labels.get(r, r) for r in sorted(enabled_rules))
+        print(f"Violation rules {label} for camera '{area_label}': {active}")
         for area in areas or []:
-            rule = (area.get("rule") or "ppe").strip().lower()
-            if rule == "person_detected":
-                rule_label = "Person in restricted area (no PPE checks)"
-            elif rule == "ppe":
-                rule_label = "PPE (helmet, vest, mask, glasses)"
-            elif rule == "vehicle_detected":
-                rule_label = "Vehicle in zone (+ PPE on people in zone)"
-            else:
-                rule_label = rule
             b = area.get("bounds") or [0, 0, 1, 1]
             bx = [max(0.0, min(1.0, float(v))) for v in b[:4]]
             pct = (
                 f"x1={bx[0]*100:.0f}% y1={bx[1]*100:.0f}% "
                 f"x2={bx[2]*100:.0f}% y2={bx[3]*100:.0f}%"
             )
-            print(f"  - {area.get('name', 'Area')} ({area.get('id', '')}): {rule_label} | bounds {pct}")
+            poly_count = len(area.get("detection_areas") or [])
+            print(
+                f"  - {area.get('name', 'Area')} ({area.get('id', '')}): "
+                f"{poly_count} detection zone(s) | bounds {pct}"
+            )
 
     zone_crop_bounds = get_zone_crop_bounds(camera_areas)
 
@@ -363,13 +382,13 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                         )
                     else:
                         print("Detection zoom OFF — full camera frame.")
-                has_vehicle_zones = any(
-                    (a.get("rule") or "").strip().lower() == "vehicle_detected"
-                    for a in (camera_areas or [])
-                )
+                enabled_rules = _camera_enabled_rules(camera_areas)
+                has_vehicle_zones = "vehicle_detected" in enabled_rules
 
             detect_frame, crop_meta = apply_zone_crop(frame, zone_crop_bounds)
             is_zoomed = crop_meta is not None
+            full_w, full_h = detection_frame_metrics(crop_meta, detect_frame)
+            zone_polygons = get_polygons_from_camera_areas(camera_areas)
 
             # Run inference on cropped (zoomed) or full frame
             results = model(detect_frame, conf=CONFIDENCE_THRESHOLD)
@@ -378,11 +397,18 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             has_boxes = len(results[0].boxes) > 0
             has_person = frame_has_person(results) if has_boxes else False
             dh, dw = detect_frame.shape[:2]
+            zone_w, zone_h = full_w, full_h
             if is_zoomed and has_vehicle_zones:
-                vehicle_in_zone_now = bool(get_vehicle_detections(results)) if has_boxes else False
+                vehicle_in_zone_now = False
+                if has_boxes:
+                    for vehicle in get_vehicle_detections(results):
+                        vbox = adjust_box_to_full_frame(vehicle["box"], crop_meta)
+                        if box_center_in_polygons(vbox, zone_polygons, zone_w, zone_h):
+                            vehicle_in_zone_now = True
+                            break
             else:
                 vehicle_in_zone_now = (
-                    frame_has_vehicle_in_areas(results, camera_areas, dw, dh)
+                    frame_has_vehicle_in_areas(results, camera_areas, zone_w, zone_h)
                     if has_boxes and has_vehicle_zones
                     else False
                 )
@@ -461,13 +487,17 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     if CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK:
                         reported_persons = []
                         ppe_violation_locked = False
+                        monitored_zone_empty_frames = 0
+                        monitored_zone_empty_since = None
                     reported_vehicles = []
                     vehicle_presence_state["active"] = False
                     vehicle_presence_state["reported"] = False
                     vehicle_presence_state["last_seen"] = 0.0
                     last_person_scene_save_time = 0
+                    last_violation_save_time = 0
                     segment_vehicle_saves = 0
                     segment_last_save_time = 0.0
+                    scene_quiet_since = None
                     _clear_confirmation_histories(
                         helmet_history,
                         vest_history,
@@ -478,8 +508,8 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     )
                     scene_segment_index += 1
                     print(
-                        f"Scene break ({scene_reason}) — tracking reset for clip/segment "
-                        f"#{scene_segment_index}"
+                        f"Scene break ({scene_reason}) — new segment #{scene_segment_index}; "
+                        "person/vehicle tracking cleared — violations allowed for new scene."
                     )
 
             if not has_boxes:
@@ -509,63 +539,67 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             has_detection = has_boxes
             frame_detections = extract_detections(results) if has_detection else []
             all_persons = get_person_detections(results) if has_detection else []
-
+            zone_persons_all = _persons_for_zone_check(all_persons, crop_meta)
+            roi_persons = (
+                get_monitored_zone_persons(zone_persons_all, camera_areas, zone_w, zone_h)
+                if camera_areas
+                else zone_persons_all
+            )
             primary_person = get_primary_person_detection(results) if has_person else None
-            if primary_person and is_zoomed and camera_areas:
-                area_rule = (camera_areas[0].get("rule") or "ppe").strip().lower()
-            elif primary_person:
-                area_rule = get_area_rule_for_person(primary_person["box"], camera_areas, w, h)
-            else:
-                area_rule = "none"
-            if has_person and camera_areas and area_rule == "none" and not is_zoomed:
+
+            if has_person and camera_areas and not roi_persons:
                 if not vehicle_in_zone:
-                    continue  # Person is outside all configured zones — ignore frame
+                    continue  # Person is outside the selected detection frame area
 
             person_detected = False
             vehicle_detected = False
-            if vehicle_in_zone:
+            zone_violators = []
+            vehicle_only = (
+                "vehicle_detected" in enabled_rules
+                and "ppe" not in enabled_rules
+                and "person_detected" not in enabled_rules
+            )
+
+            if "vehicle_detected" in enabled_rules and vehicle_in_zone:
                 vehicle_detected_history.append(True)
                 vd_hits = sum(1 for x in vehicle_detected_history if x)
                 vehicle_detected = vd_hits >= HELMET_CONFIRM_REQUIRED_FRAMES
             else:
                 vehicle_detected_history.append(False)
 
-            if not has_person:
+            if not has_person or not roi_persons:
                 no_helmet = no_vest = no_glasses = no_mask = False
                 runtime_notes = []
-            elif area_rule == "person_detected":
-                # Person-in-zone rule: any person in this area is the violation (no PPE checks).
-                person_detected_history.append(True)
-                pd_hits = sum(1 for x in person_detected_history if x)
-                person_detected = pd_hits >= HELMET_CONFIRM_REQUIRED_FRAMES
-                no_helmet = no_vest = no_glasses = no_mask = False
-                runtime_notes = []
-            else:
                 person_detected_history.append(False)
-                if is_zoomed:
-                    zone_persons = list(all_persons)
-                elif camera_areas:
-                    zone_persons = get_persons_for_area_rule(
-                        all_persons, camera_areas, w, h, "ppe"
-                    )
-                else:
-                    zone_persons = list(all_persons)
-                no_helmet, no_vest, no_glasses, no_mask, _zone_violators, runtime_notes = (
-                    get_zone_ppe_violations(zone_persons, frame_detections, detect_frame)
-                )
-                helmet_history.append(no_helmet)
-                vest_history.append(no_vest)
-                mask_history.append(no_mask)
-                glasses_history.append(no_glasses)
-                helmet_hits = sum(1 for x in helmet_history if x)
-                vest_hits = sum(1 for x in vest_history if x)
-                mask_hits = sum(1 for x in mask_history if x)
-                glasses_hits = sum(1 for x in glasses_history if x)
-                no_helmet = helmet_hits >= HELMET_CONFIRM_REQUIRED_FRAMES
-                no_vest = vest_hits >= VEST_CONFIRM_REQUIRED_FRAMES
-                no_mask = mask_hits >= MASK_CONFIRM_REQUIRED_FRAMES
-                no_glasses = glasses_hits >= GLASSES_CONFIRM_REQUIRED_FRAMES
+            elif vehicle_only:
+                no_helmet = no_vest = no_glasses = no_mask = False
                 runtime_notes = []
+                person_detected_history.append(False)
+            else:
+                if "person_detected" in enabled_rules:
+                    person_detected_history.append(True)
+                    pd_hits = sum(1 for x in person_detected_history if x)
+                    person_detected = pd_hits >= HELMET_CONFIRM_REQUIRED_FRAMES
+                else:
+                    person_detected_history.append(False)
+
+                if "ppe" in enabled_rules:
+                    zone_persons = list(roi_persons)
+                    no_helmet, no_vest, no_glasses, no_mask, zone_violators, runtime_notes = (
+                        get_zone_ppe_violations(zone_persons, frame_detections, detect_frame)
+                    )
+                    helmet_history.append(no_helmet)
+                    vest_history.append(no_vest)
+                    mask_history.append(no_mask)
+                    glasses_history.append(no_glasses)
+                    no_helmet = sum(1 for x in helmet_history if x) >= HELMET_CONFIRM_REQUIRED_FRAMES
+                    no_vest = sum(1 for x in vest_history if x) >= VEST_CONFIRM_REQUIRED_FRAMES
+                    no_mask = sum(1 for x in mask_history if x) >= MASK_CONFIRM_REQUIRED_FRAMES
+                    no_glasses = sum(1 for x in glasses_history if x) >= GLASSES_CONFIRM_REQUIRED_FRAMES
+                    runtime_notes = []
+                else:
+                    no_helmet = no_vest = no_glasses = no_mask = False
+                    runtime_notes = []
 
             has_violation = (
                 vehicle_detected
@@ -638,20 +672,16 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     and person_violation
                 ):
                     skip_person_save = True
-                if person_violation and all_persons and not skip_person_save:
-                    if is_zoomed:
+                if person_violation and not skip_person_save:
+                    if is_zoomed and not camera_areas:
                         relevant_persons = list(all_persons)
-                    elif person_detected:
-                        relevant_persons = get_persons_for_area_rule(
-                            all_persons, camera_areas, w, h, "person_detected"
-                        )
+                    elif camera_areas:
+                        relevant_persons = list(roi_persons)
                     else:
-                        relevant_persons = (
-                            get_persons_for_area_rule(all_persons, camera_areas, w, h, "ppe")
-                            if camera_areas
-                            else list(all_persons)
-                        )
-                    if PER_PERSON_VIOLATION_TRACKING:
+                        relevant_persons = list(all_persons)
+                    if not relevant_persons:
+                        skip_person_save = True
+                    elif PER_PERSON_VIOLATION_TRACKING:
                         unreported = get_unreported_persons(
                             relevant_persons,
                             reported_persons,
@@ -789,8 +819,8 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 else:
                     save_zone_name = format_violation_area_names(
                         camera_areas,
-                        w,
-                        h,
+                        zone_w,
+                        zone_h,
                         results,
                         primary_person,
                         vehicle_detected,
@@ -800,14 +830,10 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     save_area_rule = ""
                     if camera_areas:
                         if len(camera_areas) == 1:
-                            active_area = camera_areas[0]
-                            save_area_rule = (
-                                (active_area.get("rule") or "ppe").strip().lower()
-                            )
-                            zone_label = (active_area.get("name") or "").strip()
+                            zone_label = (camera_areas[0].get("name") or "").strip()
                             if zone_label:
                                 save_zone_name = zone_label
-                        elif vehicle_detected:
+                        if vehicle_detected:
                             save_area_rule = "vehicle_detected"
                         elif person_detected:
                             save_area_rule = "person_detected"
@@ -884,24 +910,22 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                             SAME_PERSON_THRESHOLD,
                             person_left_sec,
                         )
-                    # Start clip recording (1 min before + 1 min after) if not already recording
                     if clip_post_state["queue"] is None and len(clip_buffer) > 0:
                         from services import violations_log as vlog
                         pre_frames = list(clip_buffer)
                         clip_path = os.path.join(vlog.VIOLATIONS_DIR, clip_basename)
                         os.makedirs(vlog.VIOLATIONS_DIR, exist_ok=True)
-                        post_q = queue.Queue(maxsize=0)  # unbounded so we don't drop frames
+                        post_q = queue.Queue(maxsize=0)
                         clip_post_state["queue"] = post_q
                         clip_post_state["end_time"] = time.time() + CLIP_POST_SEC
                         clip_post_state["last_put"] = time.time()
-                        h, w = annotated_frame.shape[:2]
+                        fh, fw = annotated_frame.shape[:2]
                         t = threading.Thread(
                             target=_write_clip_thread,
-                            args=(pre_frames, clip_path, post_q, w, h, CLIP_FPS, CLIP_POST_SEC, basename, clip_basename),
+                            args=(pre_frames, clip_path, post_q, fw, fh, CLIP_FPS, CLIP_POST_SEC, basename, clip_basename),
                             daemon=True,
                         )
                         t.start()
-                    # Email alert (non-blocking) when configured; use cooldown to avoid spam
                     try:
                         from services import email_alert
                         if (
@@ -932,8 +956,8 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                             )
                             email_areas = format_violation_area_names(
                                 camera_areas,
-                                w,
-                                h,
+                                zone_w,
+                                zone_h,
                                 results,
                                 email_primary,
                                 vehicle_detected=vehicle_detected,

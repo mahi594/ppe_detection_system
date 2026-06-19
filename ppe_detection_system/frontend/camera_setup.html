@@ -40,8 +40,22 @@
     .zone-preview-wrap { position:relative; width:100%; aspect-ratio:16/9; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:#000; }
     .zone-preview-video { width:100%; height:100%; object-fit:contain; display:block; }
     .zone-video-layer { position:absolute; pointer-events:none; z-index:2; }
+    .zone-polygon-svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:auto; z-index:2; }
     .zone-draw-surface { position:absolute; inset:0; cursor:crosshair; pointer-events:auto; z-index:3; }
-    .zone-overlay { position:absolute; border:2px solid var(--accent); background:rgba(0,212,170,0.15); box-shadow:0 0 0 9999px rgba(0,0,0,0.45); pointer-events:none; z-index:2; }
+    .polygon-shape { fill:rgba(0,212,170,0.14); stroke:var(--accent); stroke-width:0.35; stroke-linejoin:round; stroke-linecap:round; pointer-events:auto; }
+    .polygon-shape.active { fill:rgba(0,212,170,0.24); stroke-width:0.45; }
+    .polygon-drawing { fill:rgba(0,212,170,0.08); stroke:#00d4aa; stroke-width:0.4; stroke-dasharray:1.2 0.8; stroke-linejoin:round; stroke-linecap:round; pointer-events:none; }
+    .draw-vertex-dot { fill:#fff; stroke:#00d4aa; stroke-width:0.25; pointer-events:none; }
+    .zone-vertex-layer { position:absolute; inset:0; pointer-events:none; z-index:5; }
+    .zone-vertex-handle { position:absolute; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#fff; border:2px solid var(--accent); box-shadow:0 1px 5px rgba(0,0,0,0.5); pointer-events:auto; cursor:grab; transition:background 0.12s, transform 0.12s; }
+    .zone-vertex-handle:hover { background:var(--accent); transform:scale(1.12); }
+    .zone-vertex-handle:active { cursor:grabbing; }
+    .area-toolbar { display:flex; flex-wrap:wrap; gap:0.35rem; margin:0.35rem 0; }
+    .shape-tool-bar { display:flex; flex-wrap:wrap; gap:0.35rem; margin:0.35rem 0 0.2rem; align-items:center; }
+    .shape-tool-label { font-size:0.75rem; color:var(--muted); margin-right:0.15rem; }
+    .shape-tool-btn { background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.32rem 0.55rem; font-size:0.78rem; cursor:pointer; color:var(--text); }
+    .shape-tool-btn:hover { border-color:var(--accent); }
+    .shape-tool-btn.active { border-color:var(--accent); background:rgba(0,212,170,0.12); color:var(--accent); }
     .zone-preview-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem; margin-top:0.45rem; }
     .zone-zoom-status { font-size:0.78rem; color:var(--muted); flex:1; min-width:12rem; }
     .zone-zoom-status.is-on { color:var(--accent); }
@@ -49,39 +63,10 @@
     .form-field { margin-bottom:0.65rem; }
     .form-field label { display:block; font-size:0.75rem; color:var(--muted); margin-bottom:0.2rem; }
     .form-field input, .form-field select { width:100%; background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.42rem 0.5rem; color:var(--text); font-size:0.85rem; }
-    .bounds-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 0.5rem;
-    }
-    .bounds-grid label {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-      font-size: 0.72rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-    }
-    .bounds-grid input {
-      width: 100%;
-      min-width: 0;
-      text-align: center;
-      background: #151b23;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.45rem 0.35rem;
-      color: var(--text);
-      font-size: 0.9rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .roi-field { margin-top: 0.65rem; }
-    .roi-field > label {
-      display: block;
-      font-size: 0.75rem;
-      color: var(--muted);
-      margin-bottom: 0.35rem;
-    }
+    .rule-check-grid { display:flex; flex-direction:column; gap:0.35rem; margin-top:0.25rem; }
+    .rule-check { display:flex; align-items:center; gap:0.45rem; font-size:0.85rem; color:var(--text); cursor:pointer; }
+    .rule-check input { width:auto; margin:0; }
+    .btn:disabled { opacity:0.45; cursor:not-allowed; }
     .status-list { font-size:0.85rem; line-height:1.6; color:var(--muted); }
     .status-list strong { color:var(--text); }
     .empty { color:var(--muted); padding:1rem; text-align:center; }
@@ -161,8 +146,17 @@
       renderHierarchy();
       if (selectedCameraId) {
         const cam = findCamera(selectedCameraId);
-        if (cam) populateCameraDetailPanel(cam);
-        else selectedCameraId = "";
+        if (!cam) {
+          selectedCameraId = "";
+          return;
+        }
+        const fresh = await fetchCameraZones(cam);
+        patchCameraInTree(selectedCameraId, cameraZonePatchFromEntry({
+          detection_areas: fresh.detection_areas,
+          bounds: fresh.zone_bounds,
+          zones_saved: fresh.zones_saved,
+        }));
+        populateCameraDetailPanel(fresh);
       }
     }
 
@@ -174,6 +168,34 @@
         }
       }
       return null;
+    }
+
+    const SELECTABLE_RULES = ["ppe", "person_detected", "vehicle_detected"];
+
+    function normalizeCameraRules(cam) {
+      const raw = cam?.zone_rules || cam?.rules;
+      if (Array.isArray(raw) && raw.length) {
+        return raw.filter(r => SELECTABLE_RULES.includes(r));
+      }
+      const legacy = (cam?.zone_rule || cam?.rule || "ppe").trim();
+      return SELECTABLE_RULES.includes(legacy) ? [legacy] : ["ppe"];
+    }
+
+    function ruleCheckboxGroup(selectedRules) {
+      const selected = new Set(normalizeCameraRules({ zone_rules: selectedRules }));
+      const types = (ruleTypes.length ? ruleTypes : [
+        { id: "ppe", label: "PPE violation" },
+        { id: "person_detected", label: "Person in restricted area" },
+        { id: "vehicle_detected", label: "Vehicle detected" },
+      ]).filter(r => SELECTABLE_RULES.includes(r.id));
+      return types.map(r =>
+        `<label class="rule-check"><input type="checkbox" class="detailRuleCheck" value="${esc(r.id)}"${selected.has(r.id) ? " checked" : ""}> ${esc(r.label)}</label>`
+      ).join("");
+    }
+
+    function readSelectedRules(panel) {
+      const checked = [...panel.querySelectorAll(".detailRuleCheck:checked")].map(el => el.value);
+      return checked.length ? checked : ["ppe"];
     }
 
     function ruleOptions(selected) {
@@ -194,63 +216,314 @@
       return "";
     }
 
-    function pctBounds(cam) {
-      const b = cam.zone_bounds || [0, 0, 1, 1];
-      return boundsToPct(b);
+    let polygonEditor = { areas: [], activeId: null, drawing: null, drag: null, undoStack: [], shapeTool: "custom", addingNew: false };
+
+    const SHAPE_TOOLS = [
+      { id: "custom", label: "Custom", hint: "Click points on the video. Double-click or click the first point to close." },
+      { id: "rectangle", label: "Rectangle", hint: "Click and drag on the video to draw a rectangle." },
+      { id: "triangle", label: "Triangle", hint: "Click 3 corners on the video." },
+      { id: "pentagon", label: "Pentagon", hint: "Click center, then drag to set size." },
+      { id: "hexagon", label: "Hexagon", hint: "Click center, then drag to set size." },
+    ];
+
+    function cloneEditorState() {
+      return JSON.parse(JSON.stringify({
+        areas: polygonEditor.areas,
+        activeId: polygonEditor.activeId,
+        drawing: polygonEditor.drawing,
+        shapeTool: polygonEditor.shapeTool,
+        addingNew: polygonEditor.addingNew,
+      }));
     }
 
-    function boundsToPct(b) {
-      const n = normalizePctBounds([
-        Math.round((b[0] || 0) * 100),
-        Math.round((b[1] || 0) * 100),
-        Math.round((b[2] || 1) * 100),
-        Math.round((b[3] || 1) * 100),
-      ]);
-      return { x1: n[0], y1: n[1], x2: n[2], y2: n[3] };
+    function pushHistory() {
+      const snap = cloneEditorState();
+      const stack = polygonEditor.undoStack;
+      const last = stack[stack.length - 1];
+      if (last && JSON.stringify(last) === JSON.stringify(snap)) return;
+      stack.push(snap);
+      if (stack.length > 40) stack.shift();
     }
 
-    function normalizePctBounds(b) {
-      let x1 = Math.round(Math.max(0, Math.min(100, Number(b[0]) || 0)));
-      let y1 = Math.round(Math.max(0, Math.min(100, Number(b[1]) || 0)));
-      let x2 = Math.round(Math.max(0, Math.min(100, Number(b[2]) || 100)));
-      let y2 = Math.round(Math.max(0, Math.min(100, Number(b[3]) || 100)));
-      if (x2 < x1) [x1, x2] = [x2, x1];
-      if (y2 < y1) [y1, y2] = [y2, y1];
-      const minSpan = 5;
-      if (x2 - x1 < minSpan) x2 = Math.min(100, x1 + minSpan);
-      if (y2 - y1 < minSpan) y2 = Math.min(100, y1 + minSpan);
-      return [x1, y1, x2, y2];
+    function undoEditor(panel) {
+      const d = polygonEditor.drawing;
+      if (d) {
+        if (d.mode === "custom" && d.points.length) {
+          d.points.pop();
+          if (!d.points.length) polygonEditor.drawing = null;
+          renderPolygonEditor(panel);
+          return;
+        }
+        if (d.mode === "triangle" && d.points.length) {
+          d.points.pop();
+          if (!d.points.length) polygonEditor.drawing = null;
+          renderPolygonEditor(panel);
+          return;
+        }
+        polygonEditor.drawing = null;
+        polygonEditor.drag = null;
+        renderPolygonEditor(panel);
+        return;
+      }
+      if (!polygonEditor.undoStack.length) return;
+      const prev = polygonEditor.undoStack.pop();
+      polygonEditor.areas = prev.areas;
+      polygonEditor.activeId = prev.activeId;
+      polygonEditor.drawing = prev.drawing;
+      polygonEditor.shapeTool = prev.shapeTool || "custom";
+      polygonEditor.addingNew = !!prev.addingNew;
+      polygonEditor.drag = null;
+      renderPolygonEditor(panel);
     }
 
-    function isFullFramePct(b) {
-      const [x1, y1, x2, y2] = normalizePctBounds(b);
-      return x1 <= 1 && y1 <= 1 && x2 >= 99 && y2 >= 99;
+    function updateUndoBtn(panel) {
+      const btn = panel?.querySelector("#btnUndo");
+      if (!btn) return;
+      const d = polygonEditor.drawing;
+      const drawingActive = d && (
+        (d.mode === "custom" && d.points.length > 0)
+        || (d.mode === "triangle" && d.points.length > 0)
+        || d.mode === "rectangle"
+        || d.mode === "regular"
+      );
+      btn.disabled = !polygonEditor.undoStack.length && !drawingActive;
     }
 
-    function readBoundsFromPanel(panel) {
-      const num = (sel, fallback) => {
-        const raw = panel.querySelector(sel)?.value;
-        const n = Math.round(Number(raw));
-        return Number.isFinite(n) ? n : fallback;
+    function regularPolygonPoints(cx, cy, radius, sides, rotationDeg = -90) {
+      const pts = [];
+      for (let i = 0; i < sides; i++) {
+        const ang = ((rotationDeg + (i * 360) / sides) * Math.PI) / 180;
+        pts.push(clampPtSmooth(cx + radius * Math.cos(ang), cy + radius * Math.sin(ang)));
+      }
+      return pts;
+    }
+
+    function rectPointsFromCorners(p1, p2) {
+      const x1 = Math.min(p1.x, p2.x);
+      const y1 = Math.min(p1.y, p2.y);
+      const x2 = Math.max(p1.x, p2.x);
+      const y2 = Math.max(p1.y, p2.y);
+      return [
+        clampPt(x1, y1),
+        clampPt(x2, y1),
+        clampPt(x2, y2),
+        clampPt(x1, y2),
+      ];
+    }
+
+    function finishShape(points, panel, opts = {}) {
+      const pts = (points || []).map(p => clampPt(p.x, p.y));
+      if (pts.length < 3) return;
+      const defaultOnly = polygonEditor.areas.length === 1 && isFullFrameAreas(polygonEditor.areas);
+      if (defaultOnly && !polygonEditor.addingNew) {
+        if (opts.recordHistory !== false) pushHistory();
+        polygonEditor.areas[0].points = pts;
+        polygonEditor.activeId = polygonEditor.areas[0].id;
+        polygonEditor.drawing = null;
+        polygonEditor.drag = null;
+        polygonEditor.addingNew = false;
+        renderPolygonEditor(panel);
+        return;
+      }
+      commitNewArea(pts, panel, opts);
+      polygonEditor.addingNew = false;
+    }
+
+    function commitPendingDrawingBeforeSave(panel) {
+      const d = polygonEditor.drawing;
+      if (!d) return;
+      if (d.mode === "rectangle" && d.start && d.current) {
+        const w = Math.abs(d.current.x - d.start.x);
+        const h = Math.abs(d.current.y - d.start.y);
+        if (w >= 1 && h >= 1) {
+          finishShape(rectPointsFromCorners(d.start, d.current), panel, { recordHistory: false });
+        }
+      } else if (d.mode === "regular" && d.center && d.radius >= 2) {
+        finishShape(regularPolygonPoints(d.center.x, d.center.y, d.radius, d.sides), panel, { recordHistory: false });
+      } else if ((d.mode === "custom" || d.mode === "triangle") && (d.points || []).length >= 3) {
+        finishShape(d.points, panel, { recordHistory: false });
+      }
+      polygonEditor.drawing = null;
+    }
+
+    function getAreasForSave() {
+      return getAreasFromEditor();
+    }
+
+    function areaUnionBBox(areas) {
+      const xs = [];
+      const ys = [];
+      for (const area of areas || []) {
+        for (const p of area.points || []) {
+          xs.push(Number(p.x) || 0);
+          ys.push(Number(p.y) || 0);
+        }
+      }
+      if (!xs.length) return null;
+      return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) };
+    }
+
+    function isFullFrameAreas(areas) {
+      const bb = areaUnionBBox(areas);
+      if (!bb) return true;
+      return bb.x1 <= 1 && bb.y1 <= 1 && bb.x2 >= 99 && bb.y2 >= 99;
+    }
+
+    function hasDrawingPreview() {
+      const d = polygonEditor.drawing;
+      if (!d) return false;
+      if (d.mode === "rectangle" && d.start && d.current) {
+        return Math.abs(d.current.x - d.start.x) >= 1 && Math.abs(d.current.y - d.start.y) >= 1;
+      }
+      if (d.mode === "regular") return (d.radius || 0) >= 2;
+      if (d.mode === "custom" || d.mode === "triangle") return (d.points || []).length > 0;
+      return false;
+    }
+
+    function zoneCountForDisplay() {
+      const saved = getAreasForSave();
+      let n = saved.length;
+      if (!n || (n === 1 && isFullFrameAreas(saved) && !hasDrawingPreview())) return 0;
+      if (hasDrawingPreview()) n += 1;
+      return n;
+    }
+
+    function patchCameraInTree(camId, patch) {
+      for (const loc of hierarchyTree) {
+        for (const zone of (loc.zones || [])) {
+          for (let i = 0; i < (zone.cameras || []).length; i++) {
+            if (String(zone.cameras[i].id) === String(camId)) {
+              zone.cameras[i] = { ...zone.cameras[i], ...patch };
+              return;
+            }
+          }
+        }
+      }
+    }
+
+    function cameraZonePatchFromEntry(zoneEntry) {
+      const saved = zoneEntry?.detection_areas || [];
+      return {
+        detection_areas: saved,
+        zone_bounds: zoneEntry?.bounds,
+        zones_saved: zoneEntry?.zones_saved === true,
       };
-      return normalizePctBounds([
-        num(".bound-x1", 0),
-        num(".bound-y1", 0),
-        num(".bound-x2", 100),
-        num(".bound-y2", 100),
-      ]);
     }
 
-    function writeBoundsToPanel(panel, bounds) {
-      const [x1, y1, x2, y2] = normalizePctBounds(bounds);
-      const set = (sel, val) => {
-        const el = panel.querySelector(sel);
-        if (el) el.value = val;
+    function commitNewArea(points, panel, opts = {}) {
+      const pts = (points || []).map(p => clampPt(p.x, p.y));
+      if (pts.length < 3) return;
+      if (opts.recordHistory !== false) pushHistory();
+      const area = {
+        id: newAreaId(),
+        name: "Area " + (polygonEditor.areas.length + 1),
+        points: pts,
       };
-      set(".bound-x1", x1);
-      set(".bound-y1", y1);
-      set(".bound-x2", x2);
-      set(".bound-y2", y2);
+      polygonEditor.areas.push(area);
+      polygonEditor.activeId = area.id;
+      polygonEditor.drawing = null;
+      polygonEditor.drag = null;
+      renderPolygonEditor(panel);
+    }
+
+    function applyShapeToActiveArea(points, panel, opts = {}) {
+      finishShape(points, panel, opts);
+    }
+
+    function shapeToolHint() {
+      return (SHAPE_TOOLS.find(t => t.id === polygonEditor.shapeTool) || SHAPE_TOOLS[0]).hint;
+    }
+
+    function syncShapeToolUI(panel) {
+      panel.querySelectorAll(".shape-tool-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.shape === polygonEditor.shapeTool);
+      });
+      const hint = panel.querySelector("#shapeToolHint");
+      if (hint) hint.textContent = shapeToolHint();
+    }
+
+    function newAreaId() {
+      return "area_" + Math.random().toString(36).slice(2, 10);
+    }
+
+    function fullFrameArea() {
+      return {
+        id: newAreaId(),
+        name: "Area 1",
+        points: [
+          { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 },
+        ],
+      };
+    }
+
+    function clampPtSmooth(x, y) {
+      return {
+        x: Math.max(0, Math.min(100, Math.round(x * 10) / 10)),
+        y: Math.max(0, Math.min(100, Math.round(y * 10) / 10)),
+      };
+    }
+
+    function clampPt(x, y) {
+      return {
+        x: Math.max(0, Math.min(100, Math.round(x))),
+        y: Math.max(0, Math.min(100, Math.round(y))),
+      };
+    }
+
+    function normalizeLoadedAreas(areas) {
+      return (areas || []).map((a, i) => ({
+        id: a.id || newAreaId(),
+        name: a.name || ("Area " + (i + 1)),
+        points: (a.points || []).map(p => clampPt(p.x, p.y)),
+      })).filter(a => (a.points || []).length >= 3);
+    }
+
+    function loadZonesForCamera(cam) {
+      const camId = cam?.id || "unknown";
+      console.log(`Camera loaded: ${camId}`);
+
+      if (cam?.zones_saved && Array.isArray(cam.detection_areas) && cam.detection_areas.length) {
+        const loaded = normalizeLoadedAreas(cam.detection_areas);
+        if (loaded.length) {
+          console.log(`Saved zones found: ${loaded.length}`);
+          console.log("Rendering saved zones");
+          console.log("Default zone created: false");
+          return loaded;
+        }
+      }
+
+      console.log("Saved zones found: 0");
+      console.log("Default zone created: true");
+      return [fullFrameArea()];
+    }
+
+    function resolveZoneId(cam) {
+      const live = findCamera(cam?.id) || cam || {};
+      return (
+        live.location_area_id ||
+        live._zone?.id ||
+        cam?.location_area_id ||
+        cam?._zone?.id ||
+        ""
+      ).trim();
+    }
+
+    function boundsFromAreas(areas) {
+      const bb = areaUnionBBox(areas);
+      if (!bb) return [0, 0, 1, 1];
+      return [bb.x1 / 100, bb.y1 / 100, bb.x2 / 100, bb.y2 / 100];
+    }
+
+    function getAreasFromEditor() {
+      return polygonEditor.areas.map((a, i) => ({
+        id: a.id,
+        name: a.name || ("Area " + (i + 1)),
+        points: (a.points || []).map(p => clampPt(p.x, p.y)),
+      })).filter(a => a.points.length >= 3);
+    }
+
+    function activeArea() {
+      return polygonEditor.areas.find(a => a.id === polygonEditor.activeId) || null;
     }
 
     function getVideoDisplayRect(video, wrap) {
@@ -291,129 +564,378 @@
       layer.classList.remove("hidden");
     }
 
-    function updateDetailOverlay(panel) {
-      if (!panel) panel = document.getElementById("cameraDetailPanel");
-      const overlay = panel.querySelector(".zone-overlay");
-      if (!overlay) return;
+    function renderPolygonEditor(panel) {
       layoutZoneVideoLayer(panel);
-      const [x1, y1, x2, y2] = readBoundsFromPanel(panel);
-      overlay.style.left = x1 + "%";
-      overlay.style.top = y1 + "%";
-      overlay.style.width = (x2 - x1) + "%";
-      overlay.style.height = (y2 - y1) + "%";
-      overlay.classList.remove("hidden");
-      updateZoomStatus(panel);
+      const svg = panel.querySelector("#zonePolygonSvg");
+      const vertexLayer = panel.querySelector("#zoneVertexLayer");
+      if (!svg) return;
+      const colors = ["#00d4aa", "#5b9cff", "#f59e0b", "#f472b6", "#a78bfa"];
+      let html = "";
+      polygonEditor.areas.forEach((area, idx) => {
+        const active = area.id === polygonEditor.activeId;
+        const pts = area.points || [];
+        if (pts.length < 2) return;
+        const color = colors[idx % colors.length];
+        const pointsAttr = pts.map(p => `${p.x},${p.y}`).join(" ");
+        const closed = pts.length >= 3;
+        if (closed) {
+          html += `<polygon class="polygon-shape${active ? " active" : ""}" data-area-id="${esc(area.id)}"
+            points="${pointsAttr}" style="stroke:${color}"></polygon>`;
+        } else {
+          html += `<polyline class="polygon-shape${active ? " active" : ""}" data-area-id="${esc(area.id)}"
+            points="${pointsAttr}" fill="none" style="stroke:${color}"></polyline>`;
+        }
+      });
+      if (polygonEditor.drawing) {
+        const d = polygonEditor.drawing;
+        let previewPts = [];
+        if (d.mode === "custom" || d.mode === "triangle") {
+          previewPts = d.points || [];
+        } else if (d.mode === "rectangle" && d.start && d.current) {
+          previewPts = rectPointsFromCorners(d.start, d.current);
+        } else if (d.mode === "regular" && d.center && d.radius > 0) {
+          previewPts = regularPolygonPoints(d.center.x, d.center.y, d.radius, d.sides);
+        }
+        if (previewPts.length >= 2) {
+          const pointsAttr = previewPts.map(p => `${p.x},${p.y}`).join(" ");
+          if (previewPts.length >= 3) {
+            html += `<polygon class="polygon-drawing" points="${pointsAttr}"></polygon>`;
+          } else {
+            html += `<polyline class="polygon-drawing" points="${pointsAttr}"></polyline>`;
+          }
+          previewPts.forEach((p) => {
+            html += `<circle class="draw-vertex-dot" cx="${p.x}" cy="${p.y}" r="0.55"></circle>`;
+          });
+        }
+        if ((d.mode === "custom" || d.mode === "triangle") && d.points.length >= 3) {
+          const first = d.points[0];
+          html += `<circle class="draw-vertex-dot" cx="${first.x}" cy="${first.y}" r="0.9" fill="rgba(0,212,170,0.2)"></circle>`;
+        }
+      }
+      svg.innerHTML = html;
+
+      if (vertexLayer) {
+        const active = activeArea();
+        if (active && active.points.length >= 3 && !polygonEditor.drawing) {
+          const idx = polygonEditor.areas.findIndex(a => a.id === active.id);
+          const color = colors[idx % colors.length];
+          vertexLayer.innerHTML = active.points.map((p, pi) =>
+            `<div class="zone-vertex-handle" data-area-id="${esc(active.id)}" data-vertex="${pi}"
+              style="left:${p.x}%;top:${p.y}%;border-color:${color}" title="Drag corner"></div>`
+          ).join("");
+        } else {
+          vertexLayer.innerHTML = "";
+        }
+      }
+
+      syncShapeToolUI(panel);
+      updateAreaStatus(panel);
+      updateUndoBtn(panel);
     }
 
-    function updateZoomStatus(panel) {
+    function updateAreaStatus(panel) {
       const el = panel.querySelector("#zoneZoomStatus");
       if (!el) return;
-      const [x1, y1, x2, y2] = readBoundsFromPanel(panel);
-      if (isFullFramePct([x1, y1, x2, y2])) {
-        el.textContent = "Full frame — entire video is analyzed";
+      const n = zoneCountForDisplay();
+      if (!n) {
+        el.textContent = "Full frame";
         el.classList.remove("is-on");
       } else {
-        el.textContent = `Detection area: ${x1}%–${x2}% horizontal, ${y1}%–${y2}% vertical`;
+        el.textContent = n === 1 ? "1 zone drawn" : `${n} zones drawn`;
         el.classList.add("is-on");
       }
     }
 
-    function adjustRoiZoom(panel, zoomIn) {
-      const [x1, y1, x2, y2] = readBoundsFromPanel(panel);
-      if (isFullFramePct([x1, y1, x2, y2]) && zoomIn) {
-        const cx = 50, cy = 50, half = 40;
-        writeBoundsToPanel(panel, [cx - half, cy - half, cx + half, cy + half]);
-      } else {
-        const cx = (x1 + x2) / 2;
-        const cy = (y1 + y2) / 2;
-        const factor = zoomIn ? 0.9 : 1.1;
-        let hw = ((x2 - x1) / 2) * factor;
-        let hh = ((y2 - y1) / 2) * factor;
-        hw = Math.max(2.5, Math.min(50, hw));
-        hh = Math.max(2.5, Math.min(50, hh));
-        let nx1 = cx - hw;
-        let ny1 = cy - hh;
-        let nx2 = cx + hw;
-        let ny2 = cy + hh;
-        if (nx1 < 0) { nx2 -= nx1; nx1 = 0; }
-        if (ny1 < 0) { ny2 -= ny1; ny1 = 0; }
-        if (nx2 > 100) { nx1 -= (nx2 - 100); nx2 = 100; }
-        if (ny2 > 100) { ny1 -= (ny2 - 100); ny2 = 100; }
-        writeBoundsToPanel(panel, [nx1, ny1, nx2, ny2]);
+    function pointInPolygon(px, py, points) {
+      let inside = false;
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const xi = points[i].x, yi = points[i].y;
+        const xj = points[j].x, yj = points[j].y;
+        const intersect = ((yi > py) !== (yj > py))
+          && (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-9) + xi);
+        if (intersect) inside = !inside;
       }
-      updateDetailOverlay(panel);
+      return inside;
     }
 
-    let roiDrag = null;
+    function initPolygonEditor(panel, cam) {
+      polygonEditor.areas = loadZonesForCamera(cam);
+      polygonEditor.activeId = polygonEditor.areas[0]?.id || null;
+      polygonEditor.drawing = null;
+      polygonEditor.drag = null;
+      polygonEditor.undoStack = [];
+      polygonEditor.shapeTool = "custom";
+      polygonEditor.addingNew = false;
 
-    function initRoiEditor(panel) {
       const surface = panel.querySelector(".zone-draw-surface");
-      const wrap = panel.querySelector(".zone-preview-wrap");
+      const svg = panel.querySelector("#zonePolygonSvg");
+      const vertexLayer = panel.querySelector("#zoneVertexLayer");
       const video = panel.querySelector("#detailPreviewVideo");
-      if (!surface || !wrap || !video) return;
+      if (!surface || !svg) return;
 
       const normFromEvent = (e) => {
         const rect = surface.getBoundingClientRect();
-        const nx = Math.round(((e.clientX - rect.left) / rect.width) * 100);
-        const ny = Math.round(((e.clientY - rect.top) / rect.height) * 100);
-        return [
-          Math.max(0, Math.min(100, nx)),
-          Math.max(0, Math.min(100, ny)),
-        ];
+        return clampPtSmooth(
+          ((e.clientX - rect.left) / rect.width) * 100,
+          ((e.clientY - rect.top) / rect.height) * 100
+        );
       };
 
-      const pointInBounds = (nx, ny, b) => nx >= b[0] && nx <= b[2] && ny >= b[1] && ny <= b[3];
+      const finishCustomDrawing = () => {
+        const pts = polygonEditor.drawing?.points || [];
+        if (pts.length >= 3) {
+          applyShapeToActiveArea(pts, panel, { recordHistory: false });
+        } else {
+          polygonEditor.drawing = null;
+          renderPolygonEditor(panel);
+        }
+      };
 
-      surface.onmousedown = (e) => {
+      const startShapeDraw = (pt, opts = {}) => {
+        const tool = polygonEditor.shapeTool;
+        if (tool === "rectangle") {
+          polygonEditor.drawing = { mode: "rectangle", start: pt, current: pt };
+          polygonEditor.drag = { type: "shape-rect" };
+        } else if (tool === "triangle") {
+          if (!polygonEditor.drawing || polygonEditor.drawing.mode !== "triangle") {
+            polygonEditor.drawing = { mode: "triangle", points: [pt] };
+          } else {
+            polygonEditor.drawing.points.push(pt);
+            if (polygonEditor.drawing.points.length >= 3) {
+              applyShapeToActiveArea(polygonEditor.drawing.points, panel, { recordHistory: false });
+            }
+          }
+        } else if (tool === "pentagon" || tool === "hexagon") {
+          const sides = tool === "pentagon" ? 5 : 6;
+          polygonEditor.drawing = { mode: "regular", sides, center: pt, radius: 0 };
+          polygonEditor.drag = { type: "shape-regular" };
+        } else {
+          polygonEditor.drawing = { mode: "custom", points: [pt] };
+          polygonEditor.activeId = null;
+        }
+        renderPolygonEditor(panel);
+      };
+
+      panel.querySelector("#btnUndo")?.addEventListener("click", () => undoEditor(panel));
+
+      panel.querySelectorAll(".shape-tool-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          polygonEditor.shapeTool = btn.dataset.shape || "custom";
+          polygonEditor.drawing = null;
+          polygonEditor.drag = null;
+          syncShapeToolUI(panel);
+          renderPolygonEditor(panel);
+        });
+      });
+
+      panel.querySelector("#btnAddArea")?.addEventListener("click", () => {
+        pushHistory();
+        polygonEditor.drawing = null;
+        polygonEditor.drag = null;
+        polygonEditor.activeId = null;
+        polygonEditor.addingNew = true;
+        renderPolygonEditor(panel);
+      });
+
+      panel.querySelector("#btnDeleteArea")?.addEventListener("click", () => {
+        const id = polygonEditor.activeId;
+        if (!id) {
+          alert("Click a shape on the video first, then Remove.");
+          return;
+        }
+        pushHistory();
+        polygonEditor.areas = polygonEditor.areas.filter(a => a.id !== id);
+        if (!polygonEditor.areas.length) polygonEditor.areas = [fullFrameArea()];
+        polygonEditor.activeId = polygonEditor.areas[0].id;
+        renderPolygonEditor(panel);
+      });
+
+      panel.querySelector("#btnFullFrame")?.addEventListener("click", () => {
+        pushHistory();
+        polygonEditor.areas = [fullFrameArea()];
+        polygonEditor.activeId = polygonEditor.areas[0].id;
+        polygonEditor.drawing = null;
+        renderPolygonEditor(panel);
+      });
+
+      const startVertexDrag = (areaId, vertexIndex, e) => {
+        pushHistory();
+        polygonEditor.drag = {
+          type: "vertex",
+          areaId,
+          vertex: vertexIndex,
+        };
+        polygonEditor.activeId = areaId;
+        e.preventDefault();
+      };
+
+      svg.addEventListener("mousedown", (e) => {
+        const shape = e.target.closest(".polygon-shape");
+        if (shape && shape.dataset.areaId) {
+          const area = polygonEditor.areas.find(a => a.id === shape.dataset.areaId);
+          if (area && area.points.length >= 3) {
+            const pt = normFromEvent(e);
+            if (pointInPolygon(pt.x, pt.y, area.points)) {
+              pushHistory();
+              polygonEditor.activeId = area.id;
+              polygonEditor.drag = { type: "move", areaId: area.id, start: pt, orig: area.points.map(p => ({ ...p })) };
+              e.preventDefault();
+            }
+          }
+        }
+      });
+
+      vertexLayer?.addEventListener("mousedown", (e) => {
+        const handle = e.target.closest(".zone-vertex-handle");
+        if (!handle || e.button !== 0) return;
+        const areaId = handle.getAttribute("data-area-id");
+        const vi = parseInt(handle.getAttribute("data-vertex"), 10);
+        if (areaId != null && !Number.isNaN(vi)) startVertexDrag(areaId, vi, e);
+      });
+
+      surface.addEventListener("mousedown", (e) => {
         if (e.button !== 0) return;
-        const [nx, ny] = normFromEvent(e);
-        const b = readBoundsFromPanel(panel);
-        if (pointInBounds(nx, ny, b) && !isFullFramePct(b)) {
-          roiDrag = { mode: "move", startX: nx, startY: ny, orig: b.slice() };
-        } else {
-          roiDrag = { mode: "draw", startX: nx, startY: ny, curX: nx, curY: ny };
+        const pt = normFromEvent(e);
+        const d = polygonEditor.drawing;
+        const tool = polygonEditor.shapeTool;
+
+        if (d?.mode === "custom") {
+          const pts = d.points;
+          if (pts.length >= 3) {
+            const first = pts[0];
+            if (Math.hypot(pt.x - first.x, pt.y - first.y) <= 2.5) {
+              finishCustomDrawing();
+              e.preventDefault();
+              return;
+            }
+          }
+          pts.push(pt);
+          renderPolygonEditor(panel);
+          e.preventDefault();
+          return;
+        }
+
+        if (d?.mode === "triangle") {
+          startShapeDraw(pt);
+          e.preventDefault();
+          return;
+        }
+
+        if (tool === "rectangle" || tool === "pentagon" || tool === "hexagon") {
+          pushHistory();
+          const replacingDefault = polygonEditor.areas.length === 1 && isFullFrameAreas(polygonEditor.areas);
+          polygonEditor.addingNew = !replacingDefault;
+          startShapeDraw(pt);
+          e.preventDefault();
+          return;
+        }
+
+        if (tool === "triangle") {
+          if (!d || d.mode !== "triangle") pushHistory();
+          const replacingDefault = polygonEditor.areas.length === 1 && isFullFrameAreas(polygonEditor.areas);
+          polygonEditor.addingNew = !replacingDefault;
+          startShapeDraw(pt);
+          e.preventDefault();
+          return;
+        }
+
+        let hitArea = activeArea();
+        if (!hitArea || !pointInPolygon(pt.x, pt.y, hitArea.points || [])) {
+          hitArea = polygonEditor.areas.find(a =>
+            (a.points || []).length >= 3 && pointInPolygon(pt.x, pt.y, a.points)
+          ) || null;
+        }
+        if (hitArea) {
+          pushHistory();
+          polygonEditor.activeId = hitArea.id;
+          polygonEditor.addingNew = false;
+          polygonEditor.drag = { type: "move", areaId: hitArea.id, start: pt, orig: hitArea.points.map(p => ({ ...p })) };
+        } else if (tool === "custom") {
+          pushHistory();
+          const replacingDefault = polygonEditor.areas.length === 1 && isFullFrameAreas(polygonEditor.areas);
+          polygonEditor.addingNew = !replacingDefault;
+          polygonEditor.drawing = { mode: "custom", points: [pt] };
+          polygonEditor.activeId = null;
+          renderPolygonEditor(panel);
         }
         e.preventDefault();
-      };
+      });
 
-      surface.onmousemove = (e) => {
-        if (!roiDrag) return;
-        const [nx, ny] = normFromEvent(e);
-        if (roiDrag.mode === "draw") {
-          roiDrag.curX = nx;
-          roiDrag.curY = ny;
-          writeBoundsToPanel(panel, [roiDrag.startX, roiDrag.startY, nx, ny]);
-        } else {
-          const dx = nx - roiDrag.startX;
-          const dy = ny - roiDrag.startY;
-          const [x1, y1, x2, y2] = roiDrag.orig;
-          const w = x2 - x1;
-          const h = y2 - y1;
-          let nx1 = x1 + dx;
-          let ny1 = y1 + dy;
-          let nx2 = x2 + dx;
-          let ny2 = y2 + dy;
-          if (nx1 < 0) { nx2 -= nx1; nx1 = 0; }
-          if (ny1 < 0) { ny2 -= ny1; ny1 = 0; }
-          if (nx2 > 100) { nx1 -= (nx2 - 100); nx2 = 100; }
-          if (ny2 > 100) { ny1 -= (ny2 - 100); ny2 = 100; }
-          writeBoundsToPanel(panel, [nx1, ny1, nx2, ny2]);
+      surface.addEventListener("dblclick", () => {
+        if (polygonEditor.drawing?.mode === "custom") finishCustomDrawing();
+      });
+
+      const onMove = (e) => {
+        const pt = normFromEvent(e);
+        if (polygonEditor.drag?.type === "shape-rect" && polygonEditor.drawing?.mode === "rectangle") {
+          polygonEditor.drawing.current = pt;
+          renderPolygonEditor(panel);
+          return;
         }
-        updateDetailOverlay(panel);
+        if (polygonEditor.drag?.type === "shape-regular" && polygonEditor.drawing?.mode === "regular") {
+          const c = polygonEditor.drawing.center;
+          polygonEditor.drawing.radius = Math.max(2, Math.hypot(pt.x - c.x, pt.y - c.y));
+          renderPolygonEditor(panel);
+          return;
+        }
+        if (!polygonEditor.drag) return;
+        const area = polygonEditor.areas.find(a => a.id === polygonEditor.drag.areaId);
+        if (!area) return;
+        if (polygonEditor.drag.type === "vertex") {
+          area.points[polygonEditor.drag.vertex] = pt;
+        } else if (polygonEditor.drag.type === "move") {
+          const dx = pt.x - polygonEditor.drag.start.x;
+          const dy = pt.y - polygonEditor.drag.start.y;
+          area.points = polygonEditor.drag.orig.map(p => clampPtSmooth(p.x + dx, p.y + dy));
+        }
+        renderPolygonEditor(panel);
+      };
+      const onUp = () => {
+        if (polygonEditor.drag?.type === "shape-rect" && polygonEditor.drawing?.mode === "rectangle") {
+          const d = polygonEditor.drawing;
+          const pts = rectPointsFromCorners(d.start, d.current);
+          const w = Math.abs(d.current.x - d.start.x);
+          const h = Math.abs(d.current.y - d.start.y);
+          if (w >= 1 && h >= 1) {
+            applyShapeToActiveArea(pts, panel, { recordHistory: false });
+          } else {
+            polygonEditor.drawing = null;
+            renderPolygonEditor(panel);
+          }
+          polygonEditor.drag = null;
+          return;
+        }
+        if (polygonEditor.drag?.type === "shape-regular" && polygonEditor.drawing?.mode === "regular") {
+          const d = polygonEditor.drawing;
+          if (d.radius >= 2) {
+            const pts = regularPolygonPoints(d.center.x, d.center.y, d.radius, d.sides);
+            applyShapeToActiveArea(pts, panel, { recordHistory: false });
+          } else {
+            polygonEditor.drawing = null;
+            renderPolygonEditor(panel);
+          }
+          polygonEditor.drag = null;
+          return;
+        }
+        if (polygonEditor.drag) {
+          const area = polygonEditor.areas.find(a => a.id === polygonEditor.drag.areaId);
+          if (area) {
+            area.points = area.points.map(p => clampPt(p.x, p.y));
+          }
+        }
+        polygonEditor.drag = null;
+        renderPolygonEditor(panel);
       };
 
-      const endDrag = () => { roiDrag = null; };
-      surface.onmouseup = endDrag;
-      surface.onmouseleave = endDrag;
+      surface.addEventListener("mousemove", onMove);
+      svg.addEventListener("mousemove", onMove);
+      vertexLayer?.addEventListener("mousemove", onMove);
+      window.addEventListener("mouseup", onUp);
 
-      surface.onwheel = (e) => {
-        e.preventDefault();
-        adjustRoiZoom(panel, e.deltaY < 0);
-      };
-
-      const relayout = () => updateDetailOverlay(panel);
-      video.addEventListener("loadedmetadata", relayout);
+      const relayout = () => renderPolygonEditor(panel);
+      if (video) video.addEventListener("loadedmetadata", relayout);
       window.addEventListener("resize", relayout);
+      renderPolygonEditor(panel);
     }
 
     function renderHierarchy() {
@@ -478,7 +1000,7 @@
       video.onloadeddata = () => {
         if (placeholder) placeholder.classList.add("hidden");
         const panel = document.getElementById("cameraDetailPanel");
-        updateDetailOverlay(panel);
+        if (panel) renderPolygonEditor(panel);
       };
       video.onerror = () => {
         video.classList.add("hidden");
@@ -489,17 +1011,52 @@
       };
     }
 
-    function renderCameraDetail(cam) {
+    async function renderCameraDetail(cam) {
       selectedCameraId = cam.id;
+      const fresh = await fetchCameraZones(cam);
+      patchCameraInTree(cam.id, cameraZonePatchFromEntry({
+        detection_areas: fresh.detection_areas,
+        bounds: fresh.zone_bounds,
+        zones_saved: fresh.zones_saved,
+      }));
       renderHierarchy();
-      populateCameraDetailPanel(cam);
+      populateCameraDetailPanel(fresh);
+    }
+
+    async function fetchCameraZones(cam) {
+      try {
+        const res = await fetch(
+          API + "/api/camera-policies/cameras/" + encodeURIComponent(cam.id) + "/detection-zone",
+          { credentials: "same-origin", cache: "no-store" }
+        );
+        if (!res.ok) {
+          console.warn(`fetchCameraZones failed for ${cam.id}: HTTP ${res.status}`);
+          return cam;
+        }
+        const data = await res.json();
+        const zoneEntry = (data.zones && data.zones[0]) || data.zone;
+        if (!zoneEntry) return cam;
+        return {
+          ...cam,
+          detection_areas: zoneEntry.detection_areas || [],
+          zone_bounds: zoneEntry.bounds || cam.zone_bounds,
+          zone_rules: zoneEntry.rules || normalizeCameraRules({ zone_rule: zoneEntry.rule }),
+          zone_rule: (zoneEntry.rules && zoneEntry.rules[0]) || zoneEntry.rule || cam.zone_rule,
+          zones_saved: zoneEntry.zones_saved === true,
+        };
+      } catch (err) {
+        console.warn(`fetchCameraZones error for ${cam.id}:`, err);
+        return cam;
+      }
     }
 
     function populateCameraDetailPanel(cam) {
       const panel = document.getElementById("cameraDetailPanel");
       if (!panel) return;
-      const b = pctBounds(cam);
-      const rule = cam.zone_rule || "ppe";
+      const rules = normalizeCameraRules(cam);
+      const shapeToolButtons = SHAPE_TOOLS.map(t =>
+        `<button type="button" class="shape-tool-btn${t.id === "custom" ? " active" : ""}" data-shape="${t.id}">${esc(t.label)}</button>`
+      ).join("");
       const zoneName = cam.zone_name || cam._zone?.name || "—";
       const locName = cam.location_name || cam._location?.name || "—";
       const statusCls = cam.has_video_source ? "Ready" : "No video source";
@@ -521,28 +1078,31 @@
               <video id="detailPreviewVideo" class="zone-preview-video" muted playsinline preload="metadata"></video>
               <div id="detailPreviewPlaceholder" class="zone-preview-placeholder">Loading preview…</div>
               <div class="zone-video-layer hidden">
-                <div class="zone-overlay"></div>
-                <div class="zone-draw-surface" title="Drag to draw detection area. Scroll to zoom in/out."></div>
+                <svg id="zonePolygonSvg" class="zone-polygon-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+                <div id="zoneVertexLayer" class="zone-vertex-layer"></div>
+                <div class="zone-draw-surface" title="Click to draw points. Double-click or click first point to close."></div>
               </div>
             </div>
             <div class="zone-preview-toolbar">
-              <span id="zoneZoomStatus" class="zone-zoom-status">Detection area: —</span>
-              <button type="button" class="btn" id="btnFullFrame">Reset to full frame</button>
+              <span id="zoneZoomStatus" class="zone-zoom-status">—</span>
+              <button type="button" class="btn" id="btnUndo" disabled>Undo</button>
+              <button type="button" class="btn" id="btnAddArea">New zone</button>
+              <button type="button" class="btn btn-danger" id="btnDeleteArea">Remove</button>
+              <button type="button" class="btn" id="btnFullFrame">Full frame</button>
             </div>
-            <div class="form-field roi-field">
-              <label>Detection frame (ROI %)</label>
-              <div class="bounds-grid">
-                <label>x1 <input type="number" class="bound-x1" min="0" max="100" step="1" value="${b.x1}"></label>
-                <label>y1 <input type="number" class="bound-y1" min="0" max="100" step="1" value="${b.y1}"></label>
-                <label>x2 <input type="number" class="bound-x2" min="0" max="100" step="1" value="${b.x2}"></label>
-                <label>y2 <input type="number" class="bound-y2" min="0" max="100" step="1" value="${b.y2}"></label>
-              </div>
+            <div class="shape-tool-bar">
+              <span class="shape-tool-label">Shape:</span>
+              ${shapeToolButtons}
             </div>
-            <p class="field-hint">Drag on the video to draw the detection area, or edit the percentages above. Scroll on the video to resize the area. Save to apply.</p>
+            <p class="field-hint" id="shapeToolHint">Draw on the video. Click <strong>New zone</strong> before each additional shape. Save when done.</p>
           </div>
           <div>
             <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
-            <div class="form-field"><label>Violation rule (this camera)</label><select id="detailRule">${ruleOptions(rule)}</select></div>
+            <div class="form-field">
+              <label>Violation types (this camera)</label>
+              <div class="rule-check-grid">${ruleCheckboxGroup(rules)}</div>
+              <p class="field-hint">Select one or more. Snapshots only inside your drawn detection zone(s).</p>
+            </div>
             <div class="form-field">
               <label><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
               <p class="field-hint">${emailStatus.configured ? "SMTP configured. Global filter: " + esc(emailStatus.filter_label || "all cameras") : "Set SENDER_EMAIL, RECEIVER_EMAIL, EMAIL_PASSWORD in .env to enable email."}</p>
@@ -558,26 +1118,73 @@
         </div>
       `;
       initDetailPreview(cam);
-      initRoiEditor(panel);
-      updateDetailOverlay(panel);
+      initPolygonEditor(panel, cam);
       panel.querySelector("#btnSaveCameraConfig").onclick = () => saveCameraConfig(cam);
       panel.querySelector("#btnClearDetail").onclick = () => clearCameraDetail(cam.id, cam.name);
       panel.querySelector("#btnDeleteCam").onclick = () => deleteCamera(cam.id, cam.name);
-      panel.querySelector("#btnFullFrame").onclick = () => {
-        writeBoundsToPanel(panel, [0, 0, 100, 100]);
-        updateDetailOverlay(panel);
-      };
-      panel.querySelectorAll(".bound-x1,.bound-y1,.bound-x2,.bound-y2").forEach(inp => {
-        inp.addEventListener("input", () => {
-          writeBoundsToPanel(panel, readBoundsFromPanel(panel));
-          updateDetailOverlay(panel);
-        });
-        inp.addEventListener("change", () => {
-          writeBoundsToPanel(panel, readBoundsFromPanel(panel));
-          updateDetailOverlay(panel);
-        });
-      });
       panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    async function readApiError(res, fallback) {
+      try {
+        const data = await res.json();
+        return data.error || fallback;
+      } catch (_) {
+        return `${fallback} (HTTP ${res.status})`;
+      }
+    }
+
+    async function postCameraConfiguration(cam, payload) {
+      const configUrl = API + "/api/camera-policies/cameras/" + encodeURIComponent(cam.id) + "/configuration";
+      const res = await fetch(configUrl, {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        return { ok: true, result: await res.json().catch(() => ({})) };
+      }
+      if (res.status !== 404) {
+        return { ok: false, error: await readApiError(res, "Failed to save camera configuration") };
+      }
+
+      const zoneRes = await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(cam.id) + "/zone-assignment", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          location_area_id: payload.location_area_id,
+          rule: payload.rule,
+          rules: payload.rules,
+          detection_areas: payload.detection_areas,
+          bounds: payload.bounds,
+        }),
+      });
+      if (!zoneRes.ok) {
+        return { ok: false, error: await readApiError(zoneRes, "Failed to save zone assignment") };
+      }
+      const camRes = await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: cam.id,
+          source: payload.source,
+          email_alerts: payload.email_alerts,
+        }),
+      });
+      if (!camRes.ok) {
+        return { ok: false, error: await readApiError(camRes, "Failed to save camera settings") };
+      }
+      const zoneResult = await zoneRes.json().catch(() => ({}));
+      const savedAssign = (zoneResult.zone?.cameras || []).find(c => String(c.camera_id) === String(cam.id));
+      return {
+        ok: true,
+        result: {
+          assignment: savedAssign || {
+            detection_areas: payload.detection_areas,
+            bounds: payload.bounds,
+          },
+        },
+      };
     }
 
     async function saveCameraConfig(cam) {
@@ -585,34 +1192,53 @@
       const sourceRaw = panel.querySelector("#detailSource").value.trim();
       let source = sourceRaw;
       if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
-      const rule = panel.querySelector("#detailRule").value;
+      const rules = readSelectedRules(panel);
+      const rule = rules[0];
       const emailAlerts = panel.querySelector("#detailEmailAlerts").checked;
-      const [px1, py1, px2, py2] = readBoundsFromPanel(panel);
-      const x1 = px1 / 100;
-      const y1 = py1 / 100;
-      const x2 = px2 / 100;
-      const y2 = py2 / 100;
-      const zoneId = cam.location_area_id || cam._zone?.id;
+      commitPendingDrawingBeforeSave(panel);
+      const detection_areas = getAreasForSave();
+      if (!detection_areas.length) {
+        alert("Add at least one detection zone with 3 or more points.");
+        return;
+      }
+      if (detection_areas.length === 1 && isFullFrameAreas(detection_areas)) {
+        alert("Draw your zone(s) on the video first. The default full-frame area is not saved until you draw a shape.");
+        return;
+      }
+      const zoneId = resolveZoneId(cam);
       if (!zoneId) { alert("Assign this camera to a zone first."); return; }
+      const bounds = boundsFromAreas(detection_areas);
 
-      const camRes = await fetch(API + "/api/camera-policies/cameras", {
-        method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: cam.id, source, email_alerts: emailAlerts }),
+      const saveResult = await postCameraConfiguration(cam, {
+        location_area_id: zoneId,
+        rule,
+        rules,
+        detection_areas,
+        bounds,
+        source,
+        email_alerts: emailAlerts,
       });
-      if (!camRes.ok) { alert((await camRes.json().catch(() => ({}))).error || "Failed to save camera"); return; }
+      if (!saveResult.ok) {
+        alert(saveResult.error);
+        return;
+      }
 
-      const zoneRes = await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(cam.id) + "/zone-assignment", {
-        method: "POST", credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ location_area_id: zoneId, rule, bounds: [x1, y1, x2, y2] }),
+      const result = saveResult.result || {};
+      const savedAreas = result.assignment?.detection_areas || detection_areas;
+      const derivedBounds = result.assignment?.bounds || bounds;
+      patchCameraInTree(cam.id, {
+        detection_areas: savedAreas,
+        zone_bounds: derivedBounds,
+        zone_rules: result.assignment?.rules || rules,
+        zone_rule: (result.assignment?.rules && result.assignment.rules[0]) || rule,
+        zones_saved: true,
       });
-      if (!zoneRes.ok) { alert((await zoneRes.json().catch(() => ({}))).error || "Failed to save zone assignment"); return; }
-      const [zx1, zy1, zx2, zy2] = readBoundsFromPanel(panel);
-      const zoomMsg = isFullFramePct([zx1, zy1, zx2, zy2])
-        ? "Detection will use the full camera frame."
-        : `Detection area set to x1=${zx1}% y1=${zy1}% x2=${zx2}% y2=${zy2}%.`;
-      alert("Saved. " + zoomMsg);
+      const n = savedAreas.length;
+      const msg = isFullFrameAreas(savedAreas)
+        ? "Saved. Detection will use the full camera frame."
+        : `Saved. ${n} zone(s) will be monitored.`;
+      alert(msg);
+      selectedCameraId = cam.id;
       await loadHierarchy();
     }
 
@@ -647,7 +1273,17 @@
       const zoneRes = await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(camData.id) + "/zone-assignment", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ location_area_id: zoneId, rule: "ppe", bounds: [0, 0, 1, 1] }),
+        body: JSON.stringify({
+          location_area_id: zoneId,
+          rule: "ppe",
+          detection_areas: [{
+            id: "area_default",
+            name: "Area 1",
+            points: [
+              { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 },
+            ],
+          }],
+        }),
       });
       if (!zoneRes.ok) { alert((await zoneRes.json().catch(() => ({}))).error || "Camera created but zone assignment failed"); return; }
 

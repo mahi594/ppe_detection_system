@@ -1,6 +1,8 @@
 """Crop video frames to the active Camera Setup zone before detection (zoom-to-zone)."""
 
 from bounds import normalize_bounds
+from detection.polygons import get_crop_bounds_from_camera_areas
+from detection_areas import is_full_frame_areas
 
 
 def is_full_frame(bounds, tol=0.01):
@@ -12,11 +14,17 @@ def is_full_frame(bounds, tol=0.01):
 def get_zone_crop_bounds(camera_areas):
     """
     Return normalized [x1, y1, x2, y2] to crop to before YOLO, or None for full frame.
-    Uses the camera's zone assignment from Camera Setup (first area when listed).
+    Uses union bbox of all detection-area polygons on the camera.
     """
+    crop = get_crop_bounds_from_camera_areas(camera_areas)
+    if crop is not None:
+        return crop
     if not camera_areas:
         return None
     bounds = normalize_bounds(camera_areas[0].get("bounds"))
+    polygons = camera_areas[0].get("detection_areas") or []
+    if polygons and is_full_frame_areas(polygons):
+        return None
     if is_full_frame(bounds):
         return None
     return bounds

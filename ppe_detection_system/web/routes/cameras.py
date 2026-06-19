@@ -117,11 +117,59 @@ def api_camera_zone_assignment(camera_id):
             camera_id or "",
             data.get("location_area_id") or "",
             rule=(data.get("rule") or "ppe").strip(),
+            detection_areas=data.get("detection_areas"),
             bounds=data.get("bounds"),
+            rules=data.get("rules"),
         )
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
     return jsonify({"ok": True, "zone": zone})
+
+
+@cameras_bp.route("/api/camera-policies/cameras/<camera_id>/configuration", methods=["POST"])
+def api_save_camera_configuration(camera_id):
+    err, code = require_admin()
+    if err is not None:
+        return err, code
+    data = request.get_json(silent=True) or {}
+    source = data.get("source") if "source" in data else None
+    if source is not None and isinstance(source, str) and source.strip():
+        src = source.strip()
+        if src.lower().endswith(cam_policies.VIDEO_EXTENSIONS) and not src.lower().startswith(
+            ("http://", "https://", "rtsp://")
+        ):
+            probe = {"source": source}
+            if not cam_policies.camera_has_video_source(probe):
+                return jsonify({
+                    "error": f"Video file not found: {source}. Check the path and filename.",
+                }), 400
+    try:
+        payload = cam_policies.save_camera_configuration(
+            camera_id or "",
+            data.get("location_area_id") or "",
+            rule=(data.get("rule") or "ppe").strip(),
+            detection_areas=data.get("detection_areas"),
+            bounds=data.get("bounds"),
+            source=source,
+            email_alerts=data.get("email_alerts") if "email_alerts" in data else None,
+            rules=data.get("rules"),
+        )
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": str(e) or "Save failed"}), 500
+    return jsonify({
+        "ok": True,
+        "assignment": {
+            **(payload.get("assignment") or {}),
+            "rules": cam_policies.normalize_camera_rules(
+                (payload.get("assignment") or {}).get("rules"),
+                (payload.get("assignment") or {}).get("rule"),
+            ),
+            "zones_saved": bool((payload.get("assignment") or {}).get("detection_areas")),
+        },
+        "zone": payload.get("zone"),
+    })
 
 
 @cameras_bp.route("/api/camera-policies/cameras/<camera_id>/detection-zone")
@@ -129,7 +177,7 @@ def api_camera_detection_zone(camera_id):
     err, code = require_login()
     if err is not None:
         return err, code
-    areas = cam_policies.get_detection_areas(camera_id or "")
+    areas = cam_policies.get_detection_areas_for_ui(camera_id or "")
     return jsonify({"zone": areas[0] if areas else None, "zones": areas})
 
 
@@ -217,6 +265,7 @@ def api_save_area():
         bounds=data.get("bounds"),
         rule=rule,
         location_area_id=location_area_id,
+        detection_areas=data.get("detection_areas"),
     )
     if data.get("set_active") and camera_id:
         cam_policies.set_active_area(camera_id, new_id)
