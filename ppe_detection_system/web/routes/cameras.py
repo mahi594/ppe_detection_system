@@ -5,7 +5,14 @@ from flask import Blueprint, jsonify, request, send_file
 
 from services import camera_policies as cam_policies
 from services import violations_log as vlog
-from web.auth_helpers import get_user_locations, require_admin, require_login
+from services.user_scope import filter_cameras
+from web.auth_helpers import (
+    get_user_access,
+    require_camera_setup,
+    require_login,
+    require_system_admin,
+    user_can_access_camera,
+)
 from web.media_helpers import video_mime_for_path
 
 cameras_bp = Blueprint("cameras", __name__)
@@ -14,7 +21,7 @@ cameras_bp = Blueprint("cameras", __name__)
 #Hardcoded in camera_policies.py → RULE_TYPES (not JSON)
 @cameras_bp.route("/api/camera-policies/rule-types")
 def api_rule_types():
-    err, code = require_admin()
+    err, code = require_camera_setup()
     if err is not None:
         return err, code
     return jsonify(cam_policies.get_rule_types())
@@ -26,19 +33,29 @@ def api_cameras():
         err, code = require_login()
         if err is not None:
             return err, code
-        return jsonify(cam_policies.get_cameras())
-    err, code = require_admin()
+        access = get_user_access()
+        return jsonify(filter_cameras(cam_policies.get_cameras(), access))
+
+    err, code = require_login()
     if err is not None:
         return err, code
     data = request.get_json(silent=True) or {}
     cam_id = (data.get("id") or data.get("camera_id") or "").strip() or None
+    access = get_user_access()
 
     if data.get("clear_all_camera_details"):
+        err, code = require_system_admin()
+        if err is not None:
+            return err, code
         return jsonify({"ok": True, "cleared": cam_policies.reset_all_cameras_detail()})
 
     if data.get("clear_camera_detail"):
+        if not access.get("can_hide_violations"):
+            return jsonify({"error": "Not permitted"}), 403
         if not cam_id:
             return jsonify({"error": "Camera id is required"}), 400
+        if not user_can_access_camera(cam_id):
+            return jsonify({"error": "Camera not in your scope"}), 403
         result = cam_policies.reset_violations_history(cam_id)
         if not result:
             return jsonify({"error": "Camera not found"}), 404
@@ -46,8 +63,12 @@ def api_cameras():
 
     hide_image = (data.get("hide_violation_image") or "").strip()
     if data.get("hide_violation") and hide_image:
+        if not access.get("can_hide_violations"):
+            return jsonify({"error": "Not permitted"}), 403
         if not cam_id:
             return jsonify({"error": "Camera id is required"}), 400
+        if not user_can_access_camera(cam_id):
+            return jsonify({"error": "Camera not in your scope"}), 403
         if not cam_policies.hide_violation_snapshot(cam_id, hide_image):
             return jsonify({"error": "Camera not found"}), 404
         cam = cam_policies.get_camera(cam_id)
@@ -55,6 +76,10 @@ def api_cameras():
             "ok": True,
             "hidden_violation_images": (cam or {}).get("hidden_violation_images") or [],
         })
+
+    err, code = require_system_admin()
+    if err is not None:
+        return err, code
 
     email_alerts = data.get("email_alerts") if "email_alerts" in data else None
 
@@ -108,7 +133,7 @@ def api_hierarchy():
 
 @cameras_bp.route("/api/camera-policies/cameras/<camera_id>/zone-assignment", methods=["POST"])
 def api_camera_zone_assignment(camera_id):
-    err, code = require_admin()
+    err, code = require_camera_setup(camera_id)
     if err is not None:
         return err, code
     data = request.get_json(silent=True) or {}
@@ -128,7 +153,7 @@ def api_camera_zone_assignment(camera_id):
 
 @cameras_bp.route("/api/camera-policies/cameras/<camera_id>/configuration", methods=["POST"])
 def api_save_camera_configuration(camera_id):
-    err, code = require_admin()
+    err, code = require_camera_setup(camera_id)
     if err is not None:
         return err, code
     data = request.get_json(silent=True) or {}
@@ -199,8 +224,9 @@ def api_camera_detail_violations(camera_id):
     err, code = require_login()
     if err is not None:
         return err, code
-    locations = get_user_locations()
-    violations = vlog.get_all_violations(locations)
+    if not user_can_access_camera(camera_id):
+        return jsonify({"error": "Forbidden"}), 403
+    violations = vlog.get_all_violations(access=get_user_access())
     cam = cam_policies.get_camera(camera_id or "")
     return jsonify({
         "violations": cam_policies.get_camera_detail_violations(camera_id or "", violations),
@@ -213,7 +239,7 @@ def api_camera_detail_violations(camera_id):
 
 @cameras_bp.route("/api/camera-policies/cameras/<camera_id>", methods=["DELETE"])
 def api_delete_camera(camera_id):
-    err, code = require_admin()
+    err, code = require_system_admin()
     if err is not None:
         return err, code
     cam_policies.delete_camera(camera_id or "")
@@ -222,7 +248,7 @@ def api_delete_camera(camera_id):
 
 @cameras_bp.route("/api/camera-policies/cameras/<camera_id>/areas", methods=["GET"])
 def api_camera_areas(camera_id):
-    err, code = require_admin()
+    err, code = require_camera_setup(camera_id)
     if err is not None:
         return err, code
     return jsonify(cam_policies.get_areas(camera_id or ""))
@@ -231,7 +257,7 @@ def api_camera_areas(camera_id):
 @cameras_bp.route("/api/camera-policies/cameras/<camera_id>/active-area", methods=["POST"])
 def api_set_active_area(camera_id):
     """Set which linked zone is used for detection (Camera Setup selection)."""
-    err, code = require_admin()
+    err, code = require_camera_setup(camera_id)
     if err is not None:
         return err, code
     data = request.get_json(silent=True) or {}
@@ -249,7 +275,7 @@ def api_set_active_area(camera_id):
 
 @cameras_bp.route("/api/camera-policies/areas", methods=["POST"])
 def api_save_area():
-    err, code = require_admin()
+    err, code = require_system_admin()
     if err is not None:
         return err, code
     data = request.get_json(silent=True) or {}
@@ -274,7 +300,7 @@ def api_save_area():
 
 @cameras_bp.route("/api/camera-policies/areas/<area_id>", methods=["DELETE"])
 def api_delete_area(area_id):
-    err, code = require_admin()
+    err, code = require_system_admin()
     if err is not None:
         return err, code
     cam_policies.delete_area(area_id or "")
@@ -290,6 +316,8 @@ def serve_camera_media(camera_id):
     cam = cam_policies.get_camera(camera_id or "")
     if not cam:
         return jsonify({"error": "Not found"}), 404
+    if not user_can_access_camera(camera_id):
+        return jsonify({"error": "Forbidden"}), 403
     source = str(cam.get("source") or "")
     if not source.lower().endswith((".mp4", ".avi", ".webm", ".mov", ".mkv")):
         return jsonify({"error": "No video source configured"}), 404

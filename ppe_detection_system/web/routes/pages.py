@@ -4,7 +4,11 @@
 from flask import Blueprint, send_from_directory
 
 from paths import TEMPLATES_DIR
-from web.auth_helpers import require_admin_page, require_login_page
+from web.auth_helpers import (
+    require_login_page,
+    require_system_admin_page,
+    require_user_management_page,
+)
 
 pages_bp = Blueprint("pages", __name__)
 
@@ -43,7 +47,7 @@ def dashboard_v2():
 
 @pages_bp.route("/camera-setup")
 def camera_setup_page():
-    redirect_resp = require_admin_page()
+    redirect_resp = require_system_admin_page()
     if redirect_resp is not None:
         return redirect_resp
     return _send_frontend_page("camera_setup.html")
@@ -51,7 +55,15 @@ def camera_setup_page():
 
 @pages_bp.route("/location-setup")
 def location_setup_page():
-    redirect_resp = require_admin_page()
+    redirect_resp = require_system_admin_page()
     if redirect_resp is not None:
         return redirect_resp
     return _send_frontend_page("location_setup.html")
+
+
+@pages_bp.route("/user-management")
+def user_management_page():
+    redirect_resp = require_user_management_page()
+    if redirect_resp is not None:
+        return redirect_resp
+    return _send_frontend_page("user_management.html")

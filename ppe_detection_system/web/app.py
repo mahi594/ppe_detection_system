@@ -13,8 +13,8 @@ from services import violations_log as vlog
 from web.routes.auth import auth_bp
 from web.routes.cameras import cameras_bp
 from web.routes.locations import locations_bp
-from web.routes.notifications import notifications_bp
 from web.routes.pages import pages_bp
+from web.routes.users import users_bp
 from web.routes.violations import violations_bp
 
 
@@ -26,9 +26,9 @@ def create_app():
     app.register_blueprint(auth_bp)
     app.register_blueprint(pages_bp)
     app.register_blueprint(violations_bp)
-    app.register_blueprint(notifications_bp)
     app.register_blueprint(cameras_bp)
     app.register_blueprint(locations_bp)
+    app.register_blueprint(users_bp)
 
     return app
 

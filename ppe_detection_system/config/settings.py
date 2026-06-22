@@ -73,9 +73,11 @@ HARDHAT_MAX_MEAN_SATURATION = 0.35
 ENABLE_EMAIL_ALERTS = True
 # Minimum seconds between email alerts (avoid spam)
 EMAIL_COOLDOWN_SEC = 60
+# Seconds between escalation levels (camera → zone → location supervisor).
+ALERT_ESCALATION_DELAY_SEC = 7200  # 2 hours
 # Cameras that send email (names or ids, case-insensitive). Empty list = all cameras.
 # Override via .env EMAIL_ALERT_CAMERAS=camera 2,cam_xxx (comma-separated).
-EMAIL_ALERT_CAMERAS = ["camera 2"]
+EMAIL_ALERT_CAMERAS = []
 
 # Per-person snapshots: one violation image per person until they leave the frame.
 # Distance as fraction of min(frame width, height) to treat detections as the same person.

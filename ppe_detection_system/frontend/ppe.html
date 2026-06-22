@@ -365,43 +365,6 @@
       margin: 0 0 0.8rem;
       font-size: 1rem;
     }
-    .safety-intro {
-      color: var(--muted);
-      font-size: 0.9rem;
-      line-height: 1.55;
-      margin: 0 0 1rem;
-      max-width: 920px;
-    }
-    .safety-table-wrap { overflow-x: auto; }
-    .safety-table-wrap table {
-      font-size: 0.86rem;
-      table-layout: fixed;
-      width: 100%;
-    }
-    .safety-table-wrap th,
-    .safety-table-wrap td {
-      vertical-align: top;
-      line-height: 1.45;
-      white-space: normal;
-      word-wrap: break-word;
-      overflow-wrap: break-word;
-      padding: 0.65rem 0.85rem;
-    }
-    .safety-table-wrap th {
-      font-size: 0.76rem;
-    }
-    .safety-table-wrap .col-equip { width: 22%; }
-    .safety-table-wrap .col-risks { width: 44%; }
-    .safety-table-wrap .col-response { width: 34%; }
-    .safety-table-wrap td ul {
-      margin: 0;
-      padding-left: 1.1rem;
-    }
-    .safety-table-wrap td li { margin-bottom: 0.35rem; }
-    .safety-table-wrap .equip-name {
-      font-weight: 600;
-      color: #e6edf3;
-    }
     .grid {
       display: grid;
       gap: 0.75rem;
@@ -799,26 +762,6 @@
       padding: 1.2rem;
       font-size: 0.88rem;
     }
-    .sos-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 0.6rem;
-    }
-    .sos-card {
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 0.7rem;
-      background: var(--bg-panel-2);
-      font-size: 0.84rem;
-    }
-    .sos-card h4 { margin: 0 0 0.4rem; font-size: 0.9rem; }
-    .sos-link {
-      display: inline-block;
-      margin-top: 0.45rem;
-      color: #bfdbfe;
-      text-decoration: none;
-    }
-    .sos-link:hover { text-decoration: underline; }
     @media (max-width: 1024px) {
       .app {
         grid-template-columns: 1fr;
@@ -871,9 +814,6 @@
       }
       .kpi {
         flex: 0 0 128px;
-      }
-      .sos-grid {
-        grid-template-columns: 1fr;
       }
       .section {
         padding: 0.75rem;
@@ -966,204 +906,6 @@
       flex-wrap: wrap;
       position: relative;
     }
-    .notif-bell-btn {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 2.5rem;
-      height: 2.5rem;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      background: var(--bg-panel-2);
-      color: var(--text);
-      cursor: pointer;
-      padding: 0;
-    }
-    .notif-bell-btn:hover { background: #172233; }
-    .notif-bell-btn svg { width: 1.2rem; height: 1.2rem; }
-    .notif-bell-badge {
-      position: absolute;
-      top: -4px;
-      right: -4px;
-      min-width: 1.1rem;
-      height: 1.1rem;
-      padding: 0 0.25rem;
-      border-radius: 999px;
-      background: var(--danger);
-      color: #fff;
-      font-size: 0.65rem;
-      font-weight: 700;
-      line-height: 1.1rem;
-      text-align: center;
-      display: none;
-    }
-    .notif-bell-badge.visible { display: block; }
-    .notif-dropdown {
-      display: none;
-      position: absolute;
-      top: calc(100% + 0.5rem);
-      right: 0;
-      width: min(22rem, calc(100vw - 2rem));
-      background: var(--bg-panel-2);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-      z-index: 1500;
-      overflow: hidden;
-    }
-    .notif-dropdown.open { display: block; }
-    .notif-dropdown-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.75rem 1rem;
-      border-bottom: 1px solid var(--line);
-    }
-    .notif-dropdown-head h3 {
-      margin: 0;
-      font-size: 0.95rem;
-      font-weight: 600;
-    }
-    .notif-dropdown-actions {
-      display: flex;
-      gap: 0.35rem;
-      align-items: center;
-    }
-    .notif-dropdown-actions button {
-      border: 1px solid var(--line);
-      background: transparent;
-      color: var(--muted);
-      border-radius: 6px;
-      font-size: 0.75rem;
-      padding: 0.25rem 0.5rem;
-      cursor: pointer;
-    }
-    .notif-dropdown-actions button:hover { color: var(--text); background: #172233; }
-    .notif-dropdown-sub {
-      padding: 0 1rem 0.65rem;
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.78rem;
-    }
-    .notif-list {
-      max-height: 320px;
-      overflow-y: auto;
-      font-size: 0.88rem;
-      padding: 0 0.5rem 0.5rem;
-    }
-    .notif-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 0.5rem;
-      padding: 0.55rem 0.5rem;
-      border-bottom: 1px solid var(--line);
-      border-radius: 8px;
-      margin-bottom: 0.2rem;
-    }
-    .notif-item:last-child { border-bottom: none; margin-bottom: 0; }
-    .notif-item.unread { background: rgba(59, 130, 246, 0.08); }
-    .notif-item-body { flex: 1; min-width: 0; cursor: pointer; }
-    .notif-item-body:hover .notif-item-title { color: #93c5fd; }
-    .notif-item-title { font-weight: 500; }
-    .notif-item-meta { color: var(--muted); font-size: 0.78rem; margin-top: 0.2rem; }
-    .notif-mark-btn {
-      flex-shrink: 0;
-      width: 2rem;
-      height: 2rem;
-      border-radius: 8px;
-      border: 1px solid var(--line);
-      background: transparent;
-      color: var(--success);
-      cursor: pointer;
-      font-size: 1rem;
-      line-height: 1;
-      padding: 0;
-    }
-    .notif-mark-btn:hover { background: rgba(34, 197, 94, 0.15); border-color: var(--success); }
-    .notif-list .empty {
-      padding: 1rem;
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.85rem;
-    }
-    .remarks-cell {
-      max-width: 180px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      color: var(--muted);
-      font-size: 0.85rem;
-    }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 20, 25, 0.88);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 2000;
-      padding: 1rem;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal-review {
-      background: var(--bg-panel-2);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      max-width: 720px;
-      width: 100%;
-      max-height: 90vh;
-      overflow: auto;
-    }
-    .modal-header {
-      padding: 0.75rem 1rem;
-      border-bottom: 1px solid var(--line);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .modal-header h3 { margin: 0; font-size: 1rem; }
-    .modal-close {
-      background: transparent;
-      border: none;
-      color: var(--muted);
-      font-size: 1.4rem;
-      cursor: pointer;
-      line-height: 1;
-    }
-    .modal-body { padding: 1rem; }
-    .modal-body .section-label {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--muted);
-      margin: 0 0 0.35rem 0;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .modal-body select,
-    .modal-body textarea {
-      width: 100%;
-      box-sizing: border-box;
-      background: #151b23;
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 0.5rem;
-      color: var(--text);
-      font-size: 0.9rem;
-      font-family: inherit;
-    }
-    .submit-remarks-btn {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      padding: 0.5rem 1rem;
-      border-radius: 8px;
-      cursor: pointer;
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
-    .submit-remarks-btn:hover { filter: brightness(1.08); }
   </style>
 </head>
 <body>
@@ -1173,14 +915,7 @@
         <h1>SafeBuild Dashboard</h1>
         <p>PPE Monitoring Console</p>
       </div>
-      <button class="menu-btn active" data-view="dashboard-2">Dashboard</button>
-      <a class="menu-link" href="/location-setup">1) Location &amp; Area Setup</a>
-      <a class="menu-link" href="/camera-setup">2) Camera Setup</a>
-      <button class="menu-btn" data-view="violation-lookup">3) Violation lookup</button>
-      <button class="menu-btn" data-view="all-cameras">4) All Cameras</button>
-      <button class="menu-btn" data-view="safety-checks">5) Safety Checks</button>
-      <button class="menu-btn" data-view="help-support">6) Help &amp; Support</button>
-      <a class="menu-link" href="/logout">7) Logout</a>
+      <nav id="appSidebarNav"></nav>
     </aside>
 
     <main class="main">
@@ -1190,26 +925,6 @@
           <p id="whoami">Loading user...</p>
         </div>
         <div class="topbar-actions">
-          <button id="notifBellBtn" class="notif-bell-btn" type="button" title="Violations for review" aria-label="Violations for review" aria-expanded="false" aria-controls="notifDropdown">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
-              <path d="M13.73 21a2 2 0 01-3.46 0"/>
-            </svg>
-            <span class="notif-bell-badge" id="notifBellBadge">0</span>
-          </button>
-          <div class="notif-dropdown" id="notifDropdown" role="region" aria-label="Review queue">
-            <div class="notif-dropdown-head">
-              <h3>For your review</h3>
-              <div class="notif-dropdown-actions">
-                <button type="button" id="notifMarkAllBtn" title="Mark all as reviewed">Mark all ✓</button>
-                <button type="button" id="notifCloseBtn" title="Close">Close</button>
-              </div>
-            </div>
-            <p class="notif-dropdown-sub">Click a row for full review, or ✓ to mark reviewed. Close when done.</p>
-            <div class="notif-list" id="notifList">
-              <div class="empty">Loading…</div>
-            </div>
-          </div>
           <button id="refreshBtn" class="btn" type="button">Refresh</button>
         </div>
       </div>
@@ -1372,151 +1087,7 @@
           </div>
         </div>
       </section>
-
-      <section id="view-safety-checks" class="hidden">
-        <div class="section">
-          <h3>Safety Checks — PPE non-compliance</h3>
-          <p class="safety-intro">
-            When workers do not wear required safety equipment, the risk of injury increases and the site may face regulatory penalties.
-            Below is what can happen if equipment is not worn, and how this system responds when a violation is detected.
-          </p>
-          <div class="safety-table-wrap table-scroll">
-            <table>
-              <colgroup>
-                <col class="col-equip">
-                <col class="col-risks">
-                <col class="col-response">
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>Equipment / violation</th>
-                  <th>What can happen if not worn</th>
-                  <th>System response</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td><span class="equip-name">Helmet (hard hat)</span><br><span style="color:var(--muted);font-size:0.8rem;">No Helmet</span></td>
-                  <td>
-                    <ul>
-                      <li>Head injury from falling objects or low clearance</li>
-                      <li>Serious trauma on slips, trips, or vehicle contact</li>
-                      <li>Fatality risk in construction and industrial zones</li>
-                    </ul>
-                  </td>
-                  <td>Alert raised, snapshot and video clip saved, supervisor notified, violation logged on dashboard.</td>
-                </tr>
-                <tr>
-                  <td><span class="equip-name">High-visibility vest</span><br><span style="color:var(--muted);font-size:0.8rem;">No Vest</span></td>
-                  <td>
-                    <ul>
-                      <li>Worker not seen by plant operators or vehicles</li>
-                      <li>Higher chance of strike-by / run-over incidents</li>
-                      <li>Non-compliance with site visibility rules</li>
-                    </ul>
-                  </td>
-                  <td>Alert raised, visibility zone checked, non-compliance logged with date, time, and camera location.</td>
-                </tr>
-                <tr>
-                  <td><span class="equip-name">Safety mask / respirator</span><br><span style="color:var(--muted);font-size:0.8rem;">No Mask</span></td>
-                  <td>
-                    <ul>
-                      <li>Inhalation of dust, silica, fumes, or chemicals</li>
-                      <li>Long-term lung disease and acute exposure illness</li>
-                      <li>Regulatory breach in designated respiratory zones</li>
-                    </ul>
-                  </td>
-                  <td>Alert raised, respiratory PPE enforced in mapped areas, violation recorded for safety review.</td>
-                </tr>
-                <tr>
-                  <td><span class="equip-name">Safety glasses / goggles</span><br><span style="color:var(--muted);font-size:0.8rem;">No Glasses</span></td>
-                  <td>
-                    <ul>
-                      <li>Eye injury from sparks, chips, dust, or splashes</li>
-                      <li>Permanent vision damage or loss</li>
-                      <li>Incidents during welding, cutting, and chemical handling</li>
-                    </ul>
-                  </td>
-                  <td>Alert raised, eye-risk zones flagged, snapshot stored for investigation and training.</td>
-                </tr>
-                <tr>
-                  <td><span class="equip-name">Restricted area entry</span><br><span style="color:var(--muted);font-size:0.8rem;">Person detected in zone</span></td>
-                  <td>
-                    <ul>
-                      <li>Exposure to moving equipment, falls, or live work</li>
-                      <li>Collision with vehicles or machinery</li>
-                      <li>Breach of permit-to-work or exclusion rules</li>
-                    </ul>
-                  </td>
-                  <td>Immediate alert, person-in-zone violation logged; no PPE check until area rule is set to PPE mode.</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <div class="section">
-          <h3>How to reduce these violations on site</h3>
-          <p class="safety-intro" style="margin-bottom:0.5rem;">
-            Recommended actions to reduce violations on site:
-          </p>
-          <ul class="safety-intro" style="padding-left:1.2rem;">
-            <li>Ensure PPE is available at every entry, in all sizes, and replaced when damaged.</li>
-            <li>Brief every shift on which zones require helmet, vest, mask, and eye protection.</li>
-            <li>Use camera area rules in <strong>Camera Setup</strong> so violations match real site zones.</li>
-            <li>Review dashboard violations weekly with crew leads and correct repeat issues.</li>
-            <li>Pair detection alerts with on-the-spot correction, not only disciplinary action.</li>
-          </ul>
-        </div>
-      </section>
-
-      <section id="view-help-support" class="hidden">
-        <div class="section">
-          <h3>Help &amp; Support (SOS)</h3>
-          <div class="sos-grid">
-            <div class="sos-card">
-              <h4>Emergency Supervisor</h4>
-              <div>Primary response for PPE incident escalation.</div>
-              <a class="sos-link" href="tel:+911234567890">Call SOS: +91 12345 67890</a>
-            </div>
-            <div class="sos-card">
-              <h4>Site Control Room</h4>
-              <div>For camera outage, false alarms, and urgent intervention.</div>
-              <a class="sos-link" href="tel:+919876543210">Call Control: +91 98765 43210</a>
-            </div>
-            <div class="sos-card">
-              <h4>Email Support</h4>
-              <div>For dashboard issues or account access support.</div>
-              <a class="sos-link" href="mailto:support@safebuild.local">support@safebuild.local</a>
-            </div>
-          </div>
-        </div>
-      </section>
     </main>
-  </div>
-
-  <div class="modal-backdrop" id="reviewModal" role="dialog" aria-modal="true" aria-labelledby="reviewModalTitle">
-    <div class="modal-review">
-      <div class="modal-header">
-        <h3 id="reviewModalTitle">Review violation</h3>
-        <button type="button" class="modal-close" id="reviewModalCloseBtn" aria-label="Close">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p class="section-label">Image</p>
-        <img id="reviewModalImage" src="" alt="Violation snapshot" style="max-width:100%; max-height:280px; border-radius:8px; border:1px solid var(--line);">
-        <p class="section-label" style="margin-top:1rem;">Clip</p>
-        <video id="reviewModalClip" controls preload="metadata" playsinline style="max-width:100%; max-height:240px; border-radius:8px; display:none;"></video>
-        <p id="reviewModalNoClip" class="muted" style="display:none; color:var(--muted); font-size:0.9rem;">No clip available.</p>
-        <p class="section-label" style="margin-top:1rem;">Process safety category</p>
-        <select id="reviewModalProcessCategory"></select>
-        <p id="reviewModalProcessCategoryError" style="color:var(--danger); display:none; margin-top:0.25rem; font-size:0.85rem;">Process safety category is required.</p>
-        <p class="section-label" style="margin-top:1rem;">Remarks (required)</p>
-        <textarea id="reviewModalRemarks" placeholder="Enter your remarks…" rows="3"></textarea>
-        <p id="reviewModalRemarksError" style="color:var(--danger); display:none; margin-top:0.25rem; font-size:0.85rem;">Remarks are required.</p>
-        <p style="margin-top:1rem;">
-          <button type="button" class="submit-remarks-btn" id="reviewModalSubmitBtn">Submit remarks</button>
-        </p>
-      </div>
-    </div>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -1526,7 +1097,8 @@
     let cameras = [];
     let allRegisteredCameras = [];
     let allViolations = [];
-    let isAdminUser = false;
+    let canDeleteViolations = false;
+    let canHideViolations = false;
     let violations = [];
     let currentCameraId = "";
     let lookupViolationId = "";
@@ -1543,11 +1115,6 @@
       { id: "lost_time_injury", label: "Lost Time Injury" },
       { id: "fatality", label: "Fatality" },
     ];
-    let currentReviewViolation = null;
-    let lastNotificationUnread = [];
-    let lastNotificationUnreadTotal = 0;
-    let notifDropdownOpen = false;
-
     const VIOLATION_TYPE_META = {
       no_helmet: { label: "No Helmet", kpiId: "k-helmet", bar: "rgba(239,68,68,0.58)", line: "#fecaca", fill: "rgba(254,202,202,0.3)" },
       no_vest: { label: "No Vest", kpiId: "k-vest", bar: "rgba(245,158,11,0.56)", line: "#fde68a", fill: "rgba(253,230,138,0.3)" },
@@ -1580,264 +1147,6 @@
       const normalized = (value || "unsafe_act").trim().toLowerCase();
       const match = processCategoryChoices.find(item => item.id === normalized);
       return match ? match.label : normalized;
-    }
-
-    function renderProcessCategorySelectOptions() {
-      const reviewEl = document.getElementById("reviewModalProcessCategory");
-      if (!reviewEl) return;
-      const current = reviewEl.value || "unsafe_act";
-      reviewEl.innerHTML = processCategoryChoices
-        .map(c => `<option value="${esc(c.id)}">${esc(c.label)}</option>`)
-        .join("");
-      reviewEl.value = processCategoryChoices.some(c => c.id === current) ? current : "unsafe_act";
-    }
-
-    async function loadProcessCategoryChoices() {
-      try {
-        const res = await fetch(API + "/api/process-categories", { credentials: "same-origin" });
-        if (res.ok) {
-          const categories = await res.json();
-          if (Array.isArray(categories) && categories.length) {
-            processCategoryChoices = categories;
-          }
-        }
-      } catch (_) {}
-      renderProcessCategorySelectOptions();
-    }
-
-    function updateNotifBellBadge(count) {
-      const badge = document.getElementById("notifBellBadge");
-      if (!badge) return;
-      const n = Math.max(0, Number(count) || 0);
-      badge.textContent = n > 99 ? "99+" : String(n);
-      badge.classList.toggle("visible", n > 0);
-    }
-
-    function openNotifDropdown() {
-      const panel = document.getElementById("notifDropdown");
-      const btn = document.getElementById("notifBellBtn");
-      if (!panel) return;
-      panel.classList.add("open");
-      notifDropdownOpen = true;
-      if (btn) btn.setAttribute("aria-expanded", "true");
-    }
-
-    function closeNotifDropdown() {
-      const panel = document.getElementById("notifDropdown");
-      const btn = document.getElementById("notifBellBtn");
-      if (!panel) return;
-      panel.classList.remove("open");
-      notifDropdownOpen = false;
-      if (btn) btn.setAttribute("aria-expanded", "false");
-    }
-
-    function toggleNotifDropdown() {
-      if (notifDropdownOpen) closeNotifDropdown();
-      else openNotifDropdown();
-    }
-
-    function notifPayloadFromEl(el) {
-      return {
-        image: el.getAttribute("data-image"),
-        imageUrl: el.getAttribute("data-image-url"),
-        clipUrl: el.getAttribute("data-clip-url") || "",
-        datetime: el.getAttribute("data-datetime") || "",
-        id: el.getAttribute("data-id") || "",
-      };
-    }
-
-    async function quickMarkReviewed(imageBasename) {
-      if (!imageBasename) return;
-      if (!confirm("Mark this violation as reviewed? (Default remarks: \"Reviewed\")")) return;
-      const ok = await submitRemarks(imageBasename, "Reviewed", "unsafe_act");
-      if (ok && !lastNotificationUnread.length) closeNotifDropdown();
-    }
-
-    async function markAllNotificationsReviewed() {
-      const pendingCount = lastNotificationUnreadTotal || lastNotificationUnread.filter(v => v.image && !v.read).length;
-      if (!pendingCount) {
-        closeNotifDropdown();
-        return;
-      }
-      if (!confirm(`Mark all ${pendingCount} violation(s) as reviewed at once? (Remarks: \"Reviewed\")`)) return;
-      const markAllBtn = document.getElementById("notifMarkAllBtn");
-      if (markAllBtn) {
-        markAllBtn.disabled = true;
-        markAllBtn.textContent = "Marking…";
-      }
-      try {
-        const res = await fetch(API + "/api/notifications/mark_all_reviewed", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify({ remarks: "Reviewed", process_category: "unsafe_act" }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          alert(data.error || "Could not mark all as reviewed.");
-          return;
-        }
-        lastNotificationUnread = [];
-        lastNotificationUnreadTotal = 0;
-        updateNotifBellBadge(0);
-        const container = document.getElementById("notifList");
-        if (container) {
-          container.innerHTML = '<div class="empty">All caught up — no violations waiting for review.</div>';
-        }
-        if (markAllBtn) markAllBtn.style.display = "none";
-        closeNotifDropdown();
-        await Promise.all([refreshViolationsFromServer(), loadNotifications()]);
-        if (activeView === "dashboard-2") {
-          renderViolationTable();
-          renderDashboardKpis();
-          buildViolationChart();
-        }
-      } catch (e) {
-        console.error(e);
-        alert("Could not mark all as reviewed.");
-      } finally {
-        if (markAllBtn) {
-          markAllBtn.disabled = false;
-          markAllBtn.textContent = "Mark all ✓";
-        }
-      }
-    }
-
-    function renderNotifications(list, unreadCount) {
-      const container = document.getElementById("notifList");
-      if (!container) return;
-      const unreadOnly = (list || []).filter(v => !v.read);
-      lastNotificationUnread = unreadOnly;
-      const count = unreadCount ?? unreadOnly.length;
-      lastNotificationUnreadTotal = count;
-      updateNotifBellBadge(count);
-      const markAllBtn = document.getElementById("notifMarkAllBtn");
-      if (markAllBtn) markAllBtn.style.display = count > 0 ? "" : "none";
-      if (!count) {
-        container.innerHTML = '<div class="empty">All caught up — no violations waiting for review.</div>';
-        return;
-      }
-      if (!unreadOnly.length) {
-        container.innerHTML = `<div class="empty">${count} violation(s) waiting for review (not in this short list). Use <strong>Mark all ✓</strong> to review them together.</div>`;
-        return;
-      }
-      container.innerHTML = unreadOnly.map(v => {
-        const vid = v.id ? esc(String(v.id)) : "—";
-        const loc = esc(v.location || "—");
-        const dt = esc((v.datetime || "").slice(0, 16));
-        const summary = esc((v.violation_summary || "").trim() || "Violation");
-        const img = esc(v.image || "");
-        const imgUrl = v.image ? `/violations/${encodeURIComponent(v.image)}` : "";
-        const clipUrl = (v.clip && v.clip.trim()) ? `/violations/${encodeURIComponent(v.clip)}` : "";
-        return `<div class="notif-item unread" data-image="${img}" data-image-url="${esc(imgUrl)}" data-clip-url="${esc(clipUrl)}" data-datetime="${dt}" data-id="${vid}">
-          <div class="notif-item-body" title="Open full review">
-            <div class="notif-item-title"><strong>${vid}</strong> — ${summary}</div>
-            <div class="notif-item-meta">${dt} · ${loc}</div>
-          </div>
-          <button type="button" class="notif-mark-btn" data-mark-image="${img}" title="Mark as reviewed">✓</button>
-        </div>`;
-      }).join("");
-      container.querySelectorAll(".notif-item-body").forEach(el => {
-        el.addEventListener("click", () => {
-          const row = el.closest(".notif-item");
-          if (!row) return;
-          closeNotifDropdown();
-          openReviewModal(notifPayloadFromEl(row));
-        });
-      });
-      container.querySelectorAll(".notif-mark-btn").forEach(btn => {
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          void quickMarkReviewed(btn.getAttribute("data-mark-image") || "");
-        });
-      });
-    }
-
-    async function loadNotifications() {
-      const container = document.getElementById("notifList");
-      try {
-        const res = await fetch(API + "/api/notifications", { credentials: "same-origin" });
-        if (res.status === 401) {
-          window.location.href = "/login";
-          return;
-        }
-        if (!res.ok) {
-          if (container) container.innerHTML = '<div class="empty">Could not load review queue.</div>';
-          return;
-        }
-        const data = await res.json();
-        renderNotifications(data.violations || [], data.unread_count ?? 0);
-      } catch (e) {
-        console.error(e);
-        if (container) container.innerHTML = '<div class="empty">Could not load review queue.</div>';
-      }
-    }
-
-    function openReviewModal(v) {
-      currentReviewViolation = v;
-      const modal = document.getElementById("reviewModal");
-      const matched = allViolations.find(item => (item.image || "") === (v.image || ""));
-      document.getElementById("reviewModalTitle").textContent = "Review violation " + (v.id || "");
-      document.getElementById("reviewModalImage").src = v.imageUrl || "";
-      const clipEl = document.getElementById("reviewModalClip");
-      const noClipEl = document.getElementById("reviewModalNoClip");
-      if (v.clipUrl) {
-        clipEl.style.display = "block";
-        noClipEl.style.display = "none";
-        clipEl.src = v.clipUrl;
-      } else {
-        clipEl.style.display = "none";
-        clipEl.removeAttribute("src");
-        noClipEl.style.display = "block";
-      }
-      const cat = (matched && matched.process_category) || "unsafe_act";
-      renderProcessCategorySelectOptions();
-      document.getElementById("reviewModalProcessCategory").value =
-        processCategoryChoices.some(c => c.id === cat) ? cat : "unsafe_act";
-      document.getElementById("reviewModalRemarks").value = "";
-      document.getElementById("reviewModalRemarksError").style.display = "none";
-      document.getElementById("reviewModalProcessCategoryError").style.display = "none";
-      document.getElementById("reviewModalRemarks").style.borderColor = "";
-      document.getElementById("reviewModalProcessCategory").style.borderColor = "";
-      if (modal) modal.classList.add("open");
-    }
-
-    function closeReviewModal() {
-      currentReviewViolation = null;
-      const modal = document.getElementById("reviewModal");
-      if (modal) modal.classList.remove("open");
-      const img = document.getElementById("reviewModalImage");
-      const clip = document.getElementById("reviewModalClip");
-      if (img) img.removeAttribute("src");
-      if (clip) {
-        clip.pause();
-        clip.removeAttribute("src");
-      }
-    }
-
-    async function submitRemarks(imageBasename, remarks, processCategory) {
-      const res = await fetch(API + "/api/notifications/submit_remarks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          image: imageBasename,
-          remarks: remarks,
-          process_category: processCategory,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        alert(data.error || "Could not submit remarks.");
-        return false;
-      }
-      await Promise.all([refreshViolationsFromServer(), loadNotifications()]);
-      if (activeView === "dashboard-2") {
-        renderViolationTable();
-        renderDashboardKpis();
-        buildViolationChart();
-      }
-      return true;
     }
 
     function violationMatchesType(v, type) {
@@ -2273,7 +1582,7 @@
       const vehicleLine = v.vehicle_detected
         ? '<dd><span class="badge b-mask">Vehicle detected</span></dd>'
         : "";
-      const deleteBtn = v.image
+      const deleteBtn = v.image && canDeleteViolations
         ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}">Delete snapshot</button>`
         : "";
       const cameraBtn = camId
@@ -2688,10 +1997,9 @@
       const startIdx = (violationTablePage - 1) * VIOLATION_PAGE_SIZE;
       const pageSlice = violations.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE);
       const rows = pageSlice.map((v, i) => {
-        const deleteBtn = v.image
+        const deleteBtn = v.image && canDeleteViolations
           ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}">Delete</button>`
           : "—";
-        const remarks = (v.user_remarks || "").trim();
         return `
         <tr>
           <td>${violationIdCell(v)}</td>
@@ -2699,7 +2007,6 @@
           <td>${esc(v.location || "—")}</td>
           <td>${esc(violationCameraLabel(v))}</td>
           <td>${violationBadges(v)}</td>
-          <td class="remarks-cell" title="${esc(remarks)}">${remarks ? esc(remarks) : "—"}</td>
           <td>${v.image ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.image)}">View</a>` : "—"}</td>
           <td>${v.clip ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.clip)}">View Clip</a>` : "—"}</td>
           <td>${deleteBtn}</td>
@@ -2712,7 +2019,7 @@
         <div class="table-scroll">
         <table>
           <thead>
-            <tr><th>ID</th><th>Date & Time</th><th>Location</th><th>Camera ID</th><th>Violation</th><th>Remarks</th><th>Image</th><th>Clip</th><th>Actions</th></tr>
+            <tr><th>ID</th><th>Date & Time</th><th>Location</th><th>Camera ID</th><th>Violation</th><th>Image</th><th>Clip</th><th>Actions</th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
@@ -3020,7 +2327,7 @@
         `Camera ${camera.id} — ${camera.location_name || "Unknown location"}${zonePart}`;
       const clearBtn = document.getElementById("clearCameraDetailBtn");
       if (clearBtn) {
-        if (isAdminUser) {
+        if (canHideViolations) {
           clearBtn.classList.remove("hidden");
           clearBtn.onclick = () => clearCameraDetailSnapshots(camId);
         } else {
@@ -3074,9 +2381,9 @@
             : "";
           const actionBtns = v.image
             ? `<div class="snapshot-actions">
-                 <button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}"
-                   title="Permanently delete snapshot and clip">Delete</button>
-                 ${isAdminUser ? `<button type="button" class="btn-hide-snapshot" data-hide-image="${esc(v.image)}"
+                 ${canDeleteViolations ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}"
+                   title="Permanently delete snapshot and clip">Delete</button>` : ""}
+                 ${canHideViolations ? `<button type="button" class="btn-hide-snapshot" data-hide-image="${esc(v.image)}"
                    title="Hide from camera detail only (keeps dashboard row)">Hide</button>` : ""}
                </div>`
             : "";
@@ -3211,8 +2518,6 @@
         "all-cameras": "view-all-cameras",
         "camera-detail": "view-camera-detail",
         "violation-lookup": "view-violation-lookup",
-        "safety-checks": "view-safety-checks",
-        "help-support": "view-help-support",
       };
       activeView = key;
       if (key !== "camera-detail") {
@@ -3240,28 +2545,18 @@
       document.getElementById("view-all-cameras").classList.add("hidden");
       document.getElementById("view-camera-detail").classList.add("hidden");
       document.getElementById("view-violation-lookup").classList.add("hidden");
-      document.getElementById("view-safety-checks").classList.add("hidden");
-      document.getElementById("view-help-support").classList.add("hidden");
 
       if (views[key]) document.getElementById(views[key]).classList.remove("hidden");
       if (key === "dashboard-2") document.getElementById("pageTitle").textContent = "Dashboard";
       if (key === "all-cameras") document.getElementById("pageTitle").textContent = "All Cameras";
       if (key === "camera-detail") document.getElementById("pageTitle").textContent = "Camera Detail";
       if (key === "violation-lookup") document.getElementById("pageTitle").textContent = "Violation lookup";
-      if (key === "safety-checks") document.getElementById("pageTitle").textContent = "Safety Checks";
-      if (key === "help-support") document.getElementById("pageTitle").textContent = "Help & Support";
       if (refreshBtn) {
-        if (key === "safety-checks" || key === "help-support") {
-          refreshBtn.classList.add("hidden");
-        } else {
-          refreshBtn.classList.remove("hidden");
-        }
+        refreshBtn.classList.remove("hidden");
       }
 
-      if (!keepMenuSelection) {
-        document.querySelectorAll(".menu-btn").forEach(btn => btn.classList.remove("active"));
-        const activeBtn = document.querySelector(`.menu-btn[data-view="${key}"]`);
-        if (activeBtn) activeBtn.classList.add("active");
+      if (typeof highlightPpeSidebarFromUrl === "function") {
+        highlightPpeSidebarFromUrl();
       }
     }
 
@@ -3272,10 +2567,13 @@
         return null;
       }
       const user = await res.json();
-      const role = (user.role || "viewer").toLowerCase();
-      isAdminUser = role === "admin";
-      const locs = user.locations && user.locations.length ? user.locations.join(", ") : (role === "admin" ? "All locations" : "—");
-      document.getElementById("whoami").textContent = `Logged in as ${user.username || "User"} (${role}) — ${locs}`;
+      canDeleteViolations = !!user.can_delete_violations;
+      canHideViolations = !!user.can_hide_violations;
+      const roleLabel = user.role_label || user.role || "User";
+      const scopeLabel = user.scope_label || (user.full_access ? "All sites" : "—");
+      const displayName = user.name || user.email || user.username || "User";
+      document.getElementById("whoami").textContent =
+        `Logged in as ${displayName} (${roleLabel}) — ${scopeLabel}`;
       return user;
     }
 
@@ -3327,7 +2625,7 @@
         if (lookupViolationId) void searchViolationById(lookupViolationId);
         return;
       }
-      const allowed = ["all-cameras", "safety-checks", "help-support"];
+      const allowed = ["all-cameras"];
       if (!allowed.includes(view)) return;
       switchView(view);
       if (view === "all-cameras") {
@@ -3342,7 +2640,7 @@
       if (dataRefreshInFlight) return;
       dataRefreshInFlight = true;
       try {
-        await Promise.all([loadData(), loadNotifications()]);
+        await loadData();
       } finally {
         dataRefreshInFlight = false;
       }
@@ -3352,12 +2650,13 @@
       if (dataRefreshInFlight) return;
       dataRefreshInFlight = true;
       try {
+        await initPpeSidebar();
+        bindPpeMenuClicks();
         const user = await loadUser();
         if (!user) return;
         const dateHint = document.getElementById("violationDateHint");
         if (dateHint) dateHint.textContent = "Loading violations…";
-        await loadProcessCategoryChoices();
-        await Promise.all([loadData(), loadNotifications()]);
+        await loadData();
         if (activeView !== "camera-detail") {
           applyViewFromUrl();
         } else if (currentCameraId) {
@@ -3378,27 +2677,32 @@
       }
     }
 
-    document.querySelectorAll(".menu-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const view = btn.getAttribute("data-view");
-        switchView(view);
-        if (view === "dashboard-2") {
-          applyViolationDateFilter();
-        } else if (view === "all-cameras") {
-          refreshCamerasFromServer().then(() => {
-            renderLiveGrid();
-            renderCameraTable();
-          });
-        } else if (view === "violation-lookup") {
-          const statusEl = document.getElementById("violationLookupStatus");
-          const detailEl = document.getElementById("violationLookupDetail");
-          if (!lookupViolationId) {
-            if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
-            if (detailEl) detailEl.innerHTML = "";
+    function bindPpeMenuClicks() {
+      document.querySelectorAll("#appSidebarNav .menu-btn[data-view]").forEach(btn => {
+        if (btn.dataset.bound === "1") return;
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", () => {
+          const view = btn.getAttribute("data-view");
+          switchView(view);
+          highlightPpeSidebarFromUrl();
+          if (view === "dashboard-2") {
+            applyViolationDateFilter();
+          } else if (view === "all-cameras") {
+            refreshCamerasFromServer().then(() => {
+              renderLiveGrid();
+              renderCameraTable();
+            });
+          } else if (view === "violation-lookup") {
+            const statusEl = document.getElementById("violationLookupStatus");
+            const detailEl = document.getElementById("violationLookupDetail");
+            if (!lookupViolationId) {
+              if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
+              if (detailEl) detailEl.innerHTML = "";
+            }
           }
-        }
+        });
       });
-    });
+    }
 
     document.getElementById("refreshBtn").addEventListener("click", load);
     document.getElementById("cameraSnapshots").addEventListener("click", (e) => {
@@ -3541,49 +2845,6 @@
         return;
       }
       applyViewFromUrl();
-    });
-
-    document.getElementById("notifBellBtn").addEventListener("click", (e) => {
-      e.stopPropagation();
-      toggleNotifDropdown();
-    });
-    document.getElementById("notifCloseBtn").addEventListener("click", closeNotifDropdown);
-    document.getElementById("notifMarkAllBtn").addEventListener("click", () => {
-      void markAllNotificationsReviewed();
-    });
-    document.addEventListener("click", (e) => {
-      if (!notifDropdownOpen) return;
-      const wrap = document.querySelector(".topbar-actions");
-      if (wrap && !wrap.contains(e.target)) closeNotifDropdown();
-    });
-
-    document.getElementById("reviewModalCloseBtn").addEventListener("click", closeReviewModal);
-    document.getElementById("reviewModal").addEventListener("click", (e) => {
-      if (e.target.id === "reviewModal") closeReviewModal();
-    });
-    document.getElementById("reviewModalSubmitBtn").addEventListener("click", async () => {
-      const remarks = (document.getElementById("reviewModalRemarks").value || "").trim();
-      const processCategory = (document.getElementById("reviewModalProcessCategory").value || "").trim();
-      const errEl = document.getElementById("reviewModalRemarksError");
-      const processErrEl = document.getElementById("reviewModalProcessCategoryError");
-      if (!remarks) {
-        errEl.style.display = "block";
-        document.getElementById("reviewModalRemarks").style.borderColor = "var(--danger)";
-        return;
-      }
-      if (!processCategory) {
-        processErrEl.style.display = "block";
-        document.getElementById("reviewModalProcessCategory").style.borderColor = "var(--danger)";
-        return;
-      }
-      errEl.style.display = "none";
-      processErrEl.style.display = "none";
-      if (!currentReviewViolation || !currentReviewViolation.image) return;
-      const ok = await submitRemarks(currentReviewViolation.image, remarks, processCategory);
-      if (ok) {
-        closeReviewModal();
-        if (!lastNotificationUnread.length) closeNotifDropdown();
-      }
     });
 
     load();

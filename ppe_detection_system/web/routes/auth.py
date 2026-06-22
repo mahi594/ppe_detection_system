@@ -20,11 +20,11 @@ def login_page():
         if session.get("user"):
             return redirect(url_for("pages.dashboard_v2"))
         return send_from_directory(TEMPLATES_DIR, "login.html")
-    username = (request.form.get("username") or "").strip()
+    login_id = (request.form.get("email") or request.form.get("username") or "").strip()
     password = request.form.get("password") or ""
-    if not username:
+    if not login_id:
         return send_from_directory(TEMPLATES_DIR, "login.html"), 400
-    user = users.get_user(username, password)
+    user = users.authenticate(login_id, password)
     if not user:
         return redirect(url_for("auth.login_page") + "?error=invalid")
     session["user"] = user

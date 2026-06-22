@@ -927,7 +927,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                         )
                         t.start()
                     try:
-                        from services import email_alert
+                        from services import alert_escalation, email_alert
                         if (
                             ENABLE_EMAIL_ALERTS
                             and email_alert.is_email_configured()
@@ -966,7 +966,16 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                     [no_helmet, no_vest, no_glasses, no_mask]
                                 ),
                             )
-                            email_alert.send_email_in_background(
+                            zone_id = ""
+                            if active_camera_id:
+                                try:
+                                    from services import camera_policies as cam_policies
+                                    cam_rec = cam_policies.get_camera(active_camera_id)
+                                    if cam_rec:
+                                        zone_id = (cam_rec.get("location_area_id") or "").strip()
+                                except Exception:
+                                    pass
+                            alert_escalation.enqueue_hierarchical_alert(
                                 path,
                                 violation_tags=tags or ["Violation"],
                                 location=active_location,
@@ -975,6 +984,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                 camera_id=active_camera_id or None,
                                 area_names=email_areas,
                                 image_basename=basename,
+                                zone_id=zone_id,
                             )
                             last_email_time = time.time()
                     except Exception as email_exc:

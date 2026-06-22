@@ -259,6 +259,8 @@ def _get_infer_yolo_model():
 
 def infer_violation_flags_from_snapshot(image_path, location=None):
     """Read violation type from snapshot overlay text layout or re-run detection."""
+    if not image_path or not os.path.isfile(image_path):
+        return {}
     try:
         import cv2
         import numpy as np
@@ -856,6 +858,28 @@ def _location_allowed(item, locations):
     return _normalize_location_key(item.get("location")) in allowed
 
 
+def _access_allowed(item, access=None):
+    if not access:
+        return True
+    if access.get("full_access"):
+        return True
+    cid = (item.get("camera_id") or "").strip()
+    allowed = set(access.get("allowed_camera_ids") or [])
+    if cid:
+        return cid in allowed
+    locs = access.get("allowed_location_names") or []
+    if locs:
+        return _location_allowed(item, locs)
+    return False
+
+
+def violation_access_allowed(item, access=None, locations=None):
+    """Public helper: check violation visibility for user access or legacy locations."""
+    if access is not None:
+        return _access_allowed(item, access)
+    return _location_allowed(item, locations)
+
+
 def location_allowed(item, locations):
     """Public helper for routes that check violation access by user locations."""
     return _location_allowed(item, locations)
@@ -1106,7 +1130,7 @@ def list_violation_images_for_location(location_name):
     return [(row["image"] or "").strip() for row in rows if (row["image"] or "").strip()]
 
 
-def delete_violation(image_basename, allowed_locations=None):
+def delete_violation(image_basename, allowed_locations=None, access=None):
     """Delete one violation row and its snapshot/clip files. Returns True if deleted."""
     image = (image_basename or "").strip()
     if not image:
@@ -1115,23 +1139,28 @@ def delete_violation(image_basename, allowed_locations=None):
         _ensure_db()
         with _get_connection() as conn:
             row = conn.execute(
-                "SELECT location, clip FROM violations WHERE image = ?",
+                "SELECT location, clip, camera_id FROM violations WHERE image = ?",
                 (image,),
             ).fetchone()
             if not row:
                 return False
-            loc = (row["location"] or "").strip()
-            if allowed_locations is not None:
-                allowed = {str(location).strip() for location in allowed_locations if location}
-                if allowed and loc not in allowed:
+            if access is not None:
+                item = {"location": row["location"], "camera_id": row["camera_id"]}
+                if not _access_allowed(item, access):
                     return False
+            else:
+                loc = (row["location"] or "").strip()
+                if allowed_locations is not None:
+                    allowed = {str(location).strip() for location in allowed_locations if location}
+                    if allowed and loc not in allowed:
+                        return False
             _unlink_violation_files(image, row["clip"])
             conn.execute("DELETE FROM violations WHERE image = ?", (image,))
             conn.commit()
     return True
 
 
-def delete_violations_by_images(image_basenames, allowed_locations=None):
+def delete_violations_by_images(image_basenames, allowed_locations=None, access=None):
     """Delete many violations by image basename. Returns number deleted."""
     names = []
     seen = set()
@@ -1143,7 +1172,7 @@ def delete_violations_by_images(image_basenames, allowed_locations=None):
         names.append(name)
     deleted = 0
     for name in names:
-        if delete_violation(name, allowed_locations):
+        if delete_violation(name, allowed_locations=allowed_locations, access=access):
             deleted += 1
     return deleted
 
@@ -1225,7 +1254,7 @@ def _get_all_raw():
     return [_row_to_violation(row, clip_names, enrich_cache) for row in rows]
 
 
-def get_violation_by_id(violation_id, locations=None):
+def get_violation_by_id(violation_id, locations=None, access=None):
     """Return one violation by VID### id, or None if not found / not allowed."""
     vid = _normalize_violation_id_query(violation_id)
     if not vid:
@@ -1239,12 +1268,12 @@ def get_violation_by_id(violation_id, locations=None):
                 (vid.upper(),),
             ).fetchone()
     item = _row_to_violation(row) if row else None
-    if item and not _location_allowed(item, locations):
+    if item and not violation_access_allowed(item, access=access, locations=locations):
         return None
     return item
 
 
-def get_violations_for_camera(camera_id, locations=None, exclude_id=None, limit=50):
+def get_violations_for_camera(camera_id, locations=None, exclude_id=None, limit=50, access=None):
     """Return violations for one camera (newest first), for detail history panel."""
     cid = (camera_id or "").strip()
     if not cid:
@@ -1262,7 +1291,7 @@ def get_violations_for_camera(camera_id, locations=None, exclude_id=None, limit=
     ex = _normalize_violation_id_query(exclude_id)
     filtered = []
     for item in items:
-        if not _location_allowed(item, locations):
+        if not violation_access_allowed(item, access=access, locations=locations):
             continue
         if ex and (item.get("id") or "").strip().upper() == ex.upper():
             continue
@@ -1270,7 +1299,7 @@ def get_violations_for_camera(camera_id, locations=None, exclude_id=None, limit=
     return filtered
 
 
-def get_all_violations(locations=None):
+def get_all_violations(locations=None, access=None):
     """Return list of violation records (newest first)."""
     global _metadata_backfill_complete, _camera_id_backfill_complete, _zone_metadata_backfill_complete, _last_disk_sync_at
     now = time.time()
@@ -1288,14 +1317,16 @@ def get_all_violations(locations=None):
         backfill_violation_zone_metadata()
         _zone_metadata_backfill_complete = True
     items = _get_all_raw()
+    if access is not None:
+        return [item for item in items if _access_allowed(item, access)]
     if locations is None:
         return items
     return [item for item in items if _location_allowed(item, locations)]
 
 
-def get_kpis(locations=None):
+def get_kpis(locations=None, access=None):
     """Return counts: total, no_helmet, no_vest, no_glasses, no_mask."""
-    items = get_all_violations(locations)
+    items = get_all_violations(locations=locations, access=access)
     process_triangle = {
         category: 0 for category in PROCESS_CATEGORY_CHOICES
     }

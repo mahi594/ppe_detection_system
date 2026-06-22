@@ -144,13 +144,7 @@
         <h1>SafeBuild Dashboard</h1>
         <p>PPE Monitoring Console</p>
       </div>
-      <a class="menu-link" href="/dashboard-v2">Dashboard</a>
-      <a class="menu-link active" href="/location-setup">1) Location &amp; Area Setup</a>
-      <a class="menu-link" href="/camera-setup">2) Camera Setup</a>
-      <a class="menu-link" href="/dashboard-v2?view=all-cameras">3) All Cameras</a>
-      <a class="menu-link" href="/dashboard-v2?view=safety-checks">4) Safety Checks</a>
-      <a class="menu-link" href="/dashboard-v2?view=help-support">5) Help &amp; Support</a>
-      <a class="menu-link" href="/logout">6) Logout</a>
+      <nav id="appSidebarNav"></nav>
     </aside>
 
     <main class="main">
@@ -391,6 +385,7 @@
     document.getElementById("areasListModal").onclick = (e) => { if (e.target.id === "areasListModal") e.target.style.display = "none"; };
 
     loadLocations();
+    initAppSidebar("location-setup");
   </script>
 </body>
 </html>

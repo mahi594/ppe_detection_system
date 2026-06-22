@@ -217,6 +217,10 @@ def send_email_alert(
     image_basename=None,
     attachment_bytes=None,
     attachment_filename=None,
+    to_email=None,
+    alert_level=None,
+    recipient_role_label=None,
+    escalation_note=None,
 ):
     """
     Send an email with the violation image attached.
@@ -230,9 +234,9 @@ def send_email_alert(
     """
     _load_env()
     sender = os.getenv("SENDER_EMAIL")
-    receiver = os.getenv("RECEIVER_EMAIL")
+    receiver = (to_email or os.getenv("RECEIVER_EMAIL") or "").strip()
     if not sender or not receiver or not _password_candidates():
-        print("Email skipped: missing SENDER_EMAIL, RECEIVER_EMAIL, or EMAIL_PASSWORD in .env")
+        print("Email skipped: missing SENDER_EMAIL, receiver, or EMAIL_PASSWORD in .env")
         return False
     violation_tags = violation_tags or ["PPE violation"]
     category_str = violation_tags[0] if violation_tags else "PPE violation"
@@ -244,24 +248,55 @@ def send_email_alert(
     area_str = (area_names or "").strip() or "Not specified"
     recipient = (recipient_name or os.getenv("RECIPIENT_NAME") or "Recipient").strip()
     company = (company_name or os.getenv("COMPANY_NAME") or "Company").strip()
+    role_label = (recipient_role_label or "").strip()
+    level = int(alert_level) if alert_level else 0
     _ = video_source
+
+    if level > 0 and role_label:
+        subject = (
+            f"Level {level} — {role_label} | PPE Violation — {category_str} | "
+            f"{location_str} | {camera_display}"
+        )
+    else:
+        subject = f"🚨 PPE Violation Alert – {category_str} | {location_str} | {camera_display}"
+
+    escalation_block = ""
+    if role_label:
+        if level > 0:
+            escalation_block = (
+                f"You are receiving this alert as the assigned {role_label} "
+                f"(Level {level}) for this violation.\n"
+            )
+        else:
+            escalation_block = f"You are receiving this alert as: {role_label}.\n"
+        if escalation_note:
+            escalation_block += f"{escalation_note}\n"
+        escalation_block += "\n"
 
     message = MIMEMultipart()
     message["From"] = sender
     message["To"] = receiver
-    message["Subject"] = f"🚨 PPE Violation Alert – {category_str} | {location_str} | {camera_display}"
+    message["Subject"] = subject
 
     body = (
         f"Dear {recipient},\n\n"
-        "A safety violation has been detected by the monitoring system. Please find the details below:\n\n"
+        f"{escalation_block}"
+        "A safety violation has been detected by the monitoring system. "
+        "Please find the details below:\n\n"
         "Violation Details:\n\n"
         f"Violation type: {tags_str}\n"
         f"Location: {location_str}\n"
         f"Camera: {camera_display}\n"
         f"Camera ID: {camera_id_str}\n"
         f"Area / Zone: {area_str}\n"
-        f"Date & Time: {datetime_display}\n\n"
-        "An image capturing the violation is attached for your reference.\n\n"
+        f"Date & Time: {datetime_display}\n"
+    )
+    if role_label:
+        body += f"Alert recipient role: {role_label}\n"
+        if level > 0:
+            body += f"Escalation level: {level} of 3\n"
+    body += (
+        "\nAn image capturing the violation is attached for your reference.\n\n"
         "Kindly review and take necessary corrective action.\n\n"
         "If this alert appears to be incorrect, please inform the system administrator.\n\n"
         "Regards,\n"
@@ -310,7 +345,8 @@ def send_email_alert(
         )
         print(
             f"Email alert sent to {receiver} "
-            f"({camera_display}, {datetime_display}{attach_note})."
+            f"({role_label + ', ' if role_label else ''}{camera_display}, "
+            f"{datetime_display}{attach_note})."
         )
         return True
     except Exception as e:
@@ -333,6 +369,10 @@ def send_email_in_background(
     company_name=None,
     video_source=None,
     image_basename=None,
+    to_email=None,
+    alert_level=None,
+    recipient_role_label=None,
+    escalation_note=None,
 ):
     """
     Send email without blocking detection for long.
@@ -355,6 +395,10 @@ def send_email_in_background(
             "image_basename": image_basename,
             "attachment_bytes": attachment_bytes,
             "attachment_filename": attachment_filename,
+            "to_email": to_email,
+            "alert_level": alert_level,
+            "recipient_role_label": recipient_role_label,
+            "escalation_note": escalation_note,
         },
     )
     thread.daemon = False

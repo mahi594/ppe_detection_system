@@ -82,14 +82,7 @@
   <div class="app">
     <aside class="sidebar">
       <div class="brand"><h1>SafeBuild Dashboard</h1><p>PPE Monitoring Console</p></div>
-      <a class="menu-link" href="/dashboard-v2">Dashboard</a>
-      <a class="menu-link" href="/location-setup">1) Location &amp; Zone Names</a>
-      <a class="menu-link active" href="/camera-setup">2) Camera Management</a>
-      <a class="menu-link" href="/dashboard-v2?view=all-cameras">3) All Cameras</a>
-      <a class="menu-link" href="/dashboard-v2?view=violation-lookup">4) Violation Lookup</a>
-      <a class="menu-link" href="/dashboard-v2?view=safety-checks">5) Safety Checks</a>
-      <a class="menu-link" href="/dashboard-v2?view=help-support">6) Help &amp; Support</a>
-      <a class="menu-link" href="/logout">Logout</a>
+      <nav id="appSidebarNav"></nav>
     </aside>
     <main class="main">
       <h2>Camera Management</h2>
@@ -1340,6 +1333,7 @@
     };
 
     Promise.all([loadRuleTypes(), loadEmailStatus()]).then(loadHierarchy);
+    initAppSidebar("camera-setup");
   </script>
 </body>
 </html>

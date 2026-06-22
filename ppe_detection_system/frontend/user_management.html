@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Management — PPE Monitoring</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --accent: #00d4aa;
+      --muted: #8b98a5;
+      --danger: #f85149;
+      --border: #30363d;
+      --line: #2a3647;
+      --text: #e6edf3;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+    }
+    .sidebar {
+      border-right: 1px solid var(--line);
+      background: linear-gradient(180deg, #0c1320 0%, #0f1623 100%);
+      padding: 1rem 0.75rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand { padding: 0.6rem 0.8rem 1rem; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; }
+    .brand h1 { margin: 0; font-size: 1.08rem; }
+    .brand p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8rem; }
+    .menu-link {
+      display: block;
+      text-decoration: none;
+      color: #c5d3e6;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      padding: 0.58rem 0.75rem;
+      margin-bottom: 0.3rem;
+      border: 1px solid transparent;
+    }
+    .menu-link:hover { background: #172233; color: #fff; }
+    .menu-link.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.3);
+      color: #fff;
+    }
+    .main { padding: 1.2rem 1.35rem; min-width: 0; }
+    .topbar h2 { margin: 0; font-size: 1.35rem; }
+    .intro { color: var(--muted); font-size: 0.9rem; margin: 0.5rem 0 1rem; max-width: 820px; line-height: 1.5; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .card-head h3 { margin: 0; font-size: 1rem; }
+    .btn {
+      background: var(--card);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    .btn:hover { background: #252d3a; }
+    .btn-primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+    .btn-danger { color: var(--danger); border-color: var(--danger); }
+    .btn-sm { padding: 0.3rem 0.55rem; font-size: 0.8rem; margin-right: 0.35rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .empty { color: var(--muted); padding: 1rem; text-align: center; }
+    .form-row { margin-bottom: 0.75rem; }
+    .form-row label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .form-row input, .form-row select {
+      width: 100%;
+      background: #151b23;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .scope-box {
+      max-height: 180px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+      background: #151b23;
+    }
+    .scope-box label.scope-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      font-size: 0.85rem;
+      margin-bottom: 0.45rem;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .scope-box label.scope-option:last-child { margin-bottom: 0; }
+    .scope-box label.scope-option input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0.1rem 0 0 0;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+    }
+    .scope-box .scope-option-text {
+      flex: 1;
+      line-height: 1.4;
+      padding-top: 0.02rem;
+    }
+    .scope-box .scope-option-text .muted {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .scope-hint {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin: 0 0 0.35rem;
+    }
+    label.checkbox-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    label.checkbox-row input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 0.15rem 0.45rem;
+      border-radius: 999px;
+      background: rgba(0, 212, 170, 0.15);
+      color: var(--accent);
+    }
+    .badge.inactive { background: rgba(248, 81, 73, 0.15); color: var(--danger); }
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(15, 20, 25, 0.9);
+      display: none; align-items: center; justify-content: center;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      max-width: 480px;
+      width: 92%;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 1rem; font-size: 1rem; }
+    .modal-close {
+      float: right;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+    }
+    @media (max-width: 1024px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>SafeBuild Dashboard</h1>
+        <p>PPE Monitoring Console</p>
+      </div>
+      <nav id="appSidebarNav"></nav>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <h2>User Assignment</h2>
+      </div>
+      <p class="intro">
+        Assign each user a role and scope. The same email can be used for multiple assignments (add another
+        row with the same email for a different place), or select multiple locations, zones, or cameras in one
+        row. On login, all matching assignments are combined.
+      </p>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Users</h3>
+          <button type="button" class="btn btn-primary" id="addUserBtn">+ Add user</button>
+        </div>
+        <div id="usersTable"><div class="empty">Loading…</div></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="userModal">
+    <div class="modal">
+      <button type="button" class="modal-close" id="closeUserModal">&times;</button>
+      <h3 id="userModalTitle">Add user</h3>
+      <input type="hidden" id="editUserId" value="">
+      <div class="form-row">
+        <label for="userEmail">Email</label>
+        <input type="email" id="userEmail" placeholder="user@company.com" autocomplete="off">
+      </div>
+      <div class="form-row">
+        <label for="userName">Display name</label>
+        <input type="text" id="userName" placeholder="Full name">
+      </div>
+      <div class="form-row">
+        <label for="userUsername">Username (optional)</label>
+        <input type="text" id="userUsername" placeholder="login alias">
+      </div>
+      <div class="form-row">
+        <label for="userPassword">Password <span id="passwordHint">(required for new users)</span></label>
+        <input type="password" id="userPassword" autocomplete="new-password">
+      </div>
+      <div class="form-row">
+        <label for="userRole">Role</label>
+        <select id="userRole"></select>
+      </div>
+      <input type="hidden" id="userScopeType" value="camera">
+      <div class="form-row" id="scopeIdsRow">
+        <label id="scopeIdsLabel">Assigned scope</label>
+        <p class="scope-hint" id="scopeHint"></p>
+        <div class="scope-box" id="scopeIdsBox"></div>
+      </div>
+      <div class="form-row" id="activeRow">
+        <label class="checkbox-row"><input type="checkbox" id="userActive" checked> Active</label>
+      </div>
+      <button type="button" class="btn btn-primary" id="saveUserBtn">Save</button>
+    </div>
+  </div>
+
+  <script src="/common.js"></script>
+  <script>
+    const API = "";
+    let users = [];
+    let roles = [];
+    let scopeOptions = { locations: [], zones: [], cameras: [] };
+
+    function esc(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function roleLabel(roleId) {
+      const match = roles.find(r => r.id === roleId);
+      return match ? match.label : roleId;
+    }
+
+    function scopeSummary(user) {
+      if (user.role === "system_admin") return "All sites";
+      const ids = user.scope_ids || [];
+      if (!ids.length) return "—";
+      if (user.scope_type === "location") return ids.join(", ");
+      if (user.scope_type === "zone") {
+        return ids.map(id => {
+          const z = scopeOptions.zones.find(x => x.id === id);
+          return z ? z.name : id;
+        }).join(", ");
+      }
+      if (user.scope_type === "camera") {
+        return ids.map(id => {
+          const c = scopeOptions.cameras.find(x => x.id === id);
+          return c ? `${c.name} (${id})` : id;
+        }).join(", ");
+      }
+      return ids.join(", ");
+    }
+
+    function renderUsersTable() {
+      const el = document.getElementById("usersTable");
+      if (!users.length) {
+        el.innerHTML = '<div class="empty">No users yet.</div>';
+        return;
+      }
+      const rows = users.map(u => `
+        <tr>
+          <td>${esc(u.name || "—")}<br><span style="color:var(--muted);font-size:0.82rem;">${esc(u.email)}</span></td>
+          <td>${esc(roleLabel(u.role))}</td>
+          <td>${esc(scopeSummary(u))}</td>
+          <td>${u.active !== false ? '<span class="badge">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td>
+          <td>
+            <button type="button" class="btn btn-sm" data-edit="${esc(u.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-delete="${esc(u.id)}">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+      el.innerHTML = `
+        <table>
+          <thead>
+            <tr><th>User</th><th>Role</th><th>Scope</th><th>Status</th><th>Actions</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    const ROLE_SCOPE_MAP = {
+      system_admin: "system",
+      location_manager: "location",
+      zone_supervisor: "zone",
+      camera_operator: "camera",
+    };
+
+    function scopeTypeForRole(role) {
+      return ROLE_SCOPE_MAP[role] || "camera";
+    }
+
+    function scopeHintForRole(role) {
+      if (role === "location_manager") return "Scope type: Location — select one or more site locations.";
+      if (role === "zone_supervisor") return "Scope type: Zone — select one or more zones.";
+      if (role === "camera_operator") return "Scope type: Camera — select one or more cameras.";
+      return "";
+    }
+
+    function updateScopeUi(preserveSelection) {
+      const role = document.getElementById("userRole").value;
+      const scopeType = scopeTypeForRole(role);
+      document.getElementById("userScopeType").value = scopeType;
+
+      const scopeIdsRow = document.getElementById("scopeIdsRow");
+      const isAdmin = role === "system_admin";
+      scopeIdsRow.style.display = isAdmin ? "none" : "";
+
+      const prevSelected = preserveSelection
+        ? new Set(Array.from(document.querySelectorAll(".scope-check:checked")).map(cb => cb.value))
+        : new Set();
+
+      if (isAdmin) return;
+
+      const box = document.getElementById("scopeIdsBox");
+      const label = document.getElementById("scopeIdsLabel");
+      const hint = document.getElementById("scopeHint");
+      let items = [];
+      if (scopeType === "location") {
+        label.textContent = "Locations";
+        items = scopeOptions.locations;
+      } else if (scopeType === "zone") {
+        label.textContent = "Zones";
+        items = scopeOptions.zones;
+      } else {
+        label.textContent = "Cameras";
+        items = scopeOptions.cameras;
+      }
+      if (hint) hint.textContent = scopeHintForRole(role);
+
+      box.innerHTML = items.length
+        ? items.map(item => {
+            const sub = item.location_name
+              ? `<span class="muted">(${esc(item.location_name)}${item.zone_name ? " / " + esc(item.zone_name) : ""})</span>`
+              : "";
+            return `<label class="scope-option">
+              <input type="checkbox" class="scope-check" value="${esc(item.id)}">
+              <span class="scope-option-text">${esc(item.name || item.id)} ${sub}</span>
+            </label>`;
+          }).join("")
+        : '<div class="empty">No options available. Add locations/zones/cameras first.</div>';
+
+      if (preserveSelection) {
+        document.querySelectorAll(".scope-check").forEach(cb => {
+          if (prevSelected.has(cb.value)) cb.checked = true;
+        });
+      }
+    }
+
+    function onRoleChange() {
+      updateScopeUi(true);
+    }
+
+    function openUserModal(user) {
+      document.getElementById("userModalTitle").textContent = user ? "Edit user" : "Add user";
+      document.getElementById("editUserId").value = user ? user.id : "";
+      document.getElementById("userEmail").value = user ? user.email : "";
+      document.getElementById("userName").value = user ? user.name : "";
+      document.getElementById("userUsername").value = user ? user.username : "";
+      document.getElementById("userPassword").value = "";
+      document.getElementById("passwordHint").textContent = user ? "(leave blank to keep current)" : "(required for new users)";
+      document.getElementById("userRole").value = user ? user.role : "camera_operator";
+      document.getElementById("userScopeType").value = user
+        ? scopeTypeForRole(user.role)
+        : "camera";
+      document.getElementById("userActive").checked = user ? user.active !== false : true;
+      updateScopeUi(false);
+      const selected = new Set((user && user.scope_ids) || []);
+      document.querySelectorAll(".scope-check").forEach(cb => {
+        cb.checked = selected.has(cb.value);
+      });
+      document.getElementById("userModal").classList.add("open");
+    }
+
+    function closeUserModal() {
+      document.getElementById("userModal").classList.remove("open");
+    }
+
+    async function loadAll() {
+      const meRes = await fetch(API + "/api/me", { credentials: "same-origin" });
+      if (meRes.status === 401) { window.location.href = "/login"; return; }
+      const me = meRes.ok ? await meRes.json() : {};
+      if (!me.can_manage_users) { window.location.href = "/dashboard-v2"; return; }
+
+      const [rolesRes, scopeRes, usersRes] = await Promise.all([
+        fetch(API + "/api/users/roles", { credentials: "same-origin" }),
+        fetch(API + "/api/users/scope-options", { credentials: "same-origin" }),
+        fetch(API + "/api/users", { credentials: "same-origin" }),
+      ]);
+      roles = rolesRes.ok ? await rolesRes.json() : [];
+      scopeOptions = scopeRes.ok ? await scopeRes.json() : scopeOptions;
+      users = usersRes.ok ? await usersRes.json() : [];
+
+      document.getElementById("userRole").innerHTML = roles
+        .map(r => `<option value="${esc(r.id)}">${esc(r.label)}</option>`)
+        .join("");
+
+      renderUsersTable();
+    }
+
+    async function saveUser() {
+      const userId = document.getElementById("editUserId").value.trim();
+      const payload = {
+        email: document.getElementById("userEmail").value.trim(),
+        name: document.getElementById("userName").value.trim(),
+        username: document.getElementById("userUsername").value.trim(),
+        role: document.getElementById("userRole").value,
+        scope_type: scopeTypeForRole(document.getElementById("userRole").value),
+        scope_ids: Array.from(document.querySelectorAll(".scope-check:checked")).map(cb => cb.value),
+        active: document.getElementById("userActive").checked,
+      };
+      if (payload.role === "system_admin") {
+        payload.scope_type = "system";
+        payload.scope_ids = [];
+      }
+      const password = document.getElementById("userPassword").value;
+      if (password) payload.password = password;
+      if (!payload.email) { alert("Email is required."); return; }
+      if (!userId && !password) { alert("Password is required for new users."); return; }
+
+      const url = userId ? API + "/api/users/" + encodeURIComponent(userId) : API + "/api/users";
+      const method = userId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Could not save user.");
+        return;
+      }
+      closeUserModal();
+      await loadAll();
+    }
+
+    async function deleteUser(userId) {
+      if (!confirm("Delete this user? They will no longer be able to sign in.")) return;
+      const res = await fetch(API + "/api/users/" + encodeURIComponent(userId), {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Could not delete user.");
+        return;
+      }
+      await loadAll();
+    }
+
+    document.getElementById("addUserBtn").addEventListener("click", () => openUserModal(null));
+    document.getElementById("closeUserModal").addEventListener("click", closeUserModal);
+    document.getElementById("saveUserBtn").addEventListener("click", saveUser);
+    document.getElementById("userRole").addEventListener("change", onRoleChange);
+    document.getElementById("usersTable").addEventListener("click", e => {
+      const editId = e.target.closest("[data-edit]")?.getAttribute("data-edit");
+      const deleteId = e.target.closest("[data-delete]")?.getAttribute("data-delete");
+      if (editId) {
+        const user = users.find(u => u.id === editId);
+        if (user) openUserModal(user);
+      }
+      if (deleteId) void deleteUser(deleteId);
+    });
+    document.getElementById("userModal").addEventListener("click", e => {
+      if (e.target.id === "userModal") closeUserModal();
+    });
+
+    loadAll();
+    initAppSidebar("user-management");
+  </script>
+</body>
+</html>
