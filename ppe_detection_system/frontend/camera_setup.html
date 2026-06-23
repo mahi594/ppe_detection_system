@@ -85,7 +85,10 @@
       <nav id="appSidebarNav"></nav>
     </aside>
     <main class="main">
-      <h2>Camera Management</h2>
+      <div class="app-topbar">
+        <h2>Camera Management</h2>
+        <div id="userMenuRoot"></div>
+      </div>
       <p class="intro">
         Hierarchy: <strong>Location → Zone → Camera</strong>. Cameras are created inside a zone.
         RTSP/video source, detection frame (ROI), violation rule, and email alerts are configured per camera when you open it.
@@ -1059,12 +1062,12 @@
           <div>
             <h3 style="margin:0">${esc(cam.name || cam.id)}</h3>
             <p style="margin:0.25rem 0 0;color:var(--muted);font-size:0.85rem">${esc(locName)} → ${esc(zoneName)} · ${esc(cam.id)}</p>
-          </div>
+            </div>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
             <button type="button" class="btn" id="btnClearDetail">Clear detail</button>
             <button type="button" class="btn btn-danger" id="btnDeleteCam">Delete</button>
+            </div>
           </div>
-        </div>
         <div class="detail-grid">
           <div>
             <div class="zone-preview-wrap">
@@ -1091,11 +1094,11 @@
           </div>
           <div>
             <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
-            <div class="form-field">
+              <div class="form-field">
               <label>Violation types (this camera)</label>
               <div class="rule-check-grid">${ruleCheckboxGroup(rules)}</div>
               <p class="field-hint">Select one or more. Snapshots only inside your drawn detection zone(s).</p>
-            </div>
+              </div>
             <div class="form-field">
               <label><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
               <p class="field-hint">${emailStatus.configured ? "SMTP configured. Global filter: " + esc(emailStatus.filter_label || "all cameras") : "Set SENDER_EMAIL, RECEIVER_EMAIL, EMAIL_PASSWORD in .env to enable email."}</p>
@@ -1105,7 +1108,7 @@
               Video: ${esc(statusCls)}<br>
               Zone: ${esc(zoneName)}<br>
               Location: ${esc(locName)}
-            </div>
+          </div>
             <button type="button" class="btn btn-primary" id="btnSaveCameraConfig" style="margin-top:0.75rem">Save camera configuration</button>
           </div>
         </div>

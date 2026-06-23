@@ -926,6 +926,7 @@
         </div>
         <div class="topbar-actions">
           <button id="refreshBtn" class="btn" type="button">Refresh</button>
+          <div id="userMenuRoot"></div>
         </div>
       </div>
 
@@ -1108,6 +1109,9 @@
     let areaRuleTypes = [];
     const VIOLATION_PAGE_SIZE = 10;
     let violationTablePage = 1;
+    let violationLookupPage = 1;
+    let lookupDetailViolation = null;
+    let lookupRelatedViolations = [];
     let processCategoryChoices = [
       { id: "unsafe_act", label: "Unsafe Act" },
       { id: "near_miss", label: "Near Miss" },
@@ -1525,9 +1529,9 @@
 
     async function searchViolationById(rawId) {
       const inputEl = document.getElementById("violationIdSearchInput");
-      const vid = normalizeViolationIdInput(
-        rawId || lookupViolationId || (inputEl ? inputEl.value : "")
-      );
+      const inputValue = inputEl ? inputEl.value : "";
+      // When Search is clicked, use the input box — not the previously viewed ID.
+      const vid = normalizeViolationIdInput(rawId !== undefined ? rawId : inputValue);
       lookupViolationId = vid;
       if (inputEl) inputEl.value = vid;
       const statusEl = document.getElementById("violationLookupStatus");
@@ -1551,6 +1555,7 @@
         if (statusEl) statusEl.textContent = "";
         await loadAreaRuleTypes();
         const violation = await enrichViolationDetail(data.violation);
+        violationLookupPage = 1;
         renderViolationLookupDetail(violation, data.related || []);
         setViolationLookupUrl(vid, true);
       } catch (e) {
@@ -1562,6 +1567,9 @@
     function renderViolationLookupDetail(v, related) {
       const detailEl = document.getElementById("violationLookupDetail");
       if (!detailEl || !v) return;
+      lookupDetailViolation = v;
+      lookupRelatedViolations = Array.isArray(related) ? related : [];
+      const relatedList = lookupRelatedViolations;
       const imgUrl = v.image
         ? `/violations/${encodeURIComponent(v.image)}?v=${encodeURIComponent(v.datetime || "")}`
         : "";
@@ -1588,7 +1596,15 @@
       const cameraBtn = camId
         ? `<button type="button" class="btn-clear-detail" data-open-camera="${esc(camId)}">Open camera detail</button>`
         : "";
-      const relatedRows = (related || []).map(r => `
+      const relatedRows = (() => {
+        if (!relatedList.length) return "";
+        const totalPages = Math.max(1, Math.ceil(relatedList.length / VIOLATION_PAGE_SIZE));
+        let currentPage = violationLookupPage;
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+        violationLookupPage = currentPage;
+        const startIdx = (currentPage - 1) * VIOLATION_PAGE_SIZE;
+        return relatedList.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE).map(r => `
         <tr>
           <td>${violationIdCell(r)}</td>
           <td>${esc(r.datetime || "—")}</td>
@@ -1596,6 +1612,10 @@
           <td>${esc(r.process_category_label || r.process_category || "—")}</td>
         </tr>
       `).join("");
+      })();
+      const relatedPagerHtml = relatedList.length > VIOLATION_PAGE_SIZE
+        ? buildViolationPagerHtml(relatedList.length, violationLookupPage, "lookup-related-pager")
+        : "";
       const relatedBlock = relatedRows
         ? `<h4 style="margin:1.25rem 0 0.5rem;">Other violations on this camera</h4>
            <div class="table-scroll related-violations-table">
@@ -1603,7 +1623,8 @@
                <thead><tr><th>ID</th><th>Date & Time</th><th>Violation</th><th>Process category</th></tr></thead>
                <tbody>${relatedRows}</tbody>
              </table>
-           </div>`
+           </div>
+           ${relatedPagerHtml}`
         : "";
       detailEl.innerHTML = `
         <div class="violation-detail-grid">
@@ -1933,7 +1954,7 @@
       return nums;
     }
 
-    function buildViolationPagerHtml(totalItems, currentPage) {
+    function buildViolationPagerHtml(totalItems, currentPage, extraClass = "") {
       const totalPages = Math.max(1, Math.ceil(totalItems / VIOLATION_PAGE_SIZE));
       const page = Math.min(Math.max(1, currentPage), totalPages);
       const start = (page - 1) * VIOLATION_PAGE_SIZE + 1;
@@ -1954,8 +1975,9 @@
       }
       const prevDisabled = page <= 1 ? " disabled" : "";
       const nextDisabled = page >= totalPages ? " disabled" : "";
+      const pagerClass = extraClass ? `violation-pager ${extraClass}` : "violation-pager";
       return `
-        <nav class="violation-pager" aria-label="Violation table pages">
+        <nav class="${pagerClass}" aria-label="Violation table pages">
           <div class="violation-pager-summary">Showing ${start}–${end} of ${totalItems} violation(s) — page ${page} of ${totalPages}</div>
           <button type="button" class="pager-btn" data-page="${page - 1}"${prevDisabled} aria-label="Previous page">‹</button>
           ${numsHtml}
@@ -1964,21 +1986,23 @@
       `;
     }
 
-    function bindViolationPager(el) {
-      el.querySelectorAll(".violation-pager .pager-btn[data-page]").forEach(btn => {
+    function bindViolationPager(el, containerId) {
+      el.querySelectorAll(".violation-pager:not(.lookup-related-pager) .pager-btn[data-page]").forEach(btn => {
         if (btn.disabled) return;
         btn.addEventListener("click", () => {
           const p = parseInt(btn.getAttribute("data-page"), 10);
           if (!Number.isFinite(p)) return;
           violationTablePage = p;
-          renderViolationTable();
+          renderViolationTable(containerId);
           el.scrollIntoView({ behavior: "smooth", block: "nearest" });
         });
       });
     }
 
-    function renderViolationTable() {
-      const el = document.getElementById("violationTableWrap");
+    function renderViolationTable(containerId = "violationTableWrap") {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      let currentPage = violationTablePage;
       if (!allViolations.length) {
         el.innerHTML = '<div class="empty">No violations found yet.</div>';
         return;
@@ -1992,9 +2016,10 @@
         return;
       }
       const totalPages = Math.max(1, Math.ceil(violations.length / VIOLATION_PAGE_SIZE));
-      if (violationTablePage > totalPages) violationTablePage = totalPages;
-      if (violationTablePage < 1) violationTablePage = 1;
-      const startIdx = (violationTablePage - 1) * VIOLATION_PAGE_SIZE;
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+      violationTablePage = currentPage;
+      const startIdx = (currentPage - 1) * VIOLATION_PAGE_SIZE;
       const pageSlice = violations.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE);
       const rows = pageSlice.map((v, i) => {
         const deleteBtn = v.image && canDeleteViolations
@@ -2013,7 +2038,7 @@
         </tr>`;
       }).join("");
       const pagerHtml = violations.length > VIOLATION_PAGE_SIZE
-        ? buildViolationPagerHtml(violations.length, violationTablePage)
+        ? buildViolationPagerHtml(violations.length, currentPage)
         : "";
       el.innerHTML = `
         <div class="table-scroll">
@@ -2026,7 +2051,7 @@
         </div>
         ${pagerHtml}
       `;
-      if (pagerHtml) bindViolationPager(el);
+      if (pagerHtml) bindViolationPager(el, containerId);
     }
 
     async function deleteViolationSnapshots(images, expectedCount) {
@@ -2063,7 +2088,11 @@
       } else if (activeView === "camera-detail" && currentCameraId) {
         await renderCameraDetailContent(currentCameraId);
       } else if (activeView === "violation-lookup" && lookupViolationId) {
-        void searchViolationById(lookupViolationId);
+        const inputEl = document.getElementById("violationIdSearchInput");
+        const typed = normalizeViolationIdInput(inputEl ? inputEl.value : "");
+        if (!typed || typed === lookupViolationId) {
+          void searchViolationById(lookupViolationId);
+        }
       }
     }
 
@@ -2573,7 +2602,10 @@
       const scopeLabel = user.scope_label || (user.full_access ? "All sites" : "—");
       const displayName = user.name || user.email || user.username || "User";
       document.getElementById("whoami").textContent =
-        `Logged in as ${displayName} (${roleLabel}) — ${scopeLabel}`;
+        `${displayName} (${roleLabel}) — ${scopeLabel}`;
+      if (typeof initUserMenu === "function") {
+        await initUserMenu(user);
+      }
       return user;
     }
 
@@ -2599,7 +2631,11 @@
       } else if (activeView === "camera-detail" && currentCameraId) {
         await renderCameraDetailContent(currentCameraId);
       } else if (activeView === "violation-lookup" && lookupViolationId) {
-        void searchViolationById(lookupViolationId);
+        const inputEl = document.getElementById("violationIdSearchInput");
+        const typed = normalizeViolationIdInput(inputEl ? inputEl.value : "");
+        if (!typed || typed === lookupViolationId) {
+          void searchViolationById(lookupViolationId);
+        }
       }
     }
 
@@ -2790,6 +2826,17 @@
     const violationLookupDetail = document.getElementById("violationLookupDetail");
     if (violationLookupDetail) {
       violationLookupDetail.addEventListener("click", e => {
+        const pagerBtn = e.target.closest(".lookup-related-pager .pager-btn[data-page]");
+        if (pagerBtn && !pagerBtn.disabled) {
+          e.preventDefault();
+          const p = parseInt(pagerBtn.getAttribute("data-page"), 10);
+          if (!Number.isFinite(p) || !lookupDetailViolation) return;
+          violationLookupPage = p;
+          renderViolationLookupDetail(lookupDetailViolation, lookupRelatedViolations);
+          const pager = violationLookupDetail.querySelector(".lookup-related-pager");
+          if (pager) pager.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          return;
+        }
         const deleteBtn = e.target.closest("[data-delete-image]");
         if (deleteBtn) {
           e.preventDefault();

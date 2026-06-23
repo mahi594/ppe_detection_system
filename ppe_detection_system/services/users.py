@@ -111,6 +111,49 @@ def _write_data(data):
             json.dump(data, f, indent=2)
 
 
+def _norm_username_key(username):
+    return (username or "").strip().casefold()
+
+
+def _norm_email_key(email):
+    return (email or "").strip().casefold()
+
+
+def _existing_username_for_email(users, email):
+    """Username already used for this email (another role row)."""
+    email_key = _norm_email_key(email)
+    if not email_key:
+        return ""
+    for u in users or []:
+        if _norm_email_key(u.get("email")) != email_key:
+            continue
+        username = (u.get("username") or "").strip()
+        if username:
+            return username
+    return ""
+
+
+def _username_belongs_to_other_email(users, username, email, exclude_user_id=None):
+    """True when this username is registered to a different email address."""
+    exclude = (exclude_user_id or "").strip()
+    un_key = _norm_username_key(username)
+    email_key = _norm_email_key(email)
+    if not un_key:
+        return False
+    for u in users or []:
+        if exclude and (u.get("id") or "").strip() == exclude:
+            continue
+        if _norm_username_key(u.get("username")) != un_key:
+            continue
+        if _norm_email_key(u.get("email")) != email_key:
+            return True
+    return False
+
+
+def _resolve_username(username, email):
+    return (username or "").strip() or (email or "").split("@")[0].strip()
+
+
 def _public_user(u):
     scope_type, scope_ids = infer_scope_from_user(u)
     return {
@@ -188,11 +231,23 @@ def create_user(
         scope_type = "system"
         scope_ids = []
     data = _read_data()
+    users = data.get("users", [])
+    existing_un = _existing_username_for_email(users, email)
+    if existing_un and not (username or "").strip():
+        final_username = existing_un
+    else:
+        final_username = _resolve_username(username, email)
+    if not final_username:
+        raise ValueError("Username is required")
+    if _username_belongs_to_other_email(users, final_username, email):
+        raise ValueError(
+            "Username already taken by another email. Please choose a different username."
+        )
     entry = {
         "id": "usr_" + uuid.uuid4().hex[:8],
         "email": email,
         "name": (name or "").strip() or email.split("@")[0],
-        "username": (username or "").strip() or email.split("@")[0],
+        "username": final_username,
         "password_hash": _hash_password(password),
         "role": role,
         "scope_type": scope_type,
@@ -241,6 +296,21 @@ def update_user(user_id, fields):
         if normalize_role(entry.get("role")) == ROLE_SYSTEM_ADMIN:
             entry["scope_type"] = "system"
             entry["scope_ids"] = []
+        final_username = _resolve_username(entry.get("username"), entry.get("email"))
+        if not final_username:
+            raise ValueError("Username is required")
+        if _username_belongs_to_other_email(
+            data.get("users", []), final_username, entry.get("email"), exclude_user_id=uid
+        ):
+            raise ValueError(
+                "Username already taken by another email. Please choose a different username."
+            )
+        entry["username"] = final_username
+        email_key = _norm_email_key(entry.get("email"))
+        if email_key:
+            for j, other in enumerate(data.get("users", [])):
+                if _norm_email_key(other.get("email")) == email_key:
+                    data["users"][j]["username"] = final_username
         data["users"][i] = entry
         updated = _public_user(entry)
         break

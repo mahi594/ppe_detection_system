@@ -208,8 +208,9 @@
     </aside>
 
     <main class="main">
-      <div class="topbar">
+      <div class="topbar app-topbar">
         <h2>User Assignment</h2>
+        <div id="userMenuRoot"></div>
       </div>
       <p class="intro">
         Assign each user a role and scope. The same email can be used for multiple assignments (add another
@@ -241,8 +242,8 @@
         <input type="text" id="userName" placeholder="Full name">
       </div>
       <div class="form-row">
-        <label for="userUsername">Username (optional)</label>
-        <input type="text" id="userUsername" placeholder="login alias">
+        <label for="userUsername">Username <span id="usernameHint">(unique per email; reuse for same email)</span></label>
+        <input type="text" id="userUsername" placeholder="e.g. mahi.agrawal" autocomplete="off">
       </div>
       <div class="form-row">
         <label for="userPassword">Password <span id="passwordHint">(required for new users)</span></label>
