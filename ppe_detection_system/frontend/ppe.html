@@ -200,11 +200,117 @@
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .filter-field-row input[type="date"]:focus,
-    .filter-field-row input[type="time"]:focus {
+    .filter-field-row input[type="time"]:focus,
+    .filter-field-row select:focus {
       outline: none;
       border-color: rgba(59, 130, 246, 0.55);
       box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
     }
+    .filter-field-row select {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: #0a1018;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.48rem 0.6rem;
+      font-size: 0.84rem;
+      color-scheme: dark;
+    }
+    .filter-mode-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem 1.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.85rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .filter-mode-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.84rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .filter-mode-option input { accent-color: #3b82f6; }
+    .saved-filter-pick {
+      display: none;
+      margin-bottom: 1rem;
+    }
+    .saved-filter-pick.is-visible { display: block; }
+    .saved-filter-pick-row {
+      display: grid;
+      grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
+      gap: 1rem;
+      align-items: stretch;
+    }
+    .saved-filter-preview {
+      border: 1px solid rgba(59, 130, 246, 0.22);
+      background: rgba(59, 130, 246, 0.06);
+      border-radius: 10px;
+      padding: 0.75rem 0.85rem;
+      min-height: 5.5rem;
+    }
+    .saved-filter-preview-empty {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .saved-filter-preview-title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #8ba3c0;
+      margin-bottom: 0.55rem;
+    }
+    .saved-filter-preview-body {
+      display: grid;
+      gap: 0.35rem;
+    }
+    .saved-filter-preview-row {
+      display: grid;
+      grid-template-columns: 6.5rem 1fr;
+      gap: 0.45rem;
+      font-size: 0.8rem;
+      line-height: 1.35;
+    }
+    .saved-filter-preview-key {
+      color: var(--muted);
+    }
+    .saved-filter-preview-val {
+      color: var(--text);
+      word-break: break-word;
+    }
+    .saved-filter-pick-control label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .saved-filter-pick-control select {
+      width: 100%;
+      max-width: 28rem;
+      border: 1px solid var(--line);
+      background: #0a1018;
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.48rem 0.6rem;
+      font-size: 0.84rem;
+      color-scheme: dark;
+    }
+    .filter-scope-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+      gap: 0.75rem 1rem;
+      margin-bottom: 1rem;
+    }
+    .filter-scope-grid .filter-field-row {
+      grid-template-columns: 4.75rem 1fr;
+    }
+    .custom-filter-fields.is-hidden { display: none; }
     .filter-range-sep {
       align-self: center;
       color: #4b6178;
@@ -978,7 +1084,7 @@
           <div class="section-head violation-table-head">
             <div>
               <h3>Violation Table</h3>
-              <p class="section-subtitle">Filter by date and time, then review or remove matching records</p>
+              <p class="section-subtitle">Filter violations by type, date, location, camera, or zone</p>
             </div>
             <button type="button" class="btn btn-primary violation-filter-toggle" id="violationFilterToggleBtn"
               aria-expanded="false" aria-controls="violationFilterPanel">
@@ -986,36 +1092,84 @@
             </button>
           </div>
           <div class="violation-filter-panel is-collapsed" id="violationFilterPanel" role="search"
-            aria-label="Violation date and time filter">
-            <div class="violation-filter-panel-title">Date &amp; time range</div>
-            <div class="violation-filter-grid">
-              <div class="filter-field-group">
-                <span class="filter-group-label">Start</span>
-                <div class="filter-field-row">
-                  <label for="violationDateFrom">Date</label>
-                  <input type="date" id="violationDateFrom" title="Start date">
+            aria-label="Violation dashboard filter">
+            <div class="filter-mode-row">
+              <label class="filter-mode-option">
+                <input type="radio" name="filterMode" id="filterModeCustom" value="custom" checked>
+                Custom filter
+              </label>
+              <label class="filter-mode-option">
+                <input type="radio" name="filterMode" id="filterModeSaved" value="saved">
+                Saved label
+              </label>
+            </div>
+            <div class="saved-filter-pick" id="savedFilterPick">
+              <div class="saved-filter-pick-row">
+                <div class="saved-filter-pick-control">
+                  <label for="savedFilterSelect">Choose a saved filter</label>
+                  <select id="savedFilterSelect">
+                    <option value="">— Select a saved label —</option>
+                  </select>
                 </div>
-                <div class="filter-field-row">
-                  <label for="violationTimeFrom">Time</label>
-                  <input type="time" id="violationTimeFrom" title="Start time (optional)">
+                <div class="saved-filter-preview" id="savedFilterPreview" aria-live="polite">
+                  <p class="saved-filter-preview-empty">Select a saved label to see what it filters.</p>
                 </div>
               </div>
-              <div class="filter-range-sep" aria-hidden="true">→</div>
-              <div class="filter-field-group">
-                <span class="filter-group-label">End</span>
+            </div>
+            <div class="custom-filter-fields" id="customFilterFields">
+              <div class="violation-filter-panel-title">Scope</div>
+              <div class="filter-scope-grid">
                 <div class="filter-field-row">
-                  <label for="violationDateTo">Date</label>
-                  <input type="date" id="violationDateTo" title="End date">
+                  <label for="violationFilterLocation">Location</label>
+                  <select id="violationFilterLocation" title="Filter by location">
+                    <option value="">All locations</option>
+                  </select>
                 </div>
                 <div class="filter-field-row">
-                  <label for="violationTimeTo">Time</label>
-                  <input type="time" id="violationTimeTo" title="End time (optional)">
+                  <label for="violationFilterCamera">Camera</label>
+                  <select id="violationFilterCamera" title="Filter by camera">
+                    <option value="">All cameras</option>
+                  </select>
+                </div>
+                <div class="filter-field-row">
+                  <label for="violationFilterZone">Zone</label>
+                  <select id="violationFilterZone" title="Filter by zone">
+                    <option value="">All zones</option>
+                  </select>
+                </div>
+              </div>
+              <div class="violation-filter-panel-title">Date &amp; time range</div>
+              <div class="violation-filter-grid">
+                <div class="filter-field-group">
+                  <span class="filter-group-label">Start</span>
+                  <div class="filter-field-row">
+                    <label for="violationDateFrom">Date</label>
+                    <input type="date" id="violationDateFrom" title="Start date">
+                  </div>
+                  <div class="filter-field-row">
+                    <label for="violationTimeFrom">Time</label>
+                    <input type="time" id="violationTimeFrom" title="Start time (optional)">
+                  </div>
+                </div>
+                <div class="filter-range-sep" aria-hidden="true">→</div>
+                <div class="filter-field-group">
+                  <span class="filter-group-label">End</span>
+                  <div class="filter-field-row">
+                    <label for="violationDateTo">Date</label>
+                    <input type="date" id="violationDateTo" title="End date">
+                  </div>
+                  <div class="filter-field-row">
+                    <label for="violationTimeTo">Time</label>
+                    <input type="time" id="violationTimeTo" title="End time (optional)">
+                  </div>
                 </div>
               </div>
             </div>
             <div class="violation-filter-actions">
               <button type="button" class="btn btn-primary" id="violationFilterApplyBtn">Apply filter</button>
               <button type="button" class="btn btn-secondary" id="violationDateAllBtn">Clear</button>
+              <button type="button" class="btn btn-secondary" id="violationFilterSaveBtn">Save as label…</button>
+              <button type="button" class="btn btn-secondary" id="violationFilterDeleteSavedBtn" hidden>Delete saved label</button>
               <button type="button" class="btn btn-danger" id="violationDeleteFilteredBtn">Delete filtered</button>
             </div>
           </div>
@@ -1112,6 +1266,8 @@
     let violationLookupPage = 1;
     let lookupDetailViolation = null;
     let lookupRelatedViolations = [];
+    let savedDashboardFilters = [];
+    let applyingSavedFilter = false;
     let processCategoryChoices = [
       { id: "unsafe_act", label: "Unsafe Act" },
       { id: "near_miss", label: "Near Miss" },
@@ -1191,19 +1347,63 @@
       return raw;
     }
 
-    function violationFilterActive() {
-      const fromDate = document.getElementById("violationDateFrom")?.value || "";
-      const toDate = document.getElementById("violationDateTo")?.value || "";
-      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
-      const timeTo = document.getElementById("violationTimeTo")?.value || "";
-      return Boolean(fromDate || toDate || timeFrom || timeTo);
+    function violationZoneName(v) {
+      const zn = (v && v.zone_name || "").trim();
+      if (zn) return zn;
+      const cid = (v && v.camera_id || "").trim();
+      if (!cid) return "";
+      const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
+      return cam ? (cam.zone_name || "").trim() : "";
     }
 
-    function buildFilterRangeBounds() {
-      const fromDate = document.getElementById("violationDateFrom")?.value || "";
-      const toDate = document.getElementById("violationDateTo")?.value || "";
-      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
-      const timeTo = document.getElementById("violationTimeTo")?.value || "";
+    function getDashboardFilterCriteria() {
+      return {
+        violation_type: getSelectedViolationType(),
+        date_from: document.getElementById("violationDateFrom")?.value || "",
+        date_to: document.getElementById("violationDateTo")?.value || "",
+        time_from: document.getElementById("violationTimeFrom")?.value || "",
+        time_to: document.getElementById("violationTimeTo")?.value || "",
+        location: document.getElementById("violationFilterLocation")?.value || "",
+        camera_id: document.getElementById("violationFilterCamera")?.value || "",
+        zone: document.getElementById("violationFilterZone")?.value || "",
+      };
+    }
+
+    function applyDashboardFilterCriteria(criteria) {
+      if (!criteria) return;
+      const typeSel = document.getElementById("violationTypeFilter");
+      if (typeSel) typeSel.value = criteria.violation_type || "all";
+      const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || "";
+      };
+      setVal("violationDateFrom", criteria.date_from);
+      setVal("violationDateTo", criteria.date_to);
+      setVal("violationTimeFrom", criteria.time_from);
+      setVal("violationTimeTo", criteria.time_to);
+      setVal("violationFilterLocation", criteria.location);
+      setVal("violationFilterCamera", criteria.camera_id);
+      setVal("violationFilterZone", criteria.zone);
+    }
+
+    function dashboardDateFilterActive(criteria) {
+      const c = criteria || getDashboardFilterCriteria();
+      return Boolean(c.date_from || c.date_to || c.time_from || c.time_to);
+    }
+
+    function violationFilterActive() {
+      const c = getDashboardFilterCriteria();
+      return dashboardDateFilterActive(c)
+        || Boolean(c.location || c.camera_id || c.zone)
+        || (c.violation_type && c.violation_type !== "all");
+    }
+
+    function buildFilterRangeBounds(criteria) {
+      const c = criteria || getDashboardFilterCriteria();
+      const fromDate = c.date_from || "";
+      const toDate = c.date_to || "";
+      const timeFrom = c.time_from || "";
+      const timeTo = c.time_to || "";
       if (!fromDate && !toDate && !timeFrom && !timeTo) {
         return { start: null, end: null };
       }
@@ -1214,6 +1414,289 @@
       const start = `${startDate} ${startTime.length === 5 ? startTime + ":00" : startTime}`;
       const end = `${endDate} ${endTime.length === 5 ? endTime + ":59" : endTime}`;
       return { start, end };
+    }
+
+    function populateDashboardFilterDropdowns() {
+      const locSel = document.getElementById("violationFilterLocation");
+      const camSel = document.getElementById("violationFilterCamera");
+      const zoneSel = document.getElementById("violationFilterZone");
+      if (!locSel || !camSel || !zoneSel) return;
+      const prevLoc = locSel.value;
+      const prevCam = camSel.value;
+      const prevZone = zoneSel.value;
+      const locations = new Set();
+      const zones = new Set();
+      allRegisteredCameras.forEach(c => {
+        const loc = (c.location_name || "").trim();
+        if (loc) locations.add(loc);
+        const zn = (c.zone_name || "").trim();
+        if (zn) zones.add(zn);
+      });
+      allViolations.forEach(v => {
+        const loc = (v.location || "").trim();
+        if (loc) locations.add(loc);
+        const zn = violationZoneName(v);
+        if (zn) zones.add(zn);
+      });
+      const locOpts = ['<option value="">All locations</option>']
+        .concat([...locations].sort((a, b) => a.localeCompare(b)).map(l =>
+          `<option value="${esc(l)}">${esc(l)}</option>`));
+      locSel.innerHTML = locOpts.join("");
+      const camOpts = ['<option value="">All cameras</option>']
+        .concat(allRegisteredCameras.map(c => {
+          const id = (c.id || "").trim();
+          const name = (c.name || "").trim();
+          const label = name ? `${id} (${name})` : id;
+          return `<option value="${esc(id)}">${esc(label || id)}</option>`;
+        }));
+      camSel.innerHTML = camOpts.join("");
+      const zoneOpts = ['<option value="">All zones</option>']
+        .concat([...zones].sort((a, b) => a.localeCompare(b)).map(z =>
+          `<option value="${esc(z)}">${esc(z)}</option>`));
+      zoneSel.innerHTML = zoneOpts.join("");
+      if ([...locSel.options].some(o => o.value === prevLoc)) locSel.value = prevLoc;
+      if ([...camSel.options].some(o => o.value === prevCam)) camSel.value = prevCam;
+      if ([...zoneSel.options].some(o => o.value === prevZone)) zoneSel.value = prevZone;
+    }
+
+    function renderSavedFilterOptions() {
+      const sel = document.getElementById("savedFilterSelect");
+      if (!sel) return;
+      const prev = sel.value;
+      const opts = ['<option value="">— Select a saved label —</option>']
+        .concat(savedDashboardFilters.map((f, index) => {
+          const id = (f.id || "").trim();
+          const label = (f.label || id).trim();
+          return `<option value="${esc(id)}" data-filter-index="${index}">${esc(label)}</option>`;
+        }));
+      sel.innerHTML = opts.join("");
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+      updateSavedFilterDeleteBtn();
+      updateSavedFilterPreview();
+    }
+
+    async function loadSavedDashboardFilters() {
+      try {
+        const res = await fetch(API + "/api/saved-filters", { credentials: "same-origin" });
+        if (!res.ok) return;
+        const data = await res.json();
+        savedDashboardFilters = Array.isArray(data.filters) ? data.filters : [];
+        renderSavedFilterOptions();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function getSavedFilterById(id) {
+      const fid = (id || "").trim();
+      if (!fid) return null;
+      return savedDashboardFilters.find(f => (f.id || "").trim() === fid) || null;
+    }
+
+    function getSelectedSavedFilter() {
+      const sel = document.getElementById("savedFilterSelect");
+      if (!sel || sel.selectedIndex < 0) return null;
+      const opt = sel.options[sel.selectedIndex];
+      if (!opt || !opt.value) return null;
+      const byId = getSavedFilterById(opt.value);
+      if (byId) return byId;
+      const idx = parseInt(opt.getAttribute("data-filter-index") || "", 10);
+      if (Number.isFinite(idx) && savedDashboardFilters[idx]) return savedDashboardFilters[idx];
+      const label = (opt.textContent || "").trim();
+      return savedDashboardFilters.find(f => (f.label || "").trim() === label) || null;
+    }
+
+    function renderSavedFilterPreview(item) {
+      const el = document.getElementById("savedFilterPreview");
+      if (!el) return;
+      if (!savedDashboardFilters.length) {
+        el.innerHTML = '<p class="saved-filter-preview-empty">No saved filters for this account yet. Use Custom filter, then Save as label…</p>';
+        return;
+      }
+      if (!item || !item.criteria) {
+        el.innerHTML = '<p class="saved-filter-preview-empty">Select a saved label to see what it filters.</p>';
+        return;
+      }
+      const title = (item.label || "").trim() || "Saved filter";
+      el.innerHTML = `
+        <div class="saved-filter-preview-title">${esc(title)}</div>
+        <div class="saved-filter-preview-body">${formatFilterCriteriaHtml(item.criteria)}</div>
+      `;
+    }
+
+    function updateSavedFilterPreview() {
+      renderSavedFilterPreview(getSelectedSavedFilter());
+    }
+
+    function updateSavedFilterDeleteBtn() {
+      const btn = document.getElementById("violationFilterDeleteSavedBtn");
+      const item = getSelectedSavedFilter();
+      if (!btn) return;
+      const isSavedMode = document.getElementById("filterModeSaved")?.checked;
+      btn.hidden = !(isSavedMode && item);
+    }
+
+    function setFilterMode(mode) {
+      const isSaved = mode === "saved";
+      const pick = document.getElementById("savedFilterPick");
+      const custom = document.getElementById("customFilterFields");
+      if (pick) pick.classList.toggle("is-visible", isSaved);
+      if (custom) custom.classList.toggle("is-hidden", isSaved);
+      updateSavedFilterDeleteBtn();
+      if (isSaved) updateSavedFilterPreview();
+    }
+
+    function clearDashboardFilters() {
+      applyDashboardFilterCriteria({
+        violation_type: "all",
+        date_from: "",
+        date_to: "",
+        time_from: "",
+        time_to: "",
+        location: "",
+        camera_id: "",
+        zone: "",
+      });
+      const savedSel = document.getElementById("savedFilterSelect");
+      if (savedSel) savedSel.value = "";
+      const customRadio = document.getElementById("filterModeCustom");
+      if (customRadio) customRadio.checked = true;
+      setFilterMode("custom");
+    }
+
+    async function saveCurrentDashboardFilter() {
+      const label = prompt("Name this saved filter (e.g. Main Gate – No Helmet – Last week):");
+      if (label == null) return;
+      const trimmed = String(label).trim();
+      if (!trimmed) {
+        alert("Label cannot be empty.");
+        return;
+      }
+      const criteria = getDashboardFilterCriteria();
+      try {
+        const res = await fetch(API + "/api/saved-filters", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label: trimmed, criteria }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || "Could not save filter.");
+          return;
+        }
+        await loadSavedDashboardFilters();
+        const savedRadio = document.getElementById("filterModeSaved");
+        if (savedRadio) savedRadio.checked = true;
+        setFilterMode("saved");
+        const sel = document.getElementById("savedFilterSelect");
+        if (sel && data.filter && data.filter.id) {
+          sel.value = data.filter.id;
+          updateSavedFilterPreview();
+        }
+        updateSavedFilterDeleteBtn();
+      } catch (e) {
+        console.error(e);
+        alert("Could not save filter.");
+      }
+    }
+
+    async function deleteSelectedSavedFilter() {
+      const sel = document.getElementById("savedFilterSelect");
+      const item = getSelectedSavedFilter();
+      if (!item) return;
+      const fid = (item.id || "").trim();
+      const name = item.label || "this filter";
+      if (!confirm(`Delete saved filter "${name}"?`)) return;
+      try {
+        const res = await fetch(API + "/api/saved-filters/" + encodeURIComponent(fid), {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || "Could not delete saved filter.");
+          return;
+        }
+        if (sel) sel.value = "";
+        await loadSavedDashboardFilters();
+        updateSavedFilterDeleteBtn();
+      } catch (e) {
+        console.error(e);
+        alert("Could not delete saved filter.");
+      }
+    }
+
+    function applySelectedSavedFilter() {
+      const item = getSelectedSavedFilter();
+      if (!item || !item.criteria) return;
+      applyingSavedFilter = true;
+      applyDashboardFilterCriteria(item.criteria);
+      applyingSavedFilter = false;
+      applyViolationDateFilter(false);
+      updateSavedFilterDeleteBtn();
+      renderSavedFilterPreview(item);
+    }
+
+    function describeFilterCriteria(criteria) {
+      const c = criteria || {};
+      const rows = [];
+      const vtype = c.violation_type || "all";
+      rows.push({
+        label: "Violation type",
+        value: getViolationTypeFilterLabel(vtype),
+      });
+      rows.push({
+        label: "Location",
+        value: (c.location || "").trim() || "All locations",
+      });
+      const cid = (c.camera_id || "").trim();
+      if (cid) {
+        const cam = allRegisteredCameras.find(x => (x.id || "").trim() === cid);
+        const name = cam ? (cam.name || "").trim() : "";
+        rows.push({
+          label: "Camera",
+          value: name ? `${cid} (${name})` : cid,
+        });
+      } else {
+        rows.push({ label: "Camera", value: "All cameras" });
+      }
+      rows.push({
+        label: "Zone",
+        value: (c.zone || "").trim() || "All zones",
+      });
+      if (dashboardDateFilterActive(c)) {
+        const { start, end } = buildFilterRangeBounds(c);
+        rows.push({
+          label: "Date & time",
+          value: `${start || "…"} → ${end || "…"}`,
+        });
+      } else {
+        rows.push({ label: "Date & time", value: "Any date" });
+      }
+      return rows;
+    }
+
+    function formatFilterCriteriaHtml(criteria) {
+      return describeFilterCriteria(criteria).map(row => `
+        <div class="saved-filter-preview-row">
+          <span class="saved-filter-preview-key">${esc(row.label)}</span>
+          <span class="saved-filter-preview-val">${esc(row.value)}</span>
+        </div>
+      `).join("");
+    }
+
+    function describeActiveDashboardFilter() {
+      return describeFilterCriteria(getDashboardFilterCriteria()).map(row => {
+        const plain = `${row.label}: ${row.value}`;
+        if (row.label === "Violation type" && row.value === "All violation types") return "";
+        if (row.label === "Location" && row.value === "All locations") return "";
+        if (row.label === "Camera" && row.value === "All cameras") return "";
+        if (row.label === "Zone" && row.value === "All zones") return "";
+        if (row.label === "Date & time" && row.value === "Any date") return "";
+        if (row.label === "Violation type") return row.value;
+        return `${row.label.toLowerCase()}: ${row.value}`;
+      }).filter(Boolean);
     }
 
     function getViolationDateCounts() {
@@ -1249,8 +1732,9 @@
 
     function getFilteredViolations() {
       let list = allViolations.slice();
-      if (violationFilterActive()) {
-        const { start, end } = buildFilterRangeBounds();
+      const criteria = getDashboardFilterCriteria();
+      if (dashboardDateFilterActive(criteria)) {
+        const { start, end } = buildFilterRangeBounds(criteria);
         list = list.filter(v => {
           const dt = violationDateTimeKey(v);
           if (!dt) return false;
@@ -1259,7 +1743,19 @@
           return true;
         });
       }
-      const typeFilter = getSelectedViolationType();
+      if (criteria.location) {
+        const loc = criteria.location.trim();
+        list = list.filter(v => (v.location || "").trim() === loc);
+      }
+      if (criteria.camera_id) {
+        const cid = criteria.camera_id.trim();
+        list = list.filter(v => (v.camera_id || "").trim() === cid);
+      }
+      if (criteria.zone) {
+        const zn = criteria.zone.trim();
+        list = list.filter(v => violationZoneName(v) === zn);
+      }
+      const typeFilter = criteria.violation_type || "all";
       if (typeFilter !== "all") {
         list = list.filter(v => violationMatchesType(v, typeFilter));
       }
@@ -1284,32 +1780,22 @@
     function updateViolationDateHint() {
       const hint = document.getElementById("violationDateHint");
       if (!hint) return;
-      const fromInput = document.getElementById("violationDateFrom");
-      const toInput = document.getElementById("violationDateTo");
-      const from = fromInput ? fromInput.value : "";
-      const to = toInput ? toInput.value : "";
       if (!allViolations.length) {
         hint.textContent = "No violations recorded yet.";
         return;
       }
-      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
-      const timeTo = document.getElementById("violationTimeTo")?.value || "";
-      const typeLabel = getViolationTypeFilterLabel(getSelectedViolationType());
-      const typePart = getSelectedViolationType() === "all" ? "" : ` (${typeLabel})`;
+      const parts = describeActiveDashboardFilter();
       if (!violationFilterActive()) {
-        hint.textContent = `Showing all ${violations.length} violation(s)${typePart}.`;
+        hint.textContent = `Showing all ${violations.length} violation(s).`;
         return;
       }
       if (!violations.length) {
-        hint.textContent = `No violations match this date/time filter${typePart}.`;
+        hint.textContent = parts.length
+          ? `No violations match: ${parts.join("; ")}.`
+          : "No violations match the current filter.";
         return;
       }
-      const { start, end } = buildFilterRangeBounds();
-      if (from && to && from === to && !timeFrom && !timeTo) {
-        hint.textContent = `Showing ${violations.length} violation(s) on ${from}${typePart}.`;
-        return;
-      }
-      hint.textContent = `Showing ${violations.length} violation(s) from ${start || "…"} to ${end || "…"}${typePart}.`;
+      hint.textContent = `Showing ${violations.length} violation(s) — ${parts.join("; ")}.`;
     }
 
     function updateViolationTypeFilterHint() {
@@ -1527,6 +2013,65 @@
       void searchViolationById(norm);
     }
 
+    async function resolveViolationIdFromUrl(vid, image) {
+      let norm = normalizeViolationIdInput(vid);
+      if (!norm && image) {
+        if (!allViolations.length) {
+          await refreshViolationsFromServer();
+        }
+        const img = image.trim();
+        const hit = allViolations.find(v => (v.image || "").trim() === img);
+        if (hit) norm = normalizeViolationIdInput(hit.id);
+      }
+      return norm;
+    }
+
+    async function processEmailAckToken(ackToken) {
+      const tok = (ackToken || "").trim();
+      if (!tok) return null;
+      try {
+        const res = await fetch(
+          API + "/api/escalation/ack-by-token/" + encodeURIComponent(tok),
+          { method: "POST", credentials: "same-origin" }
+        );
+        const data = await res.json().catch(() => ({}));
+        const url = new URL(window.location.href);
+        url.searchParams.delete("ack");
+        history.replaceState(history.state, "", url.pathname + url.search);
+        if (!res.ok) {
+          console.warn("Alert ack:", data.error || res.status);
+          return null;
+        }
+        return data;
+      } catch (e) {
+        console.error(e);
+        return null;
+      }
+    }
+
+    async function openViolationLookupFromUrl(vid, image, ackToken) {
+      switchView("violation-lookup", true);
+      if (ackToken) {
+        await processEmailAckToken(ackToken);
+      }
+      const norm = await resolveViolationIdFromUrl(vid, image);
+      lookupViolationId = norm;
+      const input = document.getElementById("violationIdSearchInput");
+      if (input) input.value = norm;
+      if (norm) {
+        await searchViolationById(norm);
+        return;
+      }
+      const statusEl = document.getElementById("violationLookupStatus");
+      const detailEl = document.getElementById("violationLookupDetail");
+      if (image && statusEl) {
+        statusEl.textContent = "Could not find violation for this alert link.";
+      } else if (statusEl) {
+        statusEl.textContent = "Enter a violation ID to view full details.";
+      }
+      if (detailEl) detailEl.innerHTML = "";
+    }
+
     async function searchViolationById(rawId) {
       const inputEl = document.getElementById("violationIdSearchInput");
       const inputValue = inputEl ? inputEl.value : "";
@@ -1656,12 +2201,74 @@
               <a class="snapshot-open-tab" href="${clipOpenUrl}" target="_blank" rel="noopener noreferrer">Open video in new tab</a>
             </div>` : ""}
         </div>
+        <div id="violationEscalationAlert" class="violation-escalation-alert"></div>
         <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.5rem;">
           ${cameraBtn}
           ${deleteBtn}
         </div>
         ${relatedBlock}
       `;
+      void loadEscalationAlertUi(v);
+    }
+
+    async function loadEscalationAlertUi(v) {
+      const wrap = document.getElementById("violationEscalationAlert");
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      const image = (v && v.image || "").trim();
+      if (!image) return;
+      try {
+        const res = await fetch(
+          API + "/api/escalation/status?image=" + encodeURIComponent(image),
+          { credentials: "same-origin" }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.active && !data.summary) return;
+        const summary = data.summary;
+        const levels = (summary && summary.levels) || {};
+        const anyAck = ["1", "2", "3"].some(l => levels[l] && levels[l].acked_at);
+        if (anyAck) {
+          wrap.innerHTML = '<p class="violation-filter-status">Alert response recorded — further escalation stopped for this violation.</p>';
+          return;
+        }
+        if (!data.active) return;
+        const delayMin = summary && summary.delay_sec
+          ? Math.max(1, Math.round(summary.delay_sec / 60))
+          : 2;
+        let html = `<p class="violation-filter-status">Open escalation alert — respond within ~${delayMin} min via email link or below to prevent the next level.</p>`;
+        if (data.can_ack) {
+          html += `<button type="button" class="btn btn-primary" data-respond-alert="${esc(image)}">Respond to alert</button>`;
+        }
+        wrap.innerHTML = html;
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function respondToViolationAlert(imageBasename) {
+      const image = (imageBasename || "").trim();
+      if (!image) return;
+      try {
+        const res = await fetch(API + "/api/escalation/ack", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || "Could not record response.");
+          return;
+        }
+        if (lookupDetailViolation) {
+          await loadEscalationAlertUi(lookupDetailViolation);
+        }
+        alert("Response recorded. Further escalation for this alert has been stopped.");
+      } catch (e) {
+        console.error(e);
+        alert("Could not record response.");
+      }
     }
 
     function violationOnOrAfter(v, sinceStr) {
@@ -1809,6 +2416,7 @@
     function applyCameraListsFromApi(allCameras) {
       allRegisteredCameras = Array.isArray(allCameras) ? allCameras : [];
       cameras = allRegisteredCameras.filter(c => cameraHasVideoSource(c));
+      populateDashboardFilterDropdowns();
     }
 
     function findRegisteredCamera(camId) {
@@ -2010,7 +2618,7 @@
       if (!violations.length) {
         violationTablePage = 1;
         let msg = violationFilterActive()
-          ? "No violations match this date/time filter."
+          ? "No violations match the current filter."
           : "No violations match the current type filter.";
         el.innerHTML = `<div class="empty">${msg}</div>`;
         return;
@@ -2619,6 +3227,7 @@
       violations = getFilteredViolations();
       const allCameras = camRes.ok ? await camRes.json() : [];
       applyCameraListsFromApi(allCameras);
+      populateDashboardFilterDropdowns();
       if (activeView === "dashboard-2") {
         renderViolationTable();
         renderDashboardKpis();
@@ -2653,12 +3262,11 @@
         return;
       }
       if (view === "violation-lookup") {
-        const vid = params.get("id") || "";
-        lookupViolationId = normalizeViolationIdInput(vid);
-        const input = document.getElementById("violationIdSearchInput");
-        if (input) input.value = lookupViolationId;
-        switchView("violation-lookup", true);
-        if (lookupViolationId) void searchViolationById(lookupViolationId);
+        void openViolationLookupFromUrl(
+          params.get("id") || "",
+          params.get("image") || "",
+          params.get("ack") || ""
+        );
         return;
       }
       const allowed = ["all-cameras"];
@@ -2693,6 +3301,7 @@
         const dateHint = document.getElementById("violationDateHint");
         if (dateHint) dateHint.textContent = "Loading violations…";
         await loadData();
+        await loadSavedDashboardFilters();
         if (activeView !== "camera-detail") {
           applyViewFromUrl();
         } else if (currentCameraId) {
@@ -2769,11 +3378,32 @@
         setViolationFilterPanelOpen(!isOpen);
       });
     }
+    document.getElementById("filterModeCustom")?.addEventListener("change", () => setFilterMode("custom"));
+    document.getElementById("filterModeSaved")?.addEventListener("change", () => setFilterMode("saved"));
+    const savedFilterSelect = document.getElementById("savedFilterSelect");
+    if (savedFilterSelect) {
+      savedFilterSelect.addEventListener("change", () => {
+        updateSavedFilterPreview();
+        if (document.getElementById("filterModeSaved")?.checked && savedFilterSelect.value) {
+          applySelectedSavedFilter();
+        }
+        updateSavedFilterDeleteBtn();
+      });
+    }
     const violationFilterApplyBtn = document.getElementById("violationFilterApplyBtn");
     if (violationFilterApplyBtn) {
-      violationFilterApplyBtn.addEventListener("click", () => applyViolationDateFilter(true));
+      violationFilterApplyBtn.addEventListener("click", () => {
+        if (document.getElementById("filterModeSaved")?.checked) {
+          updateSavedFilterPreview();
+          applySelectedSavedFilter();
+          setViolationFilterPanelOpen(false);
+          return;
+        }
+        applyViolationDateFilter(true);
+      });
     }
-    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
+    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo",
+      "violationFilterLocation", "violationFilterCamera", "violationFilterZone"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       el.addEventListener("keydown", e => {
@@ -2783,12 +3413,17 @@
     const violationDateAllBtn = document.getElementById("violationDateAllBtn");
     if (violationDateAllBtn) {
       violationDateAllBtn.addEventListener("click", () => {
-        ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
-          const el = document.getElementById(id);
-          if (el) el.value = "";
-        });
+        clearDashboardFilters();
         applyViolationDateFilter();
       });
+    }
+    const violationFilterSaveBtn = document.getElementById("violationFilterSaveBtn");
+    if (violationFilterSaveBtn) {
+      violationFilterSaveBtn.addEventListener("click", () => void saveCurrentDashboardFilter());
+    }
+    const violationFilterDeleteSavedBtn = document.getElementById("violationFilterDeleteSavedBtn");
+    if (violationFilterDeleteSavedBtn) {
+      violationFilterDeleteSavedBtn.addEventListener("click", () => void deleteSelectedSavedFilter());
     }
     const violationDeleteFilteredBtn = document.getElementById("violationDeleteFilteredBtn");
     if (violationDeleteFilteredBtn) {
@@ -2843,6 +3478,12 @@
           deleteViolationSnapshots([deleteBtn.getAttribute("data-delete-image") || ""], 1);
           return;
         }
+        const respondBtn = e.target.closest("[data-respond-alert]");
+        if (respondBtn) {
+          e.preventDefault();
+          void respondToViolationAlert(respondBtn.getAttribute("data-respond-alert") || "");
+          return;
+        }
         const camBtn = e.target.closest("[data-open-camera]");
         if (camBtn) {
           e.preventDefault();
@@ -2867,18 +3508,11 @@
         return;
       }
       if (view === "violation-lookup") {
-        const vid = params.get("id") || "";
-        lookupViolationId = normalizeViolationIdInput(vid);
-        const input = document.getElementById("violationIdSearchInput");
-        if (input) input.value = lookupViolationId;
-        switchView("violation-lookup", true);
-        if (lookupViolationId) void searchViolationById(lookupViolationId);
-        else {
-          const statusEl = document.getElementById("violationLookupStatus");
-          const detailEl = document.getElementById("violationLookupDetail");
-          if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
-          if (detailEl) detailEl.innerHTML = "";
-        }
+        void openViolationLookupFromUrl(
+          params.get("id") || "",
+          params.get("image") || "",
+          ""
+        );
         return;
       }
       if (!view || view === "dashboard-2") {

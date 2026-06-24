@@ -26,9 +26,9 @@ def _load_env():
 
 
 def is_email_configured():
-    """Return True if email credentials are set in .env"""
+    """Return True if SMTP sender credentials are set in .env."""
     _load_env()
-    return bool(os.getenv("SENDER_EMAIL") and os.getenv("RECEIVER_EMAIL") and os.getenv("EMAIL_PASSWORD"))
+    return bool(os.getenv("SENDER_EMAIL") and os.getenv("EMAIL_PASSWORD"))
 
 
 def _try_smtp_login(host, port, sender, passwords):
@@ -112,7 +112,7 @@ def verify_smtp_connection():
     """
     _load_env()
     if not is_email_configured():
-        return False, "Email not configured in .env (SENDER_EMAIL, RECEIVER_EMAIL, EMAIL_PASSWORD)."
+        return False, "Email not configured in .env (SENDER_EMAIL, EMAIL_PASSWORD)."
     sender = os.getenv("SENDER_EMAIL")
     passwords = _password_candidates()
     host = _resolve_smtp_host()
@@ -221,6 +221,7 @@ def send_email_alert(
     alert_level=None,
     recipient_role_label=None,
     escalation_note=None,
+    ack_url=None,
 ):
     """
     Send an email with the violation image attached.
@@ -236,7 +237,10 @@ def send_email_alert(
     sender = os.getenv("SENDER_EMAIL")
     receiver = (to_email or os.getenv("RECEIVER_EMAIL") or "").strip()
     if not sender or not receiver or not _password_candidates():
-        print("Email skipped: missing SENDER_EMAIL, receiver, or EMAIL_PASSWORD in .env")
+        if not receiver and to_email is None:
+            print("Email skipped: no recipient — assign users in User Assignment")
+        else:
+            print("Email skipped: missing SENDER_EMAIL, recipient, or EMAIL_PASSWORD in .env")
         return False
     violation_tags = violation_tags or ["PPE violation"]
     category_str = violation_tags[0] if violation_tags else "PPE violation"
@@ -295,6 +299,13 @@ def send_email_alert(
         body += f"Alert recipient role: {role_label}\n"
         if level > 0:
             body += f"Escalation level: {level} of 3\n"
+    ack_link = (ack_url or "").strip()
+    if ack_link:
+        body += (
+            "\nOpen this violation in the dashboard "
+            "(view details and record your response):\n"
+            f"{ack_link}\n"
+        )
     body += (
         "\nAn image capturing the violation is attached for your reference.\n\n"
         "Kindly review and take necessary corrective action.\n\n"
@@ -373,6 +384,7 @@ def send_email_in_background(
     alert_level=None,
     recipient_role_label=None,
     escalation_note=None,
+    ack_url=None,
 ):
     """
     Send email without blocking detection for long.
@@ -399,6 +411,7 @@ def send_email_in_background(
             "alert_level": alert_level,
             "recipient_role_label": recipient_role_label,
             "escalation_note": escalation_note,
+            "ack_url": ack_url,
         },
     )
     thread.daemon = False

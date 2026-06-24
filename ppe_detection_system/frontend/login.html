@@ -101,6 +101,7 @@
     <p class="sub">Sign in to view your dashboard</p>
     <div id="errorBox" class="error" style="display: none;"></div>
     <form method="post" action="/login">
+      <input type="hidden" name="next" id="nextUrl" value="">
       <div class="form-group">
         <label for="email">Email or username</label>
         <input type="text" id="email" name="email" required autocomplete="username" autofocus
@@ -115,6 +116,8 @@
   </div>
   <script>
     const params = new URLSearchParams(window.location.search);
+    const next = params.get("next");
+    if (next) document.getElementById("nextUrl").value = next;
     if (params.get("error") === "invalid") {
       const box = document.getElementById("errorBox");
       box.textContent = "Invalid email/username or password.";

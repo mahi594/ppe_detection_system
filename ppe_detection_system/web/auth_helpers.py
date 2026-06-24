@@ -1,5 +1,5 @@
 """Shared auth helpers for dashboard routes."""
-from flask import jsonify, redirect, session, url_for
+from flask import jsonify, redirect, request, session, url_for
 
 from services.user_scope import (
     ROLE_SYSTEM_ADMIN,
@@ -97,7 +97,8 @@ def require_violation_delete():
 
 def require_login_page():
     if not session.get("user"):
-        return redirect(url_for("auth.login_page"))
+        next_path = request.full_path if request.full_path else request.path
+        return redirect(url_for("auth.login_page", next=next_path))
     return None
 
 

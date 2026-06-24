@@ -73,8 +73,9 @@ HARDHAT_MAX_MEAN_SATURATION = 0.35
 ENABLE_EMAIL_ALERTS = True
 # Minimum seconds between email alerts (avoid spam)
 EMAIL_COOLDOWN_SEC = 60
-# Seconds between escalation levels (camera → zone → location supervisor).
-ALERT_ESCALATION_DELAY_SEC = 7200  # 2 hours
+# Seconds to wait for a response before escalating to the next level.
+# Testing: 120 (2 minutes). Production: 7200 (2 hours). Override in .env.
+ALERT_ESCALATION_DELAY_SEC = 120
 # Cameras that send email (names or ids, case-insensitive). Empty list = all cameras.
 # Override via .env EMAIL_ALERT_CAMERAS=camera 2,cam_xxx (comma-separated).
 EMAIL_ALERT_CAMERAS = []

@@ -184,7 +184,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
         elif not ENABLE_EMAIL_ALERTS:
             print("Email alerts disabled (set ENABLE_EMAIL_ALERTS = True in config.py to enable).")
         else:
-            print("Email alerts disabled. Set SENDER_EMAIL, RECEIVER_EMAIL, EMAIL_PASSWORD in .env to enable.")
+            print("Email alerts disabled. Set SENDER_EMAIL and EMAIL_PASSWORD in .env to enable.")
     except Exception:
         pass
 
@@ -975,6 +975,15 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                         zone_id = (cam_rec.get("location_area_id") or "").strip()
                                 except Exception:
                                     pass
+                            violation_id = ""
+                            try:
+                                from services import violations_log as vlog
+
+                                vrow = vlog.get_violation_by_file(basename)
+                                if vrow:
+                                    violation_id = (vrow.get("id") or "").strip()
+                            except Exception:
+                                pass
                             alert_escalation.enqueue_hierarchical_alert(
                                 path,
                                 violation_tags=tags or ["Violation"],
@@ -985,6 +994,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                 area_names=email_areas,
                                 image_basename=basename,
                                 zone_id=zone_id,
+                                violation_id=violation_id or None,
                             )
                             last_email_time = time.time()
                     except Exception as email_exc:
