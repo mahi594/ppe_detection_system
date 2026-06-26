@@ -118,7 +118,10 @@ PER_PERSON_VIOLATION_TRACKING = True
 REPORTED_PERSON_DUPLICATE_IOU_THRESHOLD = 0.7
 # Same-vehicle dedup: prevent repeated snapshots for the same moving vehicle.
 SAME_VEHICLE_THRESHOLD = 0.25
-VEHICLE_LEFT_FRAME_SEC = 10
+# Seconds without a vehicle in zone before treating it as "left" (ignore brief flicker).
+VEHICLE_LEFT_FRAME_SEC = 120
+# No second "Vehicle detected" snapshot within this window on the same camera run.
+VEHICLE_RE_ALERT_SEC = 120
 
 # Clip recording: 1 min before + 1 min after violation (saved with violation, viewable on dashboard)
 CLIP_FPS = 5

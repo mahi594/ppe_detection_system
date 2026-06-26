@@ -1993,6 +1993,36 @@
       return `<a href="#" class="violation-id-link" data-violation-id="${esc(vid)}">${esc(vid)}</a>`;
     }
 
+    function violationSnapshotImgHtml(imageName, label, datetimeStr, compact) {
+      const name = (imageName || "").trim();
+      if (!name) return "";
+      const imgUrl = `/violations/${encodeURIComponent(name)}?v=${encodeURIComponent(datetimeStr || "")}`;
+      const imgOpenUrl = `/violations/${encodeURIComponent(name)}`;
+      const errMsg = compact
+        ? "Image could not load."
+        : "Snapshot could not load.";
+      return `
+        <div>
+          <div class="snapshot-label">${esc(label)}</div>
+          <a href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">
+            <img src="${imgUrl}" alt="${esc(label)}" loading="lazy"
+                 onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'empty',textContent:'${errMsg}'}))">
+          </a>
+          <a class="snapshot-open-tab" href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">Open full size</a>
+        </div>`;
+    }
+
+    function violationSnapshotPairHtml(v, compact) {
+      if (!v || !v.image) return "";
+      const dt = v.datetime || "";
+      const rawName = (v.image_raw || "").trim();
+      const rawHtml = rawName
+        ? violationSnapshotImgHtml(rawName, "Original frame (no boxes)", dt, compact)
+        : "";
+      const boxedHtml = violationSnapshotImgHtml(v.image, "With detection boxes", dt, compact);
+      return rawHtml + boxedHtml;
+    }
+
     function setViolationLookupUrl(vid, replace) {
       const url = new URL(window.location.href);
       url.searchParams.set("view", "violation-lookup");
@@ -2115,10 +2145,6 @@
       lookupDetailViolation = v;
       lookupRelatedViolations = Array.isArray(related) ? related : [];
       const relatedList = lookupRelatedViolations;
-      const imgUrl = v.image
-        ? `/violations/${encodeURIComponent(v.image)}?v=${encodeURIComponent(v.datetime || "")}`
-        : "";
-      const imgOpenUrl = v.image ? `/violations/${encodeURIComponent(v.image)}` : "";
       const clipOpenUrl = v.clip ? `/violations/${encodeURIComponent(v.clip)}` : "";
       const camId = (v.camera_id || "").trim();
       const camName = (v.camera_name || "").trim();
@@ -2185,15 +2211,7 @@
           ${vehicleLine ? `<div><dt>Vehicle</dt>${vehicleLine}</div>` : ""}
         </div>
         <div class="violation-detail-media">
-          ${v.image ? `
-            <div>
-              <div class="snapshot-label">Snapshot</div>
-              <a href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">
-                <img src="${imgUrl}" alt="Violation snapshot" loading="lazy"
-                     onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'empty',textContent:'Snapshot could not load.'}))">
-              </a>
-              <a class="snapshot-open-tab" href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">Open full size</a>
-            </div>` : ""}
+          ${v.image ? violationSnapshotPairHtml(v, false) : ""}
           ${v.clip ? `
             <div>
               <div class="snapshot-label">Recorded clip</div>
@@ -2998,19 +3016,8 @@
         snaps.innerHTML = '<div class="empty">No snapshots on this page. If <code>run_demo_cameras.py</code> is still running, new ones will appear here after a violation. Stop that script to keep this page empty.</div>';
       } else {
         snaps.innerHTML = list.map(v => {
-          const imgUrl = v.image
-            ? `/violations/${encodeURIComponent(v.image)}?v=${encodeURIComponent(v.datetime || "")}`
-            : "";
-          const imgOpenUrl = v.image ? `/violations/${encodeURIComponent(v.image)}` : "";
           const clipOpenUrl = v.clip ? `/violations/${encodeURIComponent(v.clip)}` : "";
-          const imgHtml = v.image
-            ? `<div class="snapshot-label">Snapshot</div>
-               <a class="snapshot-media-link" href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer" title="Open snapshot in new tab">
-                 <img src="${imgUrl}" alt="Violation snapshot" loading="lazy"
-                      onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'empty',textContent:'Snapshot could not load. Click Refresh or log in again.'}))">
-               </a>
-               <a class="snapshot-open-tab" href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">Open full size in new tab</a>`
-            : "";
+          const imgHtml = v.image ? violationSnapshotPairHtml(v, true) : "";
           const clipHtml = v.clip
             ? `<div class="snapshot-label">Recorded video</div>
                <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>

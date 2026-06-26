@@ -24,18 +24,6 @@ def _polygon_area_fraction(poly):
     return max(0.0001, (w * h) / 10000.0)
 
 
-def get_persons_for_area_rule(person_detections, areas, frame_w, frame_h, rule):
-    """Return persons whose center lies in a zone with the given rule."""
-    target = (rule or "").strip().lower()
-    if not target:
-        return list(person_detections or [])
-    matched = []
-    for person in person_detections or []:
-        if get_area_rule_for_person(person["box"], areas, frame_w, frame_h) == target:
-            matched.append(person)
-    return matched
-
-
 def get_area_names_for_box(box, areas, frame_w, frame_h, rules=None):
     """Return area / polygon names containing the center of the given box."""
     if not areas or box is None:
@@ -184,15 +172,3 @@ def get_area_rule_for_person(person_box, areas, frame_w, frame_h):
     if "vehicle_detected" in tied:
         return "ppe"
     return tied[0]
-
-
-def filter_boxes_in_detection_areas(boxes, areas, frame_w, frame_h):
-    """Keep detections whose center lies inside any configured detection polygon."""
-    if not areas:
-        return list(boxes or [])
-    kept = []
-    for item in boxes or []:
-        box = item.get("box") if isinstance(item, dict) else item
-        if any(_box_in_area(box, area, frame_w, frame_h) for area in areas):
-            kept.append(item)
-    return kept

@@ -1,6 +1,4 @@
 """HTML page routes (dashboard, camera setup, location setup)."""
-#pages.py only serves HTML/JS files. It does not talk to the database. After the page loads, the browser calls JSON APIs (/api/violations, etc.) from other route files.
-#to all the frontend files, add cache control headers to prevent browser caching and force reload after code changes
 from flask import Blueprint, send_from_directory
 
 from paths import TEMPLATES_DIR
@@ -12,16 +10,15 @@ from web.auth_helpers import (
 
 pages_bp = Blueprint("pages", __name__)
 
-#serve dashboard HTML with no-cache so JS updates apply after refresh
+
 def _send_frontend_page(filename):
     """Serve dashboard HTML with no-cache so JS updates apply after refresh."""
     response = send_from_directory(TEMPLATES_DIR, filename)
-    #cache control headers to prevent browser caching and force reload after code changes
     response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
     response.headers["Pragma"] = "no-cache"
     return response
 
-#
+
 @pages_bp.route("/common.js")
 def common_js():
     response = send_from_directory(TEMPLATES_DIR, "common.js", mimetype="application/javascript")

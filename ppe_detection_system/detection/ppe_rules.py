@@ -199,16 +199,6 @@ def get_zone_ppe_violations(zone_persons, detections, frame=None):
             all_notes.extend(notes)
     return no_helmet, no_vest, no_glasses, no_mask, violators, all_notes
 
-def draw_runtime_notes(frame, notes):
-    """Overlay short runtime notes below the main PPE violation heading."""
-    if not notes:
-        return frame
-    y = 125
-    for note in notes:
-        cv2.putText(frame, note, (10, y), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
-        y += 24
-    return frame
-
 def _is_negative_ppe_label(label):
     label = _normalize_label(label)
     return any(token in label for token in NEGATIVE_PPE_KEYWORDS)

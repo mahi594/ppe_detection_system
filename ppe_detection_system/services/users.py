@@ -173,16 +173,6 @@ def list_users():
     return [_public_user(u) for u in data.get("users", [])]
 
 
-def get_user_record(user_id):
-    uid = (user_id or "").strip()
-    if not uid:
-        return None
-    for u in _read_data().get("users", []):
-        if (u.get("id") or "").strip() == uid:
-            return _public_user(u)
-    return None
-
-
 def authenticate(login_id, password):
     """Login by email or username. Returns resolved access dict or None."""
     key = (login_id or "").strip().casefold()
@@ -205,11 +195,6 @@ def authenticate(login_id, password):
         return None
     accesses = [resolve_user_access(u) for u in matches]
     return merge_user_accesses(accesses)
-
-
-def get_user(login_id, password):
-    """Backward-compatible alias for authenticate()."""
-    return authenticate(login_id, password)
 
 
 def create_user(

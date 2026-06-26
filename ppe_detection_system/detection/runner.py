@@ -10,7 +10,6 @@ from collections import deque
 from datetime import datetime
 
 import cv2
-import numpy as np
 from ultralytics import YOLO
 
 from config.settings import (
@@ -48,6 +47,8 @@ from config.settings import (
     CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK,
     SAME_VEHICLE_THRESHOLD,
     VEHICLE_LEFT_FRAME_SEC,
+    VEHICLE_RE_ALERT_SEC,
+    VIOLATION_SAVE_COOLDOWN_SEC,
     LOCATION_NAME,
     CLIP_FPS,
     CLIP_PRE_SEC,
@@ -249,9 +250,9 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             )
             if ENABLE_SCENE_BREAK_RESET:
                 print(
-                    f"Scene break reset: vehicle dedup only (no person/vehicle for "
-                    f"{SCENE_BREAK_NO_PERSON_SEC}s between clips). "
-                    f"Max {SEGMENT_MAX_VEHICLE_VIOLATIONS} vehicle alert(s) per scene.\n"
+                    f"Vehicle dedup: max {SEGMENT_MAX_VEHICLE_VIOLATIONS} alert(s) per scene; "
+                    f"no repeat within {VEHICLE_RE_ALERT_SEC}s; "
+                    f"treat vehicle as gone after {VEHICLE_LEFT_FRAME_SEC}s out of zone.\n"
                 )
         elif ONE_PPE_SNAPSHOT_PER_VIDEO_FILE:
             print("Recorded file: at most one PPE violation snapshot per camera run.\n")
@@ -330,8 +331,9 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
     wait_ms = 30
     last_violation_save_time = 0
     last_person_scene_save_time = 0
+    last_vehicle_save_time = 0
     last_email_time = 0
-    violation_save_cooldown_sec = 2  # Min seconds between saving violation images
+    violation_save_cooldown_sec = max(1, int(VIOLATION_SAVE_COOLDOWN_SEC))
     reported_persons = []  # [{"last_seen": ts, "box": (x1, y1, x2, y2), "confidence": conf}, ...]
     ppe_violation_locked = False  # True after first PPE save until everyone leaves the frame
     reported_vehicles = []  # [{"last_seen": ts, "box": (x1, y1, x2, y2), "confidence": conf}, ...]
@@ -522,15 +524,27 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 vehicle_presence_state["last_seen"] = loop_now
                 if not vehicle_presence_state["active"]:
                     vehicle_presence_state["active"] = True
-                    vehicle_presence_state["reported"] = False
+                    # Only arm a new vehicle alert if segment allows and cooldown expired.
+                    if (
+                        segment_vehicle_saves < SEGMENT_MAX_VEHICLE_VIOLATIONS
+                        and (
+                            not last_vehicle_save_time
+                            or (loop_now - last_vehicle_save_time) >= VEHICLE_RE_ALERT_SEC
+                        )
+                    ):
+                        vehicle_presence_state["reported"] = False
             else:
                 if vehicle_presence_state["active"] and (
                     loop_now - vehicle_presence_state["last_seen"] >= VEHICLE_LEFT_FRAME_SEC
                 ):
                     vehicle_presence_state["active"] = False
-                    # Keep reported=True after a vehicle snapshot so detection flicker
-                    # does not allow another save in the same scene.
-                    if segment_vehicle_saves < SEGMENT_MAX_VEHICLE_VIOLATIONS:
+                    if (
+                        segment_vehicle_saves < SEGMENT_MAX_VEHICLE_VIOLATIONS
+                        and (
+                            not last_vehicle_save_time
+                            or (loop_now - last_vehicle_save_time) >= VEHICLE_RE_ALERT_SEC
+                        )
+                    ):
                         vehicle_presence_state["reported"] = False
             if not has_person and not vehicle_in_zone:
                 frame_count += 1
@@ -569,11 +583,9 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
 
             if not has_person or not roi_persons:
                 no_helmet = no_vest = no_glasses = no_mask = False
-                runtime_notes = []
                 person_detected_history.append(False)
             elif vehicle_only:
                 no_helmet = no_vest = no_glasses = no_mask = False
-                runtime_notes = []
                 person_detected_history.append(False)
             else:
                 if "person_detected" in enabled_rules:
@@ -585,7 +597,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
 
                 if "ppe" in enabled_rules:
                     zone_persons = list(roi_persons)
-                    no_helmet, no_vest, no_glasses, no_mask, zone_violators, runtime_notes = (
+                    no_helmet, no_vest, no_glasses, no_mask, zone_violators, _ = (
                         get_zone_ppe_violations(zone_persons, frame_detections, detect_frame)
                     )
                     helmet_history.append(no_helmet)
@@ -596,10 +608,8 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     no_vest = sum(1 for x in vest_history if x) >= VEST_CONFIRM_REQUIRED_FRAMES
                     no_mask = sum(1 for x in mask_history if x) >= MASK_CONFIRM_REQUIRED_FRAMES
                     no_glasses = sum(1 for x in glasses_history if x) >= GLASSES_CONFIRM_REQUIRED_FRAMES
-                    runtime_notes = []
                 else:
                     no_helmet = no_vest = no_glasses = no_mask = False
-                    runtime_notes = []
 
             has_violation = (
                 vehicle_detected
@@ -608,6 +618,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             )
 
             annotated_frame = results[0].plot()
+            raw_snapshot_frame = detect_frame.copy()
             snapshot_frame = annotated_frame.copy()
             now = time.time()
             # Feed clip buffer at CLIP_FPS (pre-violation)
@@ -778,8 +789,15 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     skip_person_save = True
 
                 vehicle_already_reported = vehicle_detected and vehicle_presence_state["reported"]
+                vehicle_on_cooldown = (
+                    vehicle_detected
+                    and last_vehicle_save_time
+                    and (loop_now - last_vehicle_save_time) < VEHICLE_RE_ALERT_SEC
+                )
                 vehicle_skip = vehicle_detected and (
-                    vehicle_already_reported or same_vehicle_still_in_frame
+                    vehicle_already_reported
+                    or same_vehicle_still_in_frame
+                    or vehicle_on_cooldown
                 )
                 if (
                     vehicle_detected
@@ -841,6 +859,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                             save_area_rule = "ppe"
                     path, dt_str, basename, clip_basename = save_violation_image(
                         snapshot_frame,
+                        raw_frame=raw_snapshot_frame,
                         no_helmet=no_helmet,
                         no_vest=no_vest,
                         no_glasses=no_glasses,
@@ -876,6 +895,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                             file_ppe_snapshot_saved = True
                     if vehicle_detected:
                         segment_vehicle_saves += 1
+                        last_vehicle_save_time = loop_now
                         if is_recorded_file and ONE_PPE_SNAPSHOT_PER_VIDEO_FILE:
                             file_vehicle_snapshot_saved = True
                         vehicle_presence_state["reported"] = True

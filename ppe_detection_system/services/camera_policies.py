@@ -743,18 +743,6 @@ def _zone_config_template(zc):
     }
 
 
-def get_zone_configs():
-    return [_zone_config_template(zc) for zc in _load().get("zone_configs", [])]
-
-
-def get_zone_config(location_area_id):
-    lid = (location_area_id or "").strip()
-    for zc in _load().get("zone_configs", []):
-        if (zc.get("location_area_id") or "").strip() == lid:
-            return _zone_config_template(zc)
-    return None
-
-
 def update_camera_zone_assignment(
     camera_id,
     location_area_id,

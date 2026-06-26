@@ -52,11 +52,6 @@ def box_center_in_polygons(box, polygons, frame_w, frame_h):
     return False
 
 
-def person_in_detection_polygons(person, polygons, frame_w, frame_h, crop_meta=None):
-    box = adjust_box_to_full_frame(person.get("box"), crop_meta)
-    return box_center_in_polygons(box, polygons, frame_w, frame_h)
-
-
 def get_polygons_from_camera_areas(camera_areas):
     """Flatten detection_areas from the camera's zone assignment."""
     if not camera_areas:

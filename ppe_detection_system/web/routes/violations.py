@@ -13,7 +13,7 @@ from web.media_helpers import video_mime_for_path
 
 violations_bp = Blueprint("violations", __name__)
 
-#require login for violations api (email ack link is public)
+
 @violations_bp.before_request
 def _require_login_for_violations_api():
     if request.endpoint == "violations.escalation_ack_page":
@@ -22,7 +22,7 @@ def _require_login_for_violations_api():
     if err is not None:
         return err, code
 
-#get violation detail payload, add user remarks to violation and related violations
+
 def _violation_detail_payload(violation_id, access):
     violation = vlog.get_violation_by_id(violation_id, access=access)
     if not violation:
@@ -34,9 +34,8 @@ def _violation_detail_payload(violation_id, access):
         limit=50,
     )
     return {"violation": violation, "related": related}
- 
 
-#get current user (always resolved with permissions for frontend)
+
 @violations_bp.route("/api/me")
 def api_me():
     access = get_user_access()
@@ -44,9 +43,7 @@ def api_me():
         return jsonify({"error": "Not logged in"}), 401
     return jsonify(access)
 
-#get counts by violation type (legacy dashboard)
-#get_user_locations() → auth_helpers.py (admin = all locations; others = assigned list)
-#vlog.get_kpis() → violations_log.py → counts by helmet/vest/mask + process categories
+
 @violations_bp.route("/api/kpis")
 def api_kpis():
     return jsonify(vlog.get_kpis(access=get_user_access()))
@@ -238,8 +235,6 @@ def serve_violation_file(filename):
         return jsonify({"error": "Not found"}), 404
     if not vlog.violation_access_allowed(violation, access=access):
         return jsonify({"error": "Forbidden"}), 403
-#serve violation image from DB
-#vlog.get_violation_image_blob() → violations_log.py → get violation image blob from DB
     if (violation.get("image") or "") == filename:
         blob, mime_type = vlog.get_violation_image_blob(filename)
         if blob:
@@ -255,6 +250,27 @@ def serve_violation_file(filename):
             return send_file(
                 filepath,
                 mimetype=mime_type or "image/jpeg",
+                download_name=filename,
+                as_attachment=False,
+                etag=False,
+            )
+        return jsonify({"error": "Image not found"}), 404
+
+    if (violation.get("image_raw") or "") == filename:
+        blob, mime_type = vlog.get_violation_raw_image_blob(filename)
+        if blob:
+            return send_file(
+                io.BytesIO(blob),
+                mimetype=mime_type or "image/jpeg",
+                download_name=filename,
+                as_attachment=False,
+                etag=False,
+            )
+        filepath = os.path.join(vlog.VIOLATIONS_DIR, filename)
+        if os.path.isfile(filepath):
+            return send_file(
+                filepath,
+                mimetype="image/jpeg",
                 download_name=filename,
                 as_attachment=False,
                 etag=False,

@@ -11,7 +11,7 @@ from detection.constants import (
     PERSON_DETECTED_VIOLATION_LABEL,
     VEHICLE_DETECTED_VIOLATION_LABEL,
 )
-from paths import VIOLATIONS_DIR
+
 
 def _unique_violation_basename(location=None, extra_label=""):
     """Unique filename for parallel demo cameras and re-runs (avoids DB UNIQUE on image)."""
@@ -32,6 +32,7 @@ def _unique_violation_basename(location=None, extra_label=""):
 
 def save_violation_image(
     annotated_frame,
+    raw_frame=None,
     no_helmet=False,
     no_vest=False,
     no_glasses=False,
@@ -59,6 +60,17 @@ def save_violation_image(
         stem, ext = os.path.splitext(basename)
         filename = os.path.join(out_dir, f"{stem}_{n:03d}{ext}")
         n += 1
+    basename = os.path.basename(filename)
+    raw_basename = ""
+    raw_filename = None
+    if raw_frame is not None:
+        stem, ext = os.path.splitext(basename)
+        raw_basename = f"{stem}_raw{ext}"
+        raw_filename = os.path.join(out_dir, raw_basename)
+        if not cv2.imwrite(raw_filename, raw_frame):
+            print(f"Warning: could not write raw violation snapshot to {raw_filename}")
+            raw_basename = ""
+            raw_filename = None
     img = annotated_frame.copy()
     h, w = img.shape[:2]
     cv2.putText(img, date_time_str, (10, h - 20), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
@@ -101,10 +113,7 @@ def save_violation_image(
             cv2.putText(img, " | ".join(tags), (10, 95), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 165, 255), 2)
     if not cv2.imwrite(filename, img):
         print(f"Warning: could not write violation snapshot to {filename}")
-    basename = os.path.basename(filename)
     clip_basename = os.path.splitext(basename)[0] + "_clip.mp4"
-    from services import violations_log as vlog
-
     summary = (
         VEHICLE_DETECTED_VIOLATION_LABEL
         if vehicle_detected
@@ -112,6 +121,7 @@ def save_violation_image(
             no_helmet, no_vest, no_glasses, no_mask, person_detected
         )
     )
+    clip_basename = os.path.splitext(basename)[0] + "_clip.mp4"
     vlog.add_violation(
         date_time_str,
         basename,
@@ -128,6 +138,8 @@ def save_violation_image(
         area_rule=area_rule,
         clip=clip_basename,
         image_path=filename,
+        image_raw_basename=raw_basename or None,
+        image_raw_path=raw_filename,
         violation_summary=summary,
     )
     return filename, date_time_str, basename, clip_basename

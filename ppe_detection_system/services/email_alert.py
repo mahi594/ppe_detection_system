@@ -5,13 +5,12 @@ Optional: SMTP_HOST, SMTP_PORT (auto-detected from sender domain if omitted).
 """
 import os
 import smtplib
-import threading
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.mime.base import MIMEBase
 from email import encoders
 
-from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+from paths import ENV_PATH
 
 _ENV_PATH = ENV_PATH
 _resolved_smtp_host = None
@@ -366,53 +365,3 @@ def send_email_alert(
         if not ok:
             print(f"SMTP check: {detail}")
         return False
-
-
-def send_email_in_background(
-    image_path=None,
-    violation_tags=None,
-    location=None,
-    datetime_str=None,
-    camera_name=None,
-    camera_id=None,
-    area_names=None,
-    recipient_name=None,
-    company_name=None,
-    video_source=None,
-    image_basename=None,
-    to_email=None,
-    alert_level=None,
-    recipient_role_label=None,
-    escalation_note=None,
-    ack_url=None,
-):
-    """
-    Send email without blocking detection for long.
-    Snapshot bytes are loaded in this thread before SMTP (avoids lost attachments).
-    """
-    attachment_bytes, attachment_filename = _resolve_attachment(image_path, image_basename)
-    thread = threading.Thread(
-        target=send_email_alert,
-        kwargs={
-            "image_path": image_path,
-            "violation_tags": violation_tags,
-            "location": location,
-            "datetime_str": datetime_str,
-            "camera_name": camera_name,
-            "camera_id": camera_id,
-            "area_names": area_names,
-            "recipient_name": recipient_name,
-            "company_name": company_name,
-            "video_source": video_source,
-            "image_basename": image_basename,
-            "attachment_bytes": attachment_bytes,
-            "attachment_filename": attachment_filename,
-            "to_email": to_email,
-            "alert_level": alert_level,
-            "recipient_role_label": recipient_role_label,
-            "escalation_note": escalation_note,
-            "ack_url": ack_url,
-        },
-    )
-    thread.daemon = False
-    thread.start()

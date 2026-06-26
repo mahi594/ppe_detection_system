@@ -38,6 +38,12 @@
     .detail-grid { display:grid; grid-template-columns:minmax(280px,1fr) minmax(0,1fr); gap:1rem; }
     @media (max-width:900px) { .detail-grid { grid-template-columns:1fr; } .app { grid-template-columns:1fr; } }
     .zone-preview-wrap { position:relative; width:100%; aspect-ratio:16/9; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:#000; }
+    .zone-preview-inline { cursor:pointer; }
+    .zone-preview-inline .zone-draw-surface,
+    .zone-preview-inline .zone-polygon-svg,
+    .zone-preview-inline .zone-vertex-handle { pointer-events:none !important; }
+    .zone-preview-open-hint { position:absolute; bottom:0.5rem; left:50%; transform:translateX(-50%); z-index:7; font-size:0.75rem; color:#fff; background:rgba(15,20,25,0.8); padding:0.28rem 0.65rem; border-radius:6px; pointer-events:none; border:1px solid var(--border); white-space:nowrap; }
+    .zone-preview-summary { margin-top:0.45rem; }
     .zone-preview-video { width:100%; height:100%; object-fit:contain; display:block; }
     .zone-video-layer { position:absolute; pointer-events:none; z-index:2; }
     .zone-polygon-svg { position:absolute; inset:0; width:100%; height:100%; pointer-events:auto; z-index:2; }
@@ -76,6 +82,17 @@
     .modal h3 { margin:0 0 1rem; }
     .field-hint { font-size:0.76rem; color:var(--muted); margin:0.35rem 0 0; }
     .field-hint a { color:var(--accent); }
+    .zone-preview-capture { width:100%; height:100%; object-fit:contain; display:block; }
+    .zone-expand-btn { position:absolute; top:0.45rem; right:0.45rem; z-index:8; padding:0.3rem 0.55rem; font-size:0.78rem; background:rgba(15,20,25,0.82); border-color:var(--border); }
+    .zone-expand-btn:hover { border-color:var(--accent); }
+    .zone-fullscreen-modal { position:fixed; inset:0; z-index:1100; background:var(--bg); display:flex; flex-direction:column; }
+    .zone-fullscreen-head { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.65rem; padding:0.75rem 1rem; border-bottom:1px solid var(--line); background:#0c1320; }
+    .zone-fullscreen-head strong { font-size:1rem; }
+    .zone-fullscreen-sub { display:block; font-size:0.8rem; color:var(--muted); margin-top:0.15rem; }
+    .zone-fullscreen-actions { display:flex; gap:0.45rem; flex-wrap:wrap; }
+    .zone-fullscreen-main { flex:1; min-height:0; padding:0.75rem 1rem 1rem; display:flex; flex-direction:column; }
+    .zone-fullscreen-editor { flex:1; min-height:0; display:flex; flex-direction:column; max-width:1400px; width:100%; margin:0 auto; }
+    .zone-fullscreen-wrap { flex:1; min-height:0; aspect-ratio:auto; height:auto; }
   </style>
 </head>
 <body>
@@ -113,6 +130,44 @@
       <p class="field-hint">Location: <span id="addCamLocLabel">—</span> · Zone: <span id="addCamZoneLabel">—</span></p>
       <button type="button" class="btn btn-primary" id="confirmAddCameraBtn">Create &amp; assign</button>
       <button type="button" class="btn" id="closeAddCameraModal">Cancel</button>
+    </div>
+  </div>
+
+  <div class="zone-fullscreen-modal hidden" id="zoneFullscreenModal">
+    <div class="zone-fullscreen-head">
+      <div>
+        <strong id="zoneFullscreenTitle">Detection zones</strong>
+        <span class="zone-fullscreen-sub" id="zoneFullscreenSubtitle">Draw shapes on the captured frame</span>
+      </div>
+      <div class="zone-fullscreen-actions">
+        <button type="button" class="btn" id="btnCloseZoneFullscreen">← Back</button>
+        <button type="button" class="btn btn-primary" id="btnFullscreenSaveZones">Save configuration</button>
+      </div>
+    </div>
+    <div class="zone-fullscreen-main">
+      <div id="zoneFullscreenEditor" class="zone-fullscreen-editor">
+        <div class="zone-preview-wrap zone-fullscreen-wrap">
+          <img id="zoneFullscreenCapture" class="zone-preview-capture hidden" alt="Camera frame">
+          <div id="zoneFullscreenPlaceholder" class="zone-preview-placeholder">Capturing frame…</div>
+          <div class="zone-video-layer hidden">
+            <svg class="zone-polygon-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+            <div class="zone-vertex-layer"></div>
+            <div class="zone-draw-surface" title="Click to draw points. Double-click or click first point to close."></div>
+          </div>
+        </div>
+        <div class="zone-preview-toolbar">
+          <span class="zone-zoom-status">—</span>
+          <button type="button" class="btn btn-zone-undo" disabled>Undo</button>
+          <button type="button" class="btn btn-zone-add">New zone</button>
+          <button type="button" class="btn btn-zone-delete">Remove</button>
+          <button type="button" class="btn btn-zone-full-frame">Full frame</button>
+          <button type="button" class="btn" id="btnFsRecapture">Recapture frame</button>
+        </div>
+        <div class="shape-tool-bar zone-fs-shape-bar">
+          <span class="shape-tool-label">Shape:</span>
+        </div>
+        <p class="field-hint shape-tool-hint">Draw on the frame. Click <strong>New zone</strong> before each additional shape.</p>
+      </div>
     </div>
   </div>
 
@@ -213,6 +268,11 @@
     }
 
     let polygonEditor = { areas: [], activeId: null, drawing: null, drag: null, undoStack: [], shapeTool: "custom", addingNew: false };
+    let inlineEditorPanel = null;
+    let zoneFullscreenOpen = false;
+    let zoneFullscreenCam = null;
+    let currentZoneCamera = null;
+    const polygonEditorBoundRoots = new WeakSet();
 
     const SHAPE_TOOLS = [
       { id: "custom", label: "Custom", hint: "Click points on the video. Double-click or click the first point to close." },
@@ -241,24 +301,24 @@
       if (stack.length > 40) stack.shift();
     }
 
-    function undoEditor(panel) {
+    function undoEditor() {
       const d = polygonEditor.drawing;
       if (d) {
         if (d.mode === "custom" && d.points.length) {
           d.points.pop();
           if (!d.points.length) polygonEditor.drawing = null;
-          renderPolygonEditor(panel);
+          renderAllEditors();
           return;
         }
         if (d.mode === "triangle" && d.points.length) {
           d.points.pop();
           if (!d.points.length) polygonEditor.drawing = null;
-          renderPolygonEditor(panel);
+          renderAllEditors();
           return;
         }
         polygonEditor.drawing = null;
         polygonEditor.drag = null;
-        renderPolygonEditor(panel);
+        renderAllEditors();
         return;
       }
       if (!polygonEditor.undoStack.length) return;
@@ -269,11 +329,11 @@
       polygonEditor.shapeTool = prev.shapeTool || "custom";
       polygonEditor.addingNew = !!prev.addingNew;
       polygonEditor.drag = null;
-      renderPolygonEditor(panel);
+      renderAllEditors();
     }
 
-    function updateUndoBtn(panel) {
-      const btn = panel?.querySelector("#btnUndo");
+    function updateUndoBtn(root) {
+      const btn = root?.querySelector(".btn-zone-undo");
       if (!btn) return;
       const d = polygonEditor.drawing;
       const drawingActive = d && (
@@ -307,7 +367,7 @@
       ];
     }
 
-    function finishShape(points, panel, opts = {}) {
+    function finishShape(points, opts = {}) {
       const pts = (points || []).map(p => clampPt(p.x, p.y));
       if (pts.length < 3) return;
       const defaultOnly = polygonEditor.areas.length === 1 && isFullFrameAreas(polygonEditor.areas);
@@ -318,26 +378,26 @@
         polygonEditor.drawing = null;
         polygonEditor.drag = null;
         polygonEditor.addingNew = false;
-        renderPolygonEditor(panel);
+        renderAllEditors();
         return;
       }
-      commitNewArea(pts, panel, opts);
+      commitNewArea(pts, opts);
       polygonEditor.addingNew = false;
     }
 
-    function commitPendingDrawingBeforeSave(panel) {
+    function commitPendingDrawingBeforeSave() {
       const d = polygonEditor.drawing;
       if (!d) return;
       if (d.mode === "rectangle" && d.start && d.current) {
         const w = Math.abs(d.current.x - d.start.x);
         const h = Math.abs(d.current.y - d.start.y);
         if (w >= 1 && h >= 1) {
-          finishShape(rectPointsFromCorners(d.start, d.current), panel, { recordHistory: false });
+          finishShape(rectPointsFromCorners(d.start, d.current), { recordHistory: false });
         }
       } else if (d.mode === "regular" && d.center && d.radius >= 2) {
-        finishShape(regularPolygonPoints(d.center.x, d.center.y, d.radius, d.sides), panel, { recordHistory: false });
+        finishShape(regularPolygonPoints(d.center.x, d.center.y, d.radius, d.sides), { recordHistory: false });
       } else if ((d.mode === "custom" || d.mode === "triangle") && (d.points || []).length >= 3) {
-        finishShape(d.points, panel, { recordHistory: false });
+        finishShape(d.points, { recordHistory: false });
       }
       polygonEditor.drawing = null;
     }
@@ -406,7 +466,7 @@
       };
     }
 
-    function commitNewArea(points, panel, opts = {}) {
+    function commitNewArea(points, opts = {}) {
       const pts = (points || []).map(p => clampPt(p.x, p.y));
       if (pts.length < 3) return;
       if (opts.recordHistory !== false) pushHistory();
@@ -419,22 +479,22 @@
       polygonEditor.activeId = area.id;
       polygonEditor.drawing = null;
       polygonEditor.drag = null;
-      renderPolygonEditor(panel);
+      renderAllEditors();
     }
 
-    function applyShapeToActiveArea(points, panel, opts = {}) {
-      finishShape(points, panel, opts);
+    function applyShapeToActiveArea(points, opts = {}) {
+      finishShape(points, opts);
     }
 
     function shapeToolHint() {
       return (SHAPE_TOOLS.find(t => t.id === polygonEditor.shapeTool) || SHAPE_TOOLS[0]).hint;
     }
 
-    function syncShapeToolUI(panel) {
-      panel.querySelectorAll(".shape-tool-btn").forEach(btn => {
+    function syncShapeToolUI(root) {
+      root.querySelectorAll(".shape-tool-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.shape === polygonEditor.shapeTool);
       });
-      const hint = panel.querySelector("#shapeToolHint");
+      const hint = root.querySelector(".shape-tool-hint");
       if (hint) hint.textContent = shapeToolHint();
     }
 
@@ -522,37 +582,50 @@
       return polygonEditor.areas.find(a => a.id === polygonEditor.activeId) || null;
     }
 
-    function getVideoDisplayRect(video, wrap) {
+    function getMediaDisplayRect(media, wrap) {
       const wrapW = wrap.clientWidth;
       const wrapH = wrap.clientHeight;
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      if (!wrapW || !wrapH || !vw || !vh) {
+      let mw = 0;
+      let mh = 0;
+      if (media.tagName === "VIDEO") {
+        mw = media.videoWidth;
+        mh = media.videoHeight;
+      } else {
+        mw = media.naturalWidth;
+        mh = media.naturalHeight;
+      }
+      if (!wrapW || !wrapH || !mw || !mh) {
         return { left: 0, top: 0, width: wrapW || 1, height: wrapH || 1 };
       }
-      const videoAspect = vw / vh;
+      const mediaAspect = mw / mh;
       const wrapAspect = wrapW / wrapH;
       let width, height, left, top;
-      if (videoAspect > wrapAspect) {
+      if (mediaAspect > wrapAspect) {
         width = wrapW;
-        height = wrapW / videoAspect;
+        height = wrapW / mediaAspect;
         left = 0;
         top = (wrapH - height) / 2;
       } else {
         height = wrapH;
-        width = wrapH * videoAspect;
+        width = wrapH * mediaAspect;
         top = 0;
         left = (wrapW - width) / 2;
       }
       return { left, top, width, height };
     }
 
-    function layoutZoneVideoLayer(panel) {
-      const wrap = panel.querySelector(".zone-preview-wrap");
-      const video = panel.querySelector("#detailPreviewVideo");
-      const layer = panel.querySelector(".zone-video-layer");
-      if (!wrap || !video || !layer || video.classList.contains("hidden")) return;
-      const rect = getVideoDisplayRect(video, wrap);
+    function layoutZoneVideoLayer(root) {
+      const wrap = root.querySelector(".zone-preview-wrap");
+      const layer = root.querySelector(".zone-video-layer");
+      if (!wrap || !layer) return;
+      const img = wrap.querySelector(".zone-preview-capture:not(.hidden)");
+      const video = wrap.querySelector(".zone-preview-video:not(.hidden)");
+      const media = img || video;
+      if (!media) {
+        layer.classList.add("hidden");
+        return;
+      }
+      const rect = getMediaDisplayRect(media, wrap);
       layer.style.left = rect.left + "px";
       layer.style.top = rect.top + "px";
       layer.style.width = rect.width + "px";
@@ -560,10 +633,11 @@
       layer.classList.remove("hidden");
     }
 
-    function renderPolygonEditor(panel) {
-      layoutZoneVideoLayer(panel);
-      const svg = panel.querySelector("#zonePolygonSvg");
-      const vertexLayer = panel.querySelector("#zoneVertexLayer");
+    function renderPolygonEditor(root) {
+      if (!root) return;
+      layoutZoneVideoLayer(root);
+      const svg = root.querySelector(".zone-polygon-svg");
+      const vertexLayer = root.querySelector(".zone-vertex-layer");
       if (!svg) return;
       const colors = ["#00d4aa", "#5b9cff", "#f59e0b", "#f472b6", "#a78bfa"];
       let html = "";
@@ -624,13 +698,21 @@
         }
       }
 
-      syncShapeToolUI(panel);
-      updateAreaStatus(panel);
-      updateUndoBtn(panel);
+      syncShapeToolUI(root);
+      updateAreaStatus(root);
+      updateUndoBtn(root);
     }
 
-    function updateAreaStatus(panel) {
-      const el = panel.querySelector("#zoneZoomStatus");
+    function renderAllEditors() {
+      if (inlineEditorPanel) renderPolygonEditor(inlineEditorPanel);
+      if (zoneFullscreenOpen) {
+        const fs = document.getElementById("zoneFullscreenEditor");
+        if (fs) renderPolygonEditor(fs);
+      }
+    }
+
+    function updateAreaStatus(root) {
+      const el = root.querySelector(".zone-zoom-status");
       if (!el) return;
       const n = zoneCountForDisplay();
       if (!n) {
@@ -654,40 +736,81 @@
       return inside;
     }
 
-    function initPolygonEditor(panel, cam) {
-      polygonEditor.areas = loadZonesForCamera(cam);
-      polygonEditor.activeId = polygonEditor.areas[0]?.id || null;
-      polygonEditor.drawing = null;
-      polygonEditor.drag = null;
-      polygonEditor.undoStack = [];
-      polygonEditor.shapeTool = "custom";
-      polygonEditor.addingNew = false;
+    function normFromSurface(e, surface) {
+      const rect = surface.getBoundingClientRect();
+      return clampPtSmooth(
+        ((e.clientX - rect.left) / rect.width) * 100,
+        ((e.clientY - rect.top) / rect.height) * 100
+      );
+    }
 
-      const surface = panel.querySelector(".zone-draw-surface");
-      const svg = panel.querySelector("#zonePolygonSvg");
-      const vertexLayer = panel.querySelector("#zoneVertexLayer");
-      const video = panel.querySelector("#detailPreviewVideo");
+    function polygonEditorMouseUp() {
+      if (polygonEditor.drag?.type === "shape-rect" && polygonEditor.drawing?.mode === "rectangle") {
+        const d = polygonEditor.drawing;
+        if (d.start && d.current) {
+          const w = Math.abs(d.current.x - d.start.x);
+          const h = Math.abs(d.current.y - d.start.y);
+          if (w >= 1 && h >= 1) {
+            applyShapeToActiveArea(rectPointsFromCorners(d.start, d.current), { recordHistory: false });
+          } else {
+            polygonEditor.drawing = null;
+          }
+        }
+        polygonEditor.drag = null;
+        renderAllEditors();
+        return;
+      }
+      if (polygonEditor.drag?.type === "shape-regular" && polygonEditor.drawing?.mode === "regular") {
+        const d = polygonEditor.drawing;
+        if (d.radius >= 2) {
+          applyShapeToActiveArea(regularPolygonPoints(d.center.x, d.center.y, d.radius, d.sides), { recordHistory: false });
+        } else {
+          polygonEditor.drawing = null;
+        }
+        polygonEditor.drag = null;
+        renderAllEditors();
+        return;
+      }
+      if (polygonEditor.drag) {
+        const area = polygonEditor.areas.find(a => a.id === polygonEditor.drag.areaId);
+        if (area) {
+          area.points = area.points.map(p => clampPt(p.x, p.y));
+        }
+      }
+      polygonEditor.drag = null;
+      renderAllEditors();
+    }
+
+    function ensurePolygonEditorWindowListeners() {
+      if (window.__zoneEditorWindowBound) return;
+      window.__zoneEditorWindowBound = true;
+      window.addEventListener("mouseup", polygonEditorMouseUp);
+      window.addEventListener("resize", () => renderAllEditors());
+    }
+
+    function bindPolygonEditor(root) {
+      if (!root || polygonEditorBoundRoots.has(root)) return;
+      polygonEditorBoundRoots.add(root);
+      ensurePolygonEditorWindowListeners();
+
+      const surface = root.querySelector(".zone-draw-surface");
+      const svg = root.querySelector(".zone-polygon-svg");
+      const vertexLayer = root.querySelector(".zone-vertex-layer");
       if (!surface || !svg) return;
 
-      const normFromEvent = (e) => {
-        const rect = surface.getBoundingClientRect();
-        return clampPtSmooth(
-          ((e.clientX - rect.left) / rect.width) * 100,
-          ((e.clientY - rect.top) / rect.height) * 100
-        );
-      };
+      const normFromEvent = (e) => normFromSurface(e, surface);
 
       const finishCustomDrawing = () => {
         const pts = polygonEditor.drawing?.points || [];
         if (pts.length >= 3) {
-          applyShapeToActiveArea(pts, panel, { recordHistory: false });
+          applyShapeToActiveArea(pts, { recordHistory: false });
         } else {
           polygonEditor.drawing = null;
-          renderPolygonEditor(panel);
+          renderAllEditors();
         }
       };
 
-      const startShapeDraw = (pt, opts = {}) => {
+      const startShapeDraw = (pt) => {
         const tool = polygonEditor.shapeTool;
         if (tool === "rectangle") {
           polygonEditor.drawing = { mode: "rectangle", start: pt, current: pt };
@@ -698,7 +821,7 @@
           } else {
             polygonEditor.drawing.points.push(pt);
             if (polygonEditor.drawing.points.length >= 3) {
-              applyShapeToActiveArea(polygonEditor.drawing.points, panel, { recordHistory: false });
+              applyShapeToActiveArea(polygonEditor.drawing.points, { recordHistory: false });
             }
           }
         } else if (tool === "pentagon" || tool === "hexagon") {
@@ -709,31 +832,30 @@
           polygonEditor.drawing = { mode: "custom", points: [pt] };
           polygonEditor.activeId = null;
         }
-        renderPolygonEditor(panel);
+        renderAllEditors();
       };
 
-      panel.querySelector("#btnUndo")?.addEventListener("click", () => undoEditor(panel));
+      root.querySelector(".btn-zone-undo")?.addEventListener("click", () => undoEditor());
 
-      panel.querySelectorAll(".shape-tool-btn").forEach(btn => {
+      root.querySelectorAll(".shape-tool-btn").forEach(btn => {
         btn.addEventListener("click", () => {
           polygonEditor.shapeTool = btn.dataset.shape || "custom";
           polygonEditor.drawing = null;
           polygonEditor.drag = null;
-          syncShapeToolUI(panel);
-          renderPolygonEditor(panel);
+          renderAllEditors();
         });
       });
 
-      panel.querySelector("#btnAddArea")?.addEventListener("click", () => {
+      root.querySelector(".btn-zone-add")?.addEventListener("click", () => {
         pushHistory();
         polygonEditor.drawing = null;
         polygonEditor.drag = null;
         polygonEditor.activeId = null;
         polygonEditor.addingNew = true;
-        renderPolygonEditor(panel);
+        renderAllEditors();
       });
 
-      panel.querySelector("#btnDeleteArea")?.addEventListener("click", () => {
+      root.querySelector(".btn-zone-delete")?.addEventListener("click", () => {
         const id = polygonEditor.activeId;
         if (!id) {
           alert("Click a shape on the video first, then Remove.");
@@ -743,24 +865,20 @@
         polygonEditor.areas = polygonEditor.areas.filter(a => a.id !== id);
         if (!polygonEditor.areas.length) polygonEditor.areas = [fullFrameArea()];
         polygonEditor.activeId = polygonEditor.areas[0].id;
-        renderPolygonEditor(panel);
+        renderAllEditors();
       });
 
-      panel.querySelector("#btnFullFrame")?.addEventListener("click", () => {
+      root.querySelector(".btn-zone-full-frame")?.addEventListener("click", () => {
         pushHistory();
         polygonEditor.areas = [fullFrameArea()];
         polygonEditor.activeId = polygonEditor.areas[0].id;
         polygonEditor.drawing = null;
-        renderPolygonEditor(panel);
+        renderAllEditors();
       });
 
       const startVertexDrag = (areaId, vertexIndex, e) => {
         pushHistory();
-        polygonEditor.drag = {
-          type: "vertex",
-          areaId,
-          vertex: vertexIndex,
-        };
+        polygonEditor.drag = { type: "vertex", areaId, vertex: vertexIndex };
         polygonEditor.activeId = areaId;
         e.preventDefault();
       };
@@ -806,7 +924,7 @@
             }
           }
           pts.push(pt);
-          renderPolygonEditor(panel);
+          renderAllEditors();
           e.preventDefault();
           return;
         }
@@ -852,7 +970,7 @@
           polygonEditor.addingNew = !replacingDefault;
           polygonEditor.drawing = { mode: "custom", points: [pt] };
           polygonEditor.activeId = null;
-          renderPolygonEditor(panel);
+          renderAllEditors();
         }
         e.preventDefault();
       });
@@ -865,13 +983,13 @@
         const pt = normFromEvent(e);
         if (polygonEditor.drag?.type === "shape-rect" && polygonEditor.drawing?.mode === "rectangle") {
           polygonEditor.drawing.current = pt;
-          renderPolygonEditor(panel);
+          renderAllEditors();
           return;
         }
         if (polygonEditor.drag?.type === "shape-regular" && polygonEditor.drawing?.mode === "regular") {
           const c = polygonEditor.drawing.center;
           polygonEditor.drawing.radius = Math.max(2, Math.hypot(pt.x - c.x, pt.y - c.y));
-          renderPolygonEditor(panel);
+          renderAllEditors();
           return;
         }
         if (!polygonEditor.drag) return;
@@ -884,54 +1002,169 @@
           const dy = pt.y - polygonEditor.drag.start.y;
           area.points = polygonEditor.drag.orig.map(p => clampPtSmooth(p.x + dx, p.y + dy));
         }
-        renderPolygonEditor(panel);
-      };
-      const onUp = () => {
-        if (polygonEditor.drag?.type === "shape-rect" && polygonEditor.drawing?.mode === "rectangle") {
-          const d = polygonEditor.drawing;
-          const pts = rectPointsFromCorners(d.start, d.current);
-          const w = Math.abs(d.current.x - d.start.x);
-          const h = Math.abs(d.current.y - d.start.y);
-          if (w >= 1 && h >= 1) {
-            applyShapeToActiveArea(pts, panel, { recordHistory: false });
-          } else {
-            polygonEditor.drawing = null;
-            renderPolygonEditor(panel);
-          }
-          polygonEditor.drag = null;
-          return;
-        }
-        if (polygonEditor.drag?.type === "shape-regular" && polygonEditor.drawing?.mode === "regular") {
-          const d = polygonEditor.drawing;
-          if (d.radius >= 2) {
-            const pts = regularPolygonPoints(d.center.x, d.center.y, d.radius, d.sides);
-            applyShapeToActiveArea(pts, panel, { recordHistory: false });
-          } else {
-            polygonEditor.drawing = null;
-            renderPolygonEditor(panel);
-          }
-          polygonEditor.drag = null;
-          return;
-        }
-        if (polygonEditor.drag) {
-          const area = polygonEditor.areas.find(a => a.id === polygonEditor.drag.areaId);
-          if (area) {
-            area.points = area.points.map(p => clampPt(p.x, p.y));
-          }
-        }
-        polygonEditor.drag = null;
-        renderPolygonEditor(panel);
+        renderAllEditors();
       };
 
       surface.addEventListener("mousemove", onMove);
       svg.addEventListener("mousemove", onMove);
       vertexLayer?.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
+    }
 
-      const relayout = () => renderPolygonEditor(panel);
-      if (video) video.addEventListener("loadedmetadata", relayout);
-      window.addEventListener("resize", relayout);
-      renderPolygonEditor(panel);
+    function initPolygonEditor(panel, cam) {
+      inlineEditorPanel = panel;
+      currentZoneCamera = cam;
+      polygonEditor.areas = loadZonesForCamera(cam);
+      polygonEditor.activeId = polygonEditor.areas[0]?.id || null;
+      polygonEditor.drawing = null;
+      polygonEditor.drag = null;
+      polygonEditor.undoStack = [];
+      polygonEditor.shapeTool = "custom";
+      polygonEditor.addingNew = false;
+
+      const video = panel.querySelector("#detailPreviewVideo");
+      const captureImg = panel.querySelector("#detailPreviewCapture");
+      if (video) {
+        video.addEventListener("loadedmetadata", () => renderAllEditors());
+        video.addEventListener("loadeddata", () => renderAllEditors());
+      }
+      if (captureImg) {
+        captureImg.addEventListener("load", () => renderAllEditors());
+      }
+
+      panel.querySelector(".zone-preview-inline")?.addEventListener("click", () => openZoneFullscreen(cam));
+
+      renderAllEditors();
+    }
+
+    function capturePreviewFrame(video) {
+      if (!video || video.classList.contains("hidden")) return null;
+      const w = video.videoWidth;
+      const h = video.videoHeight;
+      if (!w || !h) return null;
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext("2d").drawImage(video, 0, 0, w, h);
+      return canvas.toDataURL("image/jpeg", 0.92);
+    }
+
+    async function capturePreviewFrameAsync(video) {
+      if (!video || video.classList.contains("hidden")) return null;
+      if (video.readyState < 2 || !video.videoWidth) {
+        await new Promise((resolve) => {
+          if (video.readyState >= 2 && video.videoWidth) {
+            resolve();
+            return;
+          }
+          const timeout = setTimeout(resolve, 4000);
+          const onReady = () => {
+            clearTimeout(timeout);
+            resolve();
+          };
+          video.addEventListener("loadeddata", onReady, { once: true });
+          video.addEventListener("loadedmetadata", onReady, { once: true });
+          try {
+            if (video.currentTime === 0) video.currentTime = 0.001;
+          } catch (_) {}
+        });
+      }
+      return capturePreviewFrame(video);
+    }
+
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function resolvePreviewFrameDataUrl(cam) {
+      const captured = document.getElementById("detailPreviewCapture");
+      if (captured && !captured.classList.contains("hidden") && captured.src) {
+        return captured.src;
+      }
+      const video = document.getElementById("detailPreviewVideo");
+      const fromVideo = await capturePreviewFrameAsync(video);
+      if (fromVideo) return fromVideo;
+      if (!cam?.id) return null;
+      try {
+        const res = await fetch(
+          API + "/api/camera-policies/cameras/" + encodeURIComponent(cam.id) + "/preview-frame",
+          { credentials: "same-origin", cache: "no-store" }
+        );
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        return await blobToDataUrl(blob);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function loadFullscreenFrame(cam) {
+      const img = document.getElementById("zoneFullscreenCapture");
+      const placeholder = document.getElementById("zoneFullscreenPlaceholder");
+      if (!img || !placeholder) return false;
+      placeholder.textContent = "Capturing frame…";
+      placeholder.classList.remove("hidden");
+      img.classList.add("hidden");
+      const dataUrl = await resolvePreviewFrameDataUrl(cam);
+      if (!dataUrl) {
+        placeholder.textContent = "Could not load a frame — check the video source, then click Recapture frame.";
+        return false;
+      }
+      placeholder.classList.add("hidden");
+      img.src = dataUrl;
+      img.classList.remove("hidden");
+      return true;
+    }
+
+    async function openZoneFullscreen(cam) {
+      zoneFullscreenCam = cam || currentZoneCamera;
+      if (!zoneFullscreenCam) return;
+      zoneFullscreenOpen = true;
+      const modal = document.getElementById("zoneFullscreenModal");
+      document.getElementById("zoneFullscreenTitle").textContent = zoneFullscreenCam.name || zoneFullscreenCam.id || "Detection zones";
+      document.getElementById("zoneFullscreenSubtitle").textContent =
+        (zoneFullscreenCam.location_name || zoneFullscreenCam._location?.name || "") +
+        (zoneFullscreenCam.zone_name || zoneFullscreenCam._zone?.name ? " → " + (zoneFullscreenCam.zone_name || zoneFullscreenCam._zone?.name) : "");
+      modal.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+      await loadFullscreenFrame(zoneFullscreenCam);
+      renderAllEditors();
+    }
+
+    function closeZoneFullscreen() {
+      commitPendingDrawingBeforeSave();
+      zoneFullscreenOpen = false;
+      document.getElementById("zoneFullscreenModal")?.classList.add("hidden");
+      document.body.style.overflow = "";
+      renderAllEditors();
+    }
+
+    function initZoneFullscreenModal() {
+      const block = document.getElementById("zoneFullscreenEditor");
+      if (!block) return;
+      const shapeBar = block.querySelector(".zone-fs-shape-bar");
+      if (shapeBar) {
+        shapeBar.innerHTML = '<span class="shape-tool-label">Shape:</span>' + SHAPE_TOOLS.map(t =>
+          `<button type="button" class="shape-tool-btn${t.id === "custom" ? " active" : ""}" data-shape="${t.id}">${esc(t.label)}</button>`
+        ).join("");
+      }
+      bindPolygonEditor(block);
+      document.getElementById("btnCloseZoneFullscreen")?.addEventListener("click", closeZoneFullscreen);
+      document.getElementById("btnFullscreenSaveZones")?.addEventListener("click", async () => {
+        if (zoneFullscreenCam) await saveCameraConfig(zoneFullscreenCam);
+      });
+      document.getElementById("btnFsRecapture")?.addEventListener("click", async () => {
+        if (zoneFullscreenCam) await loadFullscreenFrame(zoneFullscreenCam);
+        renderAllEditors();
+      });
+      document.getElementById("zoneFullscreenCapture")?.addEventListener("load", () => renderAllEditors());
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && zoneFullscreenOpen) closeZoneFullscreen();
+      });
     }
 
     function renderHierarchy() {
@@ -995,14 +1228,14 @@
       video.classList.remove("hidden");
       video.onloadeddata = () => {
         if (placeholder) placeholder.classList.add("hidden");
-        const panel = document.getElementById("cameraDetailPanel");
-        if (panel) renderPolygonEditor(panel);
+        video.play().catch(() => {});
+        renderAllEditors();
       };
       video.onerror = () => {
         video.classList.add("hidden");
         if (placeholder) {
           placeholder.classList.remove("hidden");
-          placeholder.textContent = "Could not load video. Check the source path or URL.";
+          placeholder.textContent = "Preview unavailable — click to open zone editor.";
         }
       };
     }
@@ -1050,9 +1283,6 @@
       const panel = document.getElementById("cameraDetailPanel");
       if (!panel) return;
       const rules = normalizeCameraRules(cam);
-      const shapeToolButtons = SHAPE_TOOLS.map(t =>
-        `<button type="button" class="shape-tool-btn${t.id === "custom" ? " active" : ""}" data-shape="${t.id}">${esc(t.label)}</button>`
-      ).join("");
       const zoneName = cam.zone_name || cam._zone?.name || "—";
       const locName = cam.location_name || cam._location?.name || "—";
       const statusCls = cam.has_video_source ? "Ready" : "No video source";
@@ -1070,27 +1300,21 @@
           </div>
         <div class="detail-grid">
           <div>
-            <div class="zone-preview-wrap">
-              <video id="detailPreviewVideo" class="zone-preview-video" muted playsinline preload="metadata"></video>
+            <div class="zone-preview-wrap zone-preview-inline" title="Click to edit detection zones">
+              <video id="detailPreviewVideo" class="zone-preview-video" muted playsinline preload="auto"></video>
+              <img id="detailPreviewCapture" class="zone-preview-capture hidden" alt="Captured frame">
               <div id="detailPreviewPlaceholder" class="zone-preview-placeholder">Loading preview…</div>
+              <div class="zone-preview-open-hint">Click to edit zones</div>
               <div class="zone-video-layer hidden">
-                <svg id="zonePolygonSvg" class="zone-polygon-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
-                <div id="zoneVertexLayer" class="zone-vertex-layer"></div>
-                <div class="zone-draw-surface" title="Click to draw points. Double-click or click first point to close."></div>
+                <svg class="zone-polygon-svg" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+                <div class="zone-vertex-layer"></div>
+                <div class="zone-draw-surface"></div>
               </div>
             </div>
-            <div class="zone-preview-toolbar">
-              <span id="zoneZoomStatus" class="zone-zoom-status">—</span>
-              <button type="button" class="btn" id="btnUndo" disabled>Undo</button>
-              <button type="button" class="btn" id="btnAddArea">New zone</button>
-              <button type="button" class="btn btn-danger" id="btnDeleteArea">Remove</button>
-              <button type="button" class="btn" id="btnFullFrame">Full frame</button>
+            <div class="zone-preview-toolbar zone-preview-summary">
+              <span class="zone-zoom-status">—</span>
+              <span class="field-hint" style="margin:0">Click the snapshot to open the zone editor.</span>
             </div>
-            <div class="shape-tool-bar">
-              <span class="shape-tool-label">Shape:</span>
-              ${shapeToolButtons}
-            </div>
-            <p class="field-hint" id="shapeToolHint">Draw on the video. Click <strong>New zone</strong> before each additional shape. Save when done.</p>
           </div>
           <div>
             <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
@@ -1191,7 +1415,7 @@
       const rules = readSelectedRules(panel);
       const rule = rules[0];
       const emailAlerts = panel.querySelector("#detailEmailAlerts").checked;
-      commitPendingDrawingBeforeSave(panel);
+      commitPendingDrawingBeforeSave();
       const detection_areas = getAreasForSave();
       if (!detection_areas.length) {
         alert("Add at least one detection zone with 3 or more points.");
@@ -1335,6 +1559,7 @@
       await loadHierarchy();
     };
 
+    initZoneFullscreenModal();
     Promise.all([loadRuleTypes(), loadEmailStatus()]).then(loadHierarchy);
     initAppSidebar("camera-setup");
   </script>

@@ -1,7 +1,9 @@
 """Camera policies, areas, and camera media API routes."""
 import os
 
-from flask import Blueprint, jsonify, request, send_file
+from flask import Blueprint, Response, jsonify, request, send_file
+
+from detection.video_source import open_ip_camera
 
 from services import camera_policies as cam_policies
 from services import violations_log as vlog
@@ -334,3 +336,44 @@ def serve_camera_media(camera_id):
         conditional=True,
         etag=False,
     )
+
+
+@cameras_bp.route("/api/camera-policies/cameras/<camera_id>/preview-frame")
+def api_camera_preview_frame(camera_id):
+    """Grab a single JPEG frame from the camera source (for zone editor when browser preview fails)."""
+    import cv2
+
+    err, code = require_camera_setup()
+    if err is not None:
+        return err, code
+    if not user_can_access_camera(camera_id):
+        return jsonify({"error": "Forbidden"}), 403
+    cam = cam_policies.get_camera(camera_id or "")
+    if not cam:
+        return jsonify({"error": "Not found"}), 404
+    source = cam.get("source")
+    if source is None or str(source).strip() == "":
+        return jsonify({"error": "No video source configured"}), 404
+
+    cap = None
+    try:
+        src = source
+        if isinstance(src, str) and src.strip().isdigit():
+            src = int(src.strip())
+        src_str = str(src).strip()
+        if src_str.lower().startswith(("rtsp://", "http://", "https://")):
+            cap = open_ip_camera(src_str)
+        else:
+            cap = cv2.VideoCapture(src)
+        if cap is None or not cap.isOpened():
+            return jsonify({"error": "Could not open video source"}), 502
+        ret, frame = cap.read()
+        if not ret or frame is None:
+            return jsonify({"error": "Could not read frame from source"}), 502
+        ok, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+        if not ok:
+            return jsonify({"error": "Failed to encode frame"}), 500
+        return Response(buf.tobytes(), mimetype="image/jpeg")
+    finally:
+        if cap is not None:
+            cap.release()

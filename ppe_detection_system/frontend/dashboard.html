@@ -277,69 +277,6 @@
       color: var(--muted);
     }
     .logout-btn:hover { background: #252d3a; color: #e6edf3; }
-    .notifications-panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1rem 1.25rem;
-      margin-bottom: 1.5rem;
-    }
-    .notifications-panel h3 {
-      margin: 0 0 0.5rem 0;
-      font-size: 1rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .notifications-panel .badge-count {
-      background: var(--danger);
-      color: #fff;
-      font-size: 0.75rem;
-      padding: 0.15rem 0.5rem;
-      border-radius: 999px;
-    }
-    .notif-list {
-      max-height: 200px;
-      overflow-y: auto;
-      font-size: 0.9rem;
-    }
-    .notif-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.4rem 0;
-      border-bottom: 1px solid var(--border);
-      gap: 0.5rem;
-    }
-    .notif-item:last-child { border-bottom: none; }
-    .notif-item.unread { font-weight: 500; }
-    .notif-item .submit-remarks-btn {
-      background: var(--accent);
-      color: var(--bg);
-      border: none;
-      padding: 0.35rem 0.65rem;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.8rem;
-      font-weight: 500;
-    }
-    .notif-item .submit-remarks-btn:hover { filter: brightness(1.1); }
-    .notif-item .remarks-input {
-      width: 100%;
-      max-width: 220px;
-      background: #151b23;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 0.35rem 0.5rem;
-      color: #e6edf3;
-      font-size: 0.85rem;
-      margin-right: 0.35rem;
-    }
-    .notif-item .remarks-input::placeholder { color: var(--muted); }
-    .notif-item .remarks-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem; }
-    .notif-item.clickable { cursor: pointer; }
-    .notif-item.clickable:hover { background: #252d3a; }
-    .modal-review .section-label { font-size: 0.85rem; font-weight: 600; color: var(--muted); margin-bottom: 0.35rem; }
     .remarks-cell { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .process-chip {
       display: inline-flex;
@@ -371,12 +308,6 @@
     </div>
   </header>
   <main class="container">
-    <section class="notifications-panel" id="notificationsPanel">
-      <h3>Violations for your review <span class="badge-count" id="unreadBadge">0</span></h3>
-      <div class="notif-list" id="notifList">
-        <div class="loading">Loading…</div>
-      </div>
-    </section>
     <section class="kpis" id="kpis">
       <div class="kpi">
         <div class="value" id="kpi-total">0</div>
@@ -493,38 +424,6 @@
       </div>
     </div>
   </div>
-  <div class="modal-backdrop" id="reviewModal">
-    <div class="modal modal-review">
-      <div class="modal-header">
-        <h3 id="reviewModalTitle">Review violation</h3>
-        <button class="modal-close" onclick="closeReviewModal()">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p class="section-label">Image</p>
-        <img id="reviewModalImage" src="" alt="Violation" style="max-width:100%; max-height:280px; border-radius:8px; border:1px solid var(--border);">
-        <p class="section-label" style="margin-top:1rem;">Clip</p>
-        <div id="reviewModalClipWrap">
-          <video id="reviewModalClip" controls preload="metadata" playsinline style="max-width:100%; max-height:240px; border-radius:8px;"></video>
-          <p id="reviewModalNoClip" class="muted" style="display:none;">No clip available.</p>
-        </div>
-        <p class="section-label" style="margin-top:1rem;">Process Safety Category</p>
-        <select id="reviewModalProcessCategory" style="width:100%; max-width:100%; box-sizing:border-box; background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.5rem; color:#e6edf3; font-size:0.9rem;">
-          <option value="unsafe_act">Unsafe Act</option>
-          <option value="near_miss">Near Miss</option>
-          <option value="minor_injury">Minor Injury</option>
-          <option value="lost_time_injury">Lost Time Injury</option>
-          <option value="fatality">Fatality</option>
-        </select>
-        <p id="reviewModalProcessCategoryError" class="muted" style="color:var(--danger); display:none; margin-top:0.25rem;">Process safety category is required.</p>
-        <p class="section-label" style="margin-top:1rem;">Remarks (required)</p>
-        <textarea id="reviewModalRemarks" placeholder="Enter your remarks..." rows="3" style="width:100%; max-width:100%; box-sizing:border-box; background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.5rem; color:#e6edf3; font-size:0.9rem;"></textarea>
-        <p id="reviewModalRemarksError" class="muted" style="color:var(--danger); display:none; margin-top:0.25rem;">Remarks are required.</p>
-        <p style="margin-top:1rem;">
-          <button type="button" class="submit-remarks-btn" id="reviewModalSubmitBtn" style="padding:0.5rem 1rem;">Submit remarks</button>
-        </p>
-      </div>
-    </div>
-  </div>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script>
     const API = "";
@@ -547,21 +446,12 @@
 
     function renderProcessCategoryOptions() {
       const filterEl = document.getElementById("filter-process-category");
-      const reviewEl = document.getElementById("reviewModalProcessCategory");
-      if (filterEl) {
-        const current = filterEl.value || "all";
-        filterEl.innerHTML = `<option value="all">All</option>` + processCategoryChoices
-          .map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`)
-          .join("");
-        filterEl.value = processCategoryChoices.some(item => item.id === current) ? current : "all";
-      }
-      if (reviewEl) {
-        const current = reviewEl.value || "unsafe_act";
-        reviewEl.innerHTML = processCategoryChoices
-          .map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`)
-          .join("");
-        reviewEl.value = processCategoryChoices.some(item => item.id === current) ? current : "unsafe_act";
-      }
+      if (!filterEl) return;
+      const current = filterEl.value || "all";
+      filterEl.innerHTML = `<option value="all">All</option>` + processCategoryChoices
+        .map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.label)}</option>`)
+        .join("");
+      filterEl.value = processCategoryChoices.some(item => item.id === current) ? current : "all";
     }
 
     function setKpis(data) {
@@ -902,136 +792,6 @@
       return user;
     }
 
-    function renderNotifications(list, unreadCount) {
-      const container = document.getElementById("notifList");
-      const unreadOnly = (list || []).filter(v => !v.read);
-      document.getElementById("unreadBadge").textContent = unreadCount ?? 0;
-      if (unreadOnly.length === 0) {
-        container.innerHTML = '<div class="empty">No violations for review. Click a violation below to add remarks.</div>';
-        return;
-      }
-      let html = "";
-      unreadOnly.forEach((v) => {
-        const tags = [];
-        if (v.no_helmet) tags.push("No Helmet");
-        if (v.no_vest) tags.push("No Vest");
-        if (v.no_glasses) tags.push("No Glasses");
-        if (v.no_mask) tags.push("No Mask");
-        const vid = v.id ? ("#" + String(v.id)) : "#VID—";
-        const label = (v.datetime || "") + " — " + (tags.length ? tags.join(", ") : "Violation") + (v.location ? " @ " + v.location : "");
-        const imgEsc = (v.image || "").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        const imgUrl = "/violations/" + encodeURIComponent(v.image || "");
-        const clipUrl = (v.clip && v.clip.trim()) ? "/violations/" + encodeURIComponent(v.clip) : "";
-        html += `<div class="notif-item unread clickable" data-image="${imgEsc}" data-image-url="${escapeHtml(imgUrl)}" data-clip-url="${escapeHtml(clipUrl)}" data-datetime="${escapeHtml(v.datetime || "")}" data-id="${escapeHtml(vid)}" title="Click to review">${escapeHtml((v.datetime || "").slice(0, 16))} ${(v.location || "").slice(0, 12)} — ${escapeHtml(vid)} ${tags.slice(0, 2).join(", ")}</div>`;
-      });
-      container.innerHTML = html;
-      container.querySelectorAll(".notif-item.clickable").forEach(el => {
-        el.onclick = () => {
-          openReviewModal({
-            image: el.getAttribute("data-image"),
-            imageUrl: el.getAttribute("data-image-url"),
-            clipUrl: el.getAttribute("data-clip-url") || "",
-            datetime: el.getAttribute("data-datetime") || "",
-            id: el.getAttribute("data-id") || "",
-          });
-        };
-      });
-    }
-
-    let currentReviewViolation = null;
-    function openReviewModal(v) {
-      currentReviewViolation = v;
-      const modal = document.getElementById("reviewModal");
-      const matchedViolation = allViolations.find(item => (item.image || "") === (v.image || ""));
-      document.getElementById("reviewModalTitle").textContent = "Review violation " + (v.id || "");
-      document.getElementById("reviewModalImage").src = v.imageUrl || "";
-      const clipEl = document.getElementById("reviewModalClip");
-      const noClipEl = document.getElementById("reviewModalNoClip");
-      if (v.clipUrl) {
-        clipEl.style.display = "block";
-        noClipEl.style.display = "none";
-        clipEl.src = v.clipUrl;
-      } else {
-        clipEl.style.display = "none";
-        clipEl.removeAttribute("src");
-        noClipEl.style.display = "block";
-      }
-      document.getElementById("reviewModalProcessCategory").value = (matchedViolation && matchedViolation.process_category) || v.processCategory || "unsafe_act";
-      document.getElementById("reviewModalProcessCategoryError").style.display = "none";
-      document.getElementById("reviewModalProcessCategory").style.borderColor = "";
-      document.getElementById("reviewModalRemarks").value = "";
-      document.getElementById("reviewModalRemarksError").style.display = "none";
-      document.getElementById("reviewModalRemarks").style.borderColor = "";
-      modal.style.display = "flex";
-    }
-    function closeReviewModal() {
-      currentReviewViolation = null;
-      document.getElementById("reviewModal").style.display = "none";
-      document.getElementById("reviewModalImage").removeAttribute("src");
-      document.getElementById("reviewModalClip").removeAttribute("src");
-      document.getElementById("reviewModalClip").pause();
-    }
-    document.getElementById("reviewModalSubmitBtn").onclick = function() {
-      const remarks = (document.getElementById("reviewModalRemarks").value || "").trim();
-      const processCategory = (document.getElementById("reviewModalProcessCategory").value || "").trim();
-      const errEl = document.getElementById("reviewModalRemarksError");
-      const inputEl = document.getElementById("reviewModalRemarks");
-      const processErrEl = document.getElementById("reviewModalProcessCategoryError");
-      const processInputEl = document.getElementById("reviewModalProcessCategory");
-      if (!remarks) {
-        errEl.style.display = "block";
-        inputEl.style.borderColor = "var(--danger)";
-        return;
-      }
-      if (!processCategory) {
-        processErrEl.style.display = "block";
-        processInputEl.style.borderColor = "var(--danger)";
-        return;
-      }
-      errEl.style.display = "none";
-      inputEl.style.borderColor = "";
-      processErrEl.style.display = "none";
-      processInputEl.style.borderColor = "";
-      if (!currentReviewViolation || !currentReviewViolation.image) return;
-      submitRemarks(currentReviewViolation.image, remarks, processCategory);
-      closeReviewModal();
-    };
-    document.getElementById("reviewModal").addEventListener("click", function(e) {
-      if (e.target.id === "reviewModal") closeReviewModal();
-    });
-
-    async function submitRemarks(imageBasename, remarks, processCategory) {
-      try {
-        const res = await fetch(API + "/api/notifications/submit_remarks", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify({ image: imageBasename, remarks: remarks, process_category: processCategory }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok && (data.error || "").toLowerCase().includes("remarks")) {
-          alert("Remarks are required.");
-          return;
-        }
-        if (!res.ok && (data.error || "").toLowerCase().includes("process")) {
-          alert("Process safety category is required.");
-          return;
-        }
-        await load();
-      } catch (e) { console.error(e); }
-    }
-
-    async function loadNotifications() {
-      try {
-        const res = await fetch(API + "/api/notifications", { credentials: "same-origin" });
-        if (res.status === 401) { window.location.href = "/login"; return; }
-        const data = await res.json();
-        renderNotifications(data.violations || [], data.unread_count ?? 0);
-      } catch (e) {
-        document.getElementById("notifList").innerHTML = "<div class='empty'>Could not load notifications.</div>";
-      }
-    }
-
     async function load() {
       try {
         const user = await loadUser();
@@ -1059,7 +819,6 @@
         const filtered = applyFilters();
         renderTable(filtered);
         buildCharts(filtered);
-        loadNotifications();
       } catch (e) {
         document.getElementById("violations-container").innerHTML =
           '<div class="empty">Could not load data. Is the dashboard server running? (python server.py)</div>';

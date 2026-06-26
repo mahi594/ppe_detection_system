@@ -20,24 +20,6 @@ def get_user_access():
     return access
 
 
-def get_user_locations():
-    """Legacy: None = all locations; else list of location names."""
-    access = get_user_access()
-    if not access:
-        return None
-    if access.get("full_access"):
-        return None
-    locs = access.get("allowed_location_names") or []
-    return list(locs)
-
-
-def current_username():
-    access = get_user_access()
-    if not access:
-        return ""
-    return (access.get("username") or access.get("email") or "").strip()
-
-
 def user_can_access_camera(camera_id):
     return camera_allowed(get_user_access(), camera_id)
 
@@ -110,10 +92,6 @@ def require_system_admin_page():
     if err is not None:
         return redirect(url_for("pages.dashboard_v2"))
     return None
-
-
-def require_admin_page():
-    return require_system_admin_page()
 
 
 def require_setup_page():
