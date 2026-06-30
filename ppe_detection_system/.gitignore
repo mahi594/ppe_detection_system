@@ -17,3 +17,9 @@ models/
 # OS/editor noise
 .DS_Store
 Thumbs.db
+.opencode/
+
+node_modules
+package.json
+bun.lock
+.gitignore

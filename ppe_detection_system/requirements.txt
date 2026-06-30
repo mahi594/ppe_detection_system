@@ -4,7 +4,9 @@ opencv-python
 numpy
 torch>=2.0.0
 requests
-flask
+fastapi
+uvicorn[standard]
+python-multipart
 huggingface_hub
 python-dotenv
 imageio-ffmpeg
