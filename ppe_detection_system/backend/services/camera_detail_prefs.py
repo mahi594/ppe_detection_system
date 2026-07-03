@@ -26,6 +26,12 @@ def _ensure_file():
 
 
 def _load():
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        with _lock:
+            return pg_stores.read_camera_detail_prefs()
     with _lock:
         _ensure_file()
         try:
@@ -37,6 +43,13 @@ def _load():
 
 
 def _save(data):
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        with _lock:
+            pg_stores.write_camera_detail_prefs(data)
+        return
     with _lock:
         _ensure_file()
         with open(PREFS_JSON, "w", encoding="utf-8") as f:

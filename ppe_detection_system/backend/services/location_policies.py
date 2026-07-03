@@ -23,6 +23,12 @@ def _ensure_file():
 
 
 def _load():
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        with _lock:
+            return pg_stores.read_locations()
     with _lock:
         _ensure_file()
         try:
@@ -36,6 +42,13 @@ def _load():
 
 
 def _save(data):
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        with _lock:
+            pg_stores.write_locations(data)
+        return
     with _lock:
         _ensure_file()
         with open(LOCATIONS_JSON, "w") as f:

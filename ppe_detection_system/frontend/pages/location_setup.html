@@ -142,7 +142,6 @@
     <aside class="sidebar">
       <div class="brand">
         <h1>SafeBuild Dashboard</h1>
-        <p>PPE Monitoring Console</p>
       </div>
       <nav id="appSidebarNav"></nav>
     </aside>
@@ -152,15 +151,12 @@
         <h2>Location &amp; Area Setup</h2>
         <div id="userMenuRoot"></div>
       </div>
-      <p class="intro">
-        Define each site location once, then add zone names under it (no violation type here).
-        In <strong>Camera Setup</strong>, pick the location zone and choose the violation type for that camera.
-      </p>
+      <p class="intro">Define site locations and zone names. Set violation rules per camera in Camera Setup.</p>
 
       <div class="card">
         <div class="card-head">
           <h3>Locations</h3>
-          <button type="button" class="btn btn-primary" id="addLocationBtn">+ Add location</button>
+          <button type="button" class="btn btn-primary with-icon" id="addLocationBtn" data-icon="plus">Add location</button>
         </div>
         <div id="locationsList"><div class="empty">Loading…</div></div>
       </div>
@@ -176,7 +172,7 @@
         <label>Location name</label>
         <input type="text" id="locationName" placeholder="e.g. main gate">
       </div>
-      <button type="button" class="btn btn-primary" id="saveLocationBtn">Save</button>
+      <button type="button" class="btn btn-primary with-icon" id="saveLocationBtn" data-icon="save">Save</button>
     </div>
   </div>
 
@@ -185,7 +181,7 @@
       <button type="button" class="modal-close" id="closeAreasListModal">&times;</button>
       <h3 id="areasListModalTitle">Areas</h3>
       <p style="margin: 0 0 0.75rem;">
-        <button type="button" class="btn btn-primary" id="addLocationAreaBtn">+ Add area</button>
+        <button type="button" class="btn btn-primary with-icon" id="addLocationAreaBtn" data-icon="plus">Add area</button>
       </p>
       <div id="areasListContent"><div class="empty">No areas.</div></div>
     </div>
@@ -201,7 +197,7 @@
         <label>Zone name</label>
         <input type="text" id="locationAreaName" placeholder="e.g. Entry zone">
       </div>
-      <button type="button" class="btn btn-primary" id="saveLocationAreaBtn">Save</button>
+      <button type="button" class="btn btn-primary with-icon" id="saveLocationAreaBtn" data-icon="save">Save</button>
     </div>
   </div>
 

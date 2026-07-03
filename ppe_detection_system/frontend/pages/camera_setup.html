@@ -62,6 +62,14 @@
     .shape-tool-btn { background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.32rem 0.55rem; font-size:0.78rem; cursor:pointer; color:var(--text); }
     .shape-tool-btn:hover { border-color:var(--accent); }
     .shape-tool-btn.active { border-color:var(--accent); background:rgba(0,212,170,0.12); color:var(--accent); }
+    .zone-area-rules-bar { margin:0.5rem 0 0.2rem; padding:0.55rem 0.6rem; border:1px solid var(--border); border-radius:8px; background:#111820; }
+    .zone-picker-row, .zone-rules-row { display:flex; flex-wrap:wrap; align-items:center; gap:0.4rem; }
+    .zone-rules-row { margin-top:0.5rem; }
+    .zone-picker-chips { display:flex; flex-wrap:wrap; gap:0.35rem; }
+    .zone-pick-chip { background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.3rem 0.6rem; font-size:0.78rem; cursor:pointer; color:var(--text); display:inline-flex; align-items:center; gap:0.35rem; }
+    .zone-pick-chip:hover { border-color:var(--accent); }
+    .zone-pick-chip.active { border-color:var(--accent); background:rgba(0,212,170,0.14); color:var(--accent); font-weight:600; }
+    .zone-pick-chip .zone-pick-dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
     .zone-preview-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:0.5rem; margin-top:0.45rem; }
     .zone-zoom-status { font-size:0.78rem; color:var(--muted); flex:1; min-width:12rem; }
     .zone-zoom-status.is-on { color:var(--accent); }
@@ -98,7 +106,7 @@
 <body>
   <div class="app">
     <aside class="sidebar">
-      <div class="brand"><h1>SafeBuild Dashboard</h1><p>PPE Monitoring Console</p></div>
+      <div class="brand"><h1>SafeBuild Dashboard</h1></div>
       <nav id="appSidebarNav"></nav>
     </aside>
     <main class="main">
@@ -106,13 +114,9 @@
         <h2>Camera Management</h2>
         <div id="userMenuRoot"></div>
       </div>
-      <p class="intro">
-        Hierarchy: <strong>Location → Zone → Camera</strong>. Cameras are created inside a zone.
-        RTSP/video source, detection frame (ROI), violation rule, and email alerts are configured per camera when you open it.
-        Define locations and zone names in <a href="/location-setup">Location Setup</a> first.
-      </p>
+      <p class="intro">Add cameras under each location zone. Open a camera to set video source, detection zones, and alerts.</p>
       <div style="margin-bottom:0.75rem;">
-        <button type="button" class="btn" id="clearAllCameraDetailBtn">Clear ALL camera details</button>
+        <button type="button" class="btn with-icon" id="clearAllCameraDetailBtn" data-icon="clear">Clear ALL camera details</button>
       </div>
       <div id="hierarchyRoot"><div class="empty">Loading…</div></div>
     </main>
@@ -140,8 +144,8 @@
         <span class="zone-fullscreen-sub" id="zoneFullscreenSubtitle">Draw shapes on the captured frame</span>
       </div>
       <div class="zone-fullscreen-actions">
-        <button type="button" class="btn" id="btnCloseZoneFullscreen">← Back</button>
-        <button type="button" class="btn btn-primary" id="btnFullscreenSaveZones">Save configuration</button>
+        <button type="button" class="btn with-icon" id="btnCloseZoneFullscreen" data-icon="back">Back</button>
+        <button type="button" class="btn btn-primary with-icon" id="btnFullscreenSaveZones" data-icon="save">Save configuration</button>
       </div>
     </div>
     <div class="zone-fullscreen-main">
@@ -166,7 +170,17 @@
         <div class="shape-tool-bar zone-fs-shape-bar">
           <span class="shape-tool-label">Shape:</span>
         </div>
-        <p class="field-hint shape-tool-hint">Draw on the frame. Click <strong>New zone</strong> before each additional shape.</p>
+        <div class="zone-area-rules-bar">
+          <div class="zone-picker-row">
+            <span class="shape-tool-label">Select zone:</span>
+            <div class="zone-picker-chips"></div>
+          </div>
+          <div class="zone-rules-row">
+            <span class="shape-tool-label zone-rules-label">Violation types:</span>
+            <div class="zone-area-rules-checks rule-check-grid"></div>
+          </div>
+        </div>
+        <p class="field-hint shape-tool-hint">Draw a shape, click <strong>New zone</strong> for each additional zone, then pick a zone above and set its violation types.</p>
       </div>
     </div>
   </div>
@@ -247,6 +261,32 @@
     function readSelectedRules(panel) {
       const checked = [...panel.querySelectorAll(".detailRuleCheck:checked")].map(el => el.value);
       return checked.length ? checked : ["ppe"];
+    }
+
+    function normalizeAreaRules(rules, fallback) {
+      const fb = (fallback && fallback.length) ? fallback : ["ppe"];
+      if (!Array.isArray(rules) || !rules.length) return fb.slice();
+      const out = rules.filter(r => SELECTABLE_RULES.includes(r));
+      return out.length ? out : fb.slice();
+    }
+
+    function defaultAreaRules() {
+      const panel = document.getElementById("cameraDetailPanel");
+      if (panel) return readSelectedRules(panel);
+      if (currentZoneCamera) return normalizeCameraRules(currentZoneCamera);
+      return ["ppe"];
+    }
+
+    function areaRuleCheckboxGroup(selectedRules, className) {
+      const selected = new Set(normalizeAreaRules(selectedRules));
+      const types = (ruleTypes.length ? ruleTypes : [
+        { id: "ppe", label: "PPE violation" },
+        { id: "person_detected", label: "Person in restricted area" },
+        { id: "vehicle_detected", label: "Vehicle detected" },
+      ]).filter(r => SELECTABLE_RULES.includes(r.id));
+      return types.map(r =>
+        `<label class="rule-check"><input type="checkbox" class="${className}" value="${esc(r.id)}"${selected.has(r.id) ? " checked" : ""}> ${esc(r.label)}</label>`
+      ).join("");
     }
 
     function ruleOptions(selected) {
@@ -403,7 +443,26 @@
     }
 
     function getAreasForSave() {
+      syncActiveAreaRulesFromOpenEditors();
       return getAreasFromEditor();
+    }
+
+    function syncActiveAreaRulesFromOpenEditors() {
+      const active = activeArea();
+      if (!active) return;
+      const fs = document.getElementById("zoneFullscreenEditor");
+      const root = (zoneFullscreenOpen && fs) ? fs : inlineEditorPanel;
+      if (!root) return;
+      const wrap = root.querySelector(".zone-area-rules-checks");
+      if (!wrap) return;
+      const checks = wrap.querySelectorAll(".zoneAreaRuleCheck");
+      if (!checks.length) return;
+      // Only trust the visible checkboxes if they actually belong to the active
+      // area. activeId can change (e.g. clicking a zone on the video) before the
+      // checkboxes are rebuilt, and reading them here would otherwise copy the
+      // previously shown area's rules onto the newly selected area.
+      if (wrap.dataset.areaId !== active.id) return;
+      active.rules = readAreaRulesFromRoot(root);
     }
 
     function areaUnionBBox(areas) {
@@ -466,13 +525,21 @@
       };
     }
 
+    function nextAreaName() {
+      const used = new Set((polygonEditor.areas || []).map(a => (a.name || "").trim()));
+      let n = 1;
+      while (used.has("Area " + n)) n++;
+      return "Area " + n;
+    }
+
     function commitNewArea(points, opts = {}) {
       const pts = (points || []).map(p => clampPt(p.x, p.y));
       if (pts.length < 3) return;
       if (opts.recordHistory !== false) pushHistory();
       const area = {
         id: newAreaId(),
-        name: "Area " + (polygonEditor.areas.length + 1),
+        name: nextAreaName(),
+        rules: defaultAreaRules(),
         points: pts,
       };
       polygonEditor.areas.push(area);
@@ -506,6 +573,7 @@
       return {
         id: newAreaId(),
         name: "Area 1",
+        rules: defaultAreaRules(),
         points: [
           { x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 },
         ],
@@ -526,12 +594,50 @@
       };
     }
 
+    function rulesFromStoredArea(area) {
+      if (Array.isArray(area?.rules) && area.rules.length) {
+        return normalizeAreaRules(area.rules, ["ppe"]);
+      }
+      const legacyRule = (area?.rule || "").trim();
+      if (legacyRule && SELECTABLE_RULES.includes(legacyRule)) {
+        return [legacyRule];
+      }
+      return ["ppe"];
+    }
+
+    function resetAreaRulesUi() {
+      document.querySelectorAll(".zone-area-rules-checks").forEach(w => { w.dataset.areaId = ""; });
+    }
+
+    function applyEditorAreasFromStorage(areas) {
+      const loaded = normalizeLoadedAreas(areas);
+      if (!loaded.length) return false;
+      polygonEditor.areas = loaded;
+      if (!loaded.some(a => a.id === polygonEditor.activeId)) {
+        polygonEditor.activeId = loaded[0].id;
+      }
+      resetAreaRulesUi();
+      renderAllEditors();
+      return true;
+    }
+
     function normalizeLoadedAreas(areas) {
-      return (areas || []).map((a, i) => ({
-        id: a.id || newAreaId(),
-        name: a.name || ("Area " + (i + 1)),
-        points: (a.points || []).map(p => clampPt(p.x, p.y)),
-      })).filter(a => (a.points || []).length >= 3);
+      const used = new Set();
+      return (areas || []).map((a, i) => {
+        let name = (a.name || "").trim() || ("Area " + (i + 1));
+        if (used.has(name)) {
+          let n = i + 1;
+          while (used.has("Area " + n)) n++;
+          name = "Area " + n;
+        }
+        used.add(name);
+        return {
+          id: a.id || newAreaId(),
+          name,
+          rules: rulesFromStoredArea(a).slice(),
+          points: (a.points || []).map(p => clampPt(p.x, p.y)),
+        };
+      }).filter(a => (a.points || []).length >= 3);
     }
 
     function loadZonesForCamera(cam) {
@@ -574,6 +680,7 @@
       return polygonEditor.areas.map((a, i) => ({
         id: a.id,
         name: a.name || ("Area " + (i + 1)),
+        rules: normalizeAreaRules(a.rules, ["ppe"]),
         points: (a.points || []).map(p => clampPt(p.x, p.y)),
       })).filter(a => a.points.length >= 3);
     }
@@ -701,6 +808,84 @@
       syncShapeToolUI(root);
       updateAreaStatus(root);
       updateUndoBtn(root);
+      renderAreaRules(root);
+    }
+
+    function readAreaRulesFromRoot(root) {
+      const checked = [...(root || document).querySelectorAll(".zoneAreaRuleCheck:checked")].map(el => el.value);
+      return checked.length ? checked : ["ppe"];
+    }
+
+    const ZONE_PICKER_COLORS = ["#00d4aa", "#5b9cff", "#f59e0b", "#f472b6", "#a78bfa"];
+    const RULE_SHORT = { ppe: "PPE", person_detected: "Person", vehicle_detected: "Vehicle" };
+
+    function renderAreaRules(root) {
+      const wrap = root?.querySelector(".zone-area-rules-checks");
+      if (!wrap) return;
+      const chips = root.querySelector(".zone-picker-chips");
+      const areas = polygonEditor.areas || [];
+
+      if (chips) {
+        if (!areas.length) {
+          chips.innerHTML = '<span class="field-hint" style="margin:0">Draw a zone first.</span>';
+        } else {
+          chips.innerHTML = areas.map((a, i) => {
+            const color = ZONE_PICKER_COLORS[i % ZONE_PICKER_COLORS.length];
+            const isActive = a.id === polygonEditor.activeId;
+            const rs = normalizeAreaRules(a.rules).map(r => RULE_SHORT[r] || r).join(", ");
+            return `<button type="button" class="zone-pick-chip${isActive ? " active" : ""}" data-area-id="${esc(a.id)}">
+              <span class="zone-pick-dot" style="background:${color}"></span>${esc(a.name || ("Area " + (i + 1)))}
+              <small style="opacity:0.7">(${esc(rs)})</small>
+            </button>`;
+          }).join("");
+          chips.querySelectorAll(".zone-pick-chip").forEach(btn => {
+            btn.addEventListener("click", () => {
+              syncActiveAreaRulesFromOpenEditors();
+              polygonEditor.activeId = btn.getAttribute("data-area-id");
+              polygonEditor.drawing = null;
+              polygonEditor.drag = null;
+              renderAllEditors();
+            });
+          });
+        }
+      }
+
+      let dbg = root.querySelector(".zone-rules-debug");
+      if (dbg) dbg.remove();
+
+      const active = activeArea();
+      const label = root.querySelector(".zone-rules-label");
+      if (!active) {
+        wrap.innerHTML = '<span class="field-hint" style="margin:0">Select a zone to set violation types.</span>';
+        wrap.dataset.areaId = "";
+        if (label) label.textContent = "Violation types:";
+        return;
+      }
+      if (label) label.textContent = `Violation types for ${active.name || "zone"}:`;
+      // Only (re)build the checkboxes when the selected zone actually changes.
+      // Rebuilding on every render would destroy the input the user is clicking and
+      // lose the selection, which caused rules to appear to copy across zones.
+      if (wrap.dataset.areaId === active.id && wrap.querySelector(".zoneAreaRuleCheck")) {
+        return;
+      }
+      wrap.dataset.areaId = active.id;
+      wrap.innerHTML = areaRuleCheckboxGroup(active.rules, "zoneAreaRuleCheck");
+      wrap.querySelectorAll(".zoneAreaRuleCheck").forEach(el => {
+        el.addEventListener("change", () => {
+          const target = polygonEditor.areas.find(a => a.id === wrap.dataset.areaId);
+          if (target) {
+            target.rules = readAreaRulesFromRoot(root);
+            const chip = root.querySelector(`.zone-pick-chip[data-area-id="${cssEscapeId(target.id)}"] small`);
+            if (chip) {
+              chip.textContent = "(" + normalizeAreaRules(target.rules).map(r => RULE_SHORT[r] || r).join(", ") + ")";
+            }
+          }
+        });
+      });
+    }
+
+    function cssEscapeId(id) {
+      return String(id).replace(/["\\]/g, "\\$&");
     }
 
     function renderAllEditors() {
@@ -744,7 +929,9 @@
       );
     }
 
-    function polygonEditorMouseUp() {
+    function polygonEditorMouseUp(e) {
+      if (e && e.target && e.target.closest && e.target.closest(".zone-area-rules-bar")) return;
+      if (!polygonEditor.drag && !polygonEditor.drawing) return;
       if (polygonEditor.drag?.type === "shape-rect" && polygonEditor.drawing?.mode === "rectangle") {
         const d = polygonEditor.drawing;
         if (d.start && d.current) {
@@ -891,6 +1078,7 @@
             const pt = normFromEvent(e);
             if (pointInPolygon(pt.x, pt.y, area.points)) {
               pushHistory();
+              syncActiveAreaRulesFromOpenEditors();
               polygonEditor.activeId = area.id;
               polygonEditor.drag = { type: "move", areaId: area.id, start: pt, orig: area.points.map(p => ({ ...p })) };
               e.preventDefault();
@@ -961,6 +1149,7 @@
         }
         if (hitArea) {
           pushHistory();
+          syncActiveAreaRulesFromOpenEditors();
           polygonEditor.activeId = hitArea.id;
           polygonEditor.addingNew = false;
           polygonEditor.drag = { type: "move", areaId: hitArea.id, start: pt, orig: hitArea.points.map(p => ({ ...p })) };
@@ -1020,6 +1209,7 @@
       polygonEditor.undoStack = [];
       polygonEditor.shapeTool = "custom";
       polygonEditor.addingNew = false;
+      resetAreaRulesUi();
 
       const video = panel.querySelector("#detailPreviewVideo");
       const captureImg = panel.querySelector("#detailPreviewCapture");
@@ -1153,8 +1343,16 @@
     }
 
     async function openZoneFullscreen(cam) {
-      zoneFullscreenCam = cam || currentZoneCamera;
-      if (!zoneFullscreenCam) return;
+      const base = cam || currentZoneCamera;
+      if (!base) return;
+      const fresh = await fetchCameraZones(base);
+      zoneFullscreenCam = fresh;
+      currentZoneCamera = fresh;
+      polygonEditor.areas = loadZonesForCamera(fresh);
+      polygonEditor.activeId = polygonEditor.areas[0]?.id || null;
+      polygonEditor.drawing = null;
+      polygonEditor.drag = null;
+      resetAreaRulesUi();
       zoneFullscreenOpen = true;
       const modal = document.getElementById("zoneFullscreenModal");
       document.getElementById("zoneFullscreenTitle").textContent = zoneFullscreenCam.name || zoneFullscreenCam.id || "Detection zones";
@@ -1185,6 +1383,12 @@
         ).join("");
       }
       bindPolygonEditor(block);
+      const rulesBar = block.querySelector(".zone-area-rules-bar");
+      if (rulesBar) {
+        ["mousedown", "mouseup", "click"].forEach(evt =>
+          rulesBar.addEventListener(evt, e => e.stopPropagation())
+        );
+      }
       document.getElementById("btnCloseZoneFullscreen")?.addEventListener("click", closeZoneFullscreen);
       document.getElementById("btnFullscreenSaveZones")?.addEventListener("click", async () => {
         if (zoneFullscreenCam) await saveCameraConfig(zoneFullscreenCam);
@@ -1368,9 +1572,9 @@
           <div>
             <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
               <div class="form-field">
-              <label>Violation types (this camera)</label>
+              <label>Violation types (default for new zones)</label>
               <div class="rule-check-grid">${ruleCheckboxGroup(rules)}</div>
-              <p class="field-hint">Select one or more. Snapshots only inside your drawn detection zone(s).</p>
+              <p class="field-hint">Defaults for new zones. Set types per zone in the zone editor.</p>
               </div>
             <div class="form-field">
               <label><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
@@ -1502,6 +1706,7 @@
         zone_rule: (result.assignment?.rules && result.assignment.rules[0]) || rule,
         zones_saved: true,
       });
+      applyEditorAreasFromStorage(savedAreas);
       const n = savedAreas.length;
       const msg = isFullFrameAreas(savedAreas)
         ? "Saved. Detection will use the full camera frame."

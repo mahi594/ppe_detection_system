@@ -202,7 +202,6 @@
     <aside class="sidebar">
       <div class="brand">
         <h1>SafeBuild Dashboard</h1>
-        <p>PPE Monitoring Console</p>
       </div>
       <nav id="appSidebarNav"></nav>
     </aside>
@@ -212,16 +211,12 @@
         <h2>User Assignment</h2>
         <div id="userMenuRoot"></div>
       </div>
-      <p class="intro">
-        Assign each user a role and scope. The same email can be used for multiple assignments (add another
-        row with the same email for a different place), or select multiple locations, zones, or cameras in one
-        row. On login, all matching assignments are combined.
-      </p>
+      <p class="intro">Assign roles and access scope. One email can have multiple role rows.</p>
 
       <div class="card">
         <div class="card-head">
           <h3>Users</h3>
-          <button type="button" class="btn btn-primary" id="addUserBtn">+ Add user</button>
+          <button type="button" class="btn btn-primary with-icon" id="addUserBtn" data-icon="plus">Add user</button>
         </div>
         <div id="usersTable"><div class="empty">Loading…</div></div>
       </div>
@@ -262,7 +257,7 @@
       <div class="form-row" id="activeRow">
         <label class="checkbox-row"><input type="checkbox" id="userActive" checked> Active</label>
       </div>
-      <button type="button" class="btn btn-primary" id="saveUserBtn">Save</button>
+      <button type="button" class="btn btn-primary with-icon" id="saveUserBtn" data-icon="save">Save</button>
     </div>
   </div>
 

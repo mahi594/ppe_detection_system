@@ -18,6 +18,11 @@ def _default_data():
 
 
 def _load():
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        return pg_stores.read_alert_escalations()
     if not os.path.isfile(ESCALATIONS_JSON):
         return _default_data()
     try:
@@ -33,6 +38,12 @@ def _load():
 
 
 def _save(data):
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        pg_stores.write_alert_escalations(data)
+        return
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = ESCALATIONS_JSON + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

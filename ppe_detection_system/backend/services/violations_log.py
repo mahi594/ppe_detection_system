@@ -52,10 +52,9 @@ PROCESS_CATEGORY_LABELS = {
 
 
 def _get_connection():
-    conn = sqlite3.connect(VIOLATIONS_DB, timeout=30)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    return conn
+    from db.compat import violations_connection
+
+    return violations_connection()
 
 
 def normalize_process_category(value):
@@ -66,6 +65,10 @@ def normalize_process_category(value):
 
 
 def _init_db(conn):
+    from db.connection import postgres_enabled
+
+    if postgres_enabled():
+        return
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS violations (
@@ -93,6 +96,10 @@ def _init_db(conn):
 
 
 def _ensure_columns(conn):
+    from db.connection import postgres_enabled
+
+    if postgres_enabled():
+        return
     columns = {
         row["name"] for row in conn.execute("PRAGMA table_info(violations)").fetchall()
     }
@@ -429,6 +436,10 @@ def backfill_violation_metadata():
 
 
 def _ensure_db():
+    from db.connection import postgres_enabled
+
+    if postgres_enabled():
+        return
     os.makedirs(VIOLATIONS_DIR, exist_ok=True)
     with _get_connection() as conn:
         _init_db(conn)
@@ -523,8 +534,19 @@ def _location_from_violation_filename(name):
     return " ".join(loc_parts)
 
 
+def _sql_flag(value):
+    """SQLite stores flags as 0/1; Postgres uses BOOLEAN."""
+    from db.connection import postgres_enabled
+
+    return bool(value) if postgres_enabled() else int(bool(value))
+
+
 def sync_violations_from_disk():
     """Import violation images/clips saved on disk into the SQLite database."""
+    from db.connection import postgres_enabled
+
+    if postgres_enabled():
+        return {"imported": 0, "updated": 0}
     with _lock:
         _ensure_db()
         imported = 0
@@ -976,6 +998,21 @@ def _normalize_violation_id_query(raw):
     return upper
 
 
+def _handle_violation_insert_conflict(conn, row_vals, image_basename):
+    conn.execute(
+        """
+        UPDATE violations
+        SET datetime = ?, no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
+            person_detected = ?, vehicle_detected = ?, location = ?, camera_id = ?,
+            camera_name = ?, zone_name = ?, area_rule = ?, clip = ?,
+            process_category = ?, image_blob = ?, image_mime = ?, violation_summary = ?,
+            image_raw = ?, image_raw_blob = ?
+        WHERE image = ?
+        """,
+        row_vals + (image_basename,),
+    )
+
+
 def add_violation(
     datetime_str,
     image_basename,
@@ -1020,12 +1057,12 @@ def add_violation(
             new_area_rule = (area_rule or "").strip().lower()
             row_vals = (
                 datetime_str,
-                int(bool(no_helmet)),
-                int(bool(no_vest)),
-                int(bool(no_glasses)),
-                int(bool(no_mask)),
-                int(bool(person_detected)),
-                int(bool(vehicle_detected)),
+                _sql_flag(no_helmet),
+                _sql_flag(no_vest),
+                _sql_flag(no_glasses),
+                _sql_flag(no_mask),
+                _sql_flag(person_detected),
+                _sql_flag(vehicle_detected),
                 new_location,
                 new_camera_id,
                 new_camera_name,
@@ -1099,19 +1136,17 @@ def add_violation(
                         """,
                         (vid, datetime_str, image_basename) + row_vals[1:],
                     )
-                except sqlite3.IntegrityError:
-                    conn.execute(
-                        """
-                        UPDATE violations
-                        SET datetime = ?, no_helmet = ?, no_vest = ?, no_glasses = ?, no_mask = ?,
-                            person_detected = ?, vehicle_detected = ?, location = ?, camera_id = ?,
-                            camera_name = ?, zone_name = ?, area_rule = ?, clip = ?,
-                            process_category = ?, image_blob = ?, image_mime = ?, violation_summary = ?,
-                            image_raw = ?, image_raw_blob = ?
-                        WHERE image = ?
-                        """,
-                        row_vals + (image_basename,),
-                    )
+                except (sqlite3.IntegrityError, Exception) as exc:
+                    from db.connection import postgres_enabled
+
+                    if postgres_enabled():
+                        from psycopg.errors import UniqueViolation
+
+                        if not isinstance(exc, UniqueViolation):
+                            raise
+                    elif not isinstance(exc, sqlite3.IntegrityError):
+                        raise
+                    _handle_violation_insert_conflict(conn, row_vals, image_basename)
             conn.commit()
 
 

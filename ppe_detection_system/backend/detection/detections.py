@@ -86,18 +86,15 @@ def frame_has_vehicle_in_areas(results, areas, frame_w, frame_h):
     """True when a vehicle/machinery detection center lies in a vehicle_detected zone."""
     if not areas:
         return False
-    vehicle_areas = [
-        a for a in areas
-        if (a.get("rule") or "").strip().lower() == "vehicle_detected"
-    ]
-    if not vehicle_areas:
-        return False
+    from detection.zones import _iter_polygons, _polygon_rules
+
     for vehicle in get_vehicle_detections(results):
         box = vehicle["box"]
-        for area in vehicle_areas:
-            polygons = area.get("detection_areas") or []
-            if polygons:
-                if box_center_in_polygons(box, polygons, frame_w, frame_h):
+        for poly, area in _iter_polygons(areas):
+            if "vehicle_detected" not in _polygon_rules(poly, area):
+                continue
+            if poly is not None:
+                if box_center_in_polygons(box, [poly], frame_w, frame_h):
                     return True
             else:
                 bounds = area.get("bounds") or [0, 0, 1, 1]

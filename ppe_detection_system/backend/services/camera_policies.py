@@ -66,11 +66,22 @@ def _ensure_file():
 
 
 def _persist(data):
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        pg_stores.write_camera_policies(data)
+        return
     with open(POLICIES_JSON, "w") as f:
         json.dump(data, f, indent=2)
 
 
 def _read_policies_unlocked():
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        return pg_stores.read_camera_policies()
     _ensure_file()
     try:
         with open(POLICIES_JSON, "r") as f:
@@ -128,7 +139,11 @@ def _apply_zone_assignment_to_data(data, camera_id, location_area_id, rule="ppe"
     rules = normalize_camera_rules(rules, rule)
     rule = rules[0] if rules else "ppe"
     incoming = detection_areas
-    areas = normalize_detection_areas(incoming, bounds=None if incoming is not None else bounds)
+    areas = normalize_detection_areas(
+        incoming,
+        bounds=None if incoming is not None else bounds,
+        default_rules=rules,
+    )
     if incoming is not None and len(incoming) > 0 and not areas:
         raise ValueError("Each detection zone needs at least 3 points.")
     derived_bounds = union_bounds_normalized(areas) if areas else normalize_bounds(bounds)

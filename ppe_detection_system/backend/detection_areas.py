@@ -6,6 +6,28 @@ from bounds import normalize_bounds
 
 log = logging.getLogger(__name__)
 
+SELECTABLE_POLYGON_RULES = frozenset({"ppe", "person_detected", "vehicle_detected"})
+
+
+def normalize_polygon_rules(rules=None, rule=None, default_rules=None):
+    """Return ordered list of enabled violation rule ids for a detection polygon."""
+    out = []
+    if rules is not None:
+        for r in rules:
+            rid = (r or "").strip().lower()
+            if rid in SELECTABLE_POLYGON_RULES and rid not in out:
+                out.append(rid)
+    if not out and rule:
+        legacy = (rule or "").strip().lower()
+        if legacy in SELECTABLE_POLYGON_RULES:
+            out = [legacy]
+    if not out and default_rules:
+        for r in default_rules:
+            rid = (r or "").strip().lower()
+            if rid in SELECTABLE_POLYGON_RULES and rid not in out:
+                out.append(rid)
+    return out or ["ppe"]
+
 
 def bounds_to_polygon_pct(bounds):
     """Convert normalized rectangle bounds to four corner points (0–100 %)."""
@@ -26,7 +48,7 @@ def normalize_point(point):
     }
 
 
-def normalize_detection_area(area, index=0):
+def normalize_detection_area(area, index=0, default_rules=None):
     if not area:
         return None
     aid = (area.get("id") or f"area_{uuid.uuid4().hex[:8]}").strip()
@@ -38,14 +60,19 @@ def normalize_detection_area(area, index=0):
     ]
     if len(points) < 3:
         return None
-    return {"id": aid, "name": name, "points": points}
+    rules = normalize_polygon_rules(
+        area.get("rules"),
+        area.get("rule"),
+        default_rules,
+    )
+    return {"id": aid, "name": name, "points": points, "rules": rules}
 
 
-def normalize_detection_areas(areas=None, bounds=None):
+def normalize_detection_areas(areas=None, bounds=None, default_rules=None):
     """Return validated polygon list; fall back to bounds rectangle when empty."""
     result = []
     for i, area in enumerate(areas or []):
-        norm = normalize_detection_area(area, i)
+        norm = normalize_detection_area(area, i, default_rules=default_rules)
         if norm:
             result.append(norm)
     if not result and bounds is not None:
@@ -53,6 +80,7 @@ def normalize_detection_areas(areas=None, bounds=None):
             "id": "area_default",
             "name": "Area 1",
             "points": bounds_to_polygon_pct(bounds),
+            "rules": normalize_polygon_rules(None, None, default_rules),
         })
     return result
 
@@ -110,7 +138,13 @@ def stored_detection_areas(assign):
     """Polygons saved by the user in Camera Setup (empty when only defaults exist)."""
     if not infer_zones_saved(assign):
         return []
-    return normalize_detection_areas(assign.get("detection_areas") or [], bounds=None)
+    rule = (assign.get("rule") or "ppe").strip() or "ppe"
+    camera_rules = normalize_polygon_rules(assign.get("rules"), rule, None)
+    return normalize_detection_areas(
+        assign.get("detection_areas") or [],
+        bounds=None,
+        default_rules=camera_rules,
+    )
 
 
 def runtime_detection_areas(assign):
@@ -122,12 +156,13 @@ def runtime_detection_areas(assign):
 def assignment_from_storage(assign):
     """Normalize camera zone assignment with detection_areas + derived bounds."""
     rule = (assign.get("rule") or "ppe").strip() or "ppe"
+    camera_rules = normalize_polygon_rules(assign.get("rules"), rule, None)
     bounds = normalize_bounds(assign.get("bounds"))
     raw_areas = assign.get("detection_areas")
     if raw_areas is not None:
-        areas = normalize_detection_areas(raw_areas, bounds=None)
+        areas = normalize_detection_areas(raw_areas, bounds=None, default_rules=camera_rules)
     else:
-        areas = normalize_detection_areas(None, bounds=bounds)
+        areas = normalize_detection_areas(None, bounds=bounds, default_rules=camera_rules)
     if areas:
         bounds = union_bounds_normalized(areas)
     return {

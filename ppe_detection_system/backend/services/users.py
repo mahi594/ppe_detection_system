@@ -82,6 +82,12 @@ def _migrate_user_record(u):
 
 
 def _read_data():
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        with _lock:
+            return pg_stores.read_users()
     with _lock:
         os.makedirs(os.path.dirname(USERS_JSON), exist_ok=True)
         if not os.path.exists(USERS_JSON):
@@ -105,6 +111,13 @@ def _read_data():
 
 
 def _write_data(data):
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        with _lock:
+            pg_stores.write_users(data)
+        return
     with _lock:
         os.makedirs(os.path.dirname(USERS_JSON), exist_ok=True)
         with open(USERS_JSON, "w", encoding="utf-8") as f:

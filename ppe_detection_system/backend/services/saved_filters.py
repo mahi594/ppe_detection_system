@@ -36,6 +36,11 @@ def _default_data():
 
 
 def _load():
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        return pg_stores.read_saved_filters()
     if not os.path.isfile(SAVED_FILTERS_JSON):
         return _default_data()
     try:
@@ -51,6 +56,12 @@ def _load():
 
 
 def _save(data):
+    from db.connection import postgres_enabled
+    from db import pg_stores
+
+    if postgres_enabled():
+        pg_stores.write_saved_filters(data)
+        return
     os.makedirs(DATA_DIR, exist_ok=True)
     tmp = SAVED_FILTERS_JSON + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

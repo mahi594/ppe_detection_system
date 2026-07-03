@@ -89,6 +89,8 @@ from detection.zones import (
     format_violation_area_names,
     get_enabled_rules_from_areas,
     get_monitored_zone_persons,
+    get_persons_for_rule,
+    get_polygon_for_box,
 )
 from detection.tracking import (
     refresh_reported_persons,
@@ -589,14 +591,20 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 person_detected_history.append(False)
             else:
                 if "person_detected" in enabled_rules:
-                    person_detected_history.append(True)
+                    pd_persons = get_persons_for_rule(
+                        roi_persons, camera_areas, zone_w, zone_h, "person_detected"
+                    )
+                    person_detected_history.append(bool(pd_persons))
                     pd_hits = sum(1 for x in person_detected_history if x)
                     person_detected = pd_hits >= HELMET_CONFIRM_REQUIRED_FRAMES
                 else:
                     person_detected_history.append(False)
 
                 if "ppe" in enabled_rules:
-                    zone_persons = list(roi_persons)
+                    ppe_persons = get_persons_for_rule(
+                        roi_persons, camera_areas, zone_w, zone_h, "ppe"
+                    )
+                    zone_persons = list(ppe_persons)
                     no_helmet, no_vest, no_glasses, no_mask, zone_violators, _ = (
                         get_zone_ppe_violations(zone_persons, frame_detections, detect_frame)
                     )
@@ -847,8 +855,22 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     )
                     save_area_rule = ""
                     if camera_areas:
-                        if len(camera_areas) == 1:
-                            zone_label = (camera_areas[0].get("name") or "").strip()
+                        primary_box = None
+                        if vehicle_detected:
+                            pv = get_primary_vehicle_detection(results)
+                            primary_box = pv.get("box") if pv else None
+                        elif primary_person:
+                            primary_box = primary_person.get("box")
+                        poly, parent = get_polygon_for_box(
+                            primary_box,
+                            camera_areas,
+                            zone_w,
+                            zone_h,
+                        )
+                        if poly:
+                            save_zone_name = (poly.get("name") or save_zone_name or "").strip() or save_zone_name
+                        elif parent and len(camera_areas) == 1:
+                            zone_label = (parent.get("name") or "").strip()
                             if zone_label:
                                 save_zone_name = zone_label
                         if vehicle_detected:

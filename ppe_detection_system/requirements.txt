@@ -10,3 +10,4 @@ python-multipart
 huggingface_hub
 python-dotenv
 imageio-ffmpeg
+psycopg[binary]>=3.1

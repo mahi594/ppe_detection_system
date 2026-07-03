@@ -16,6 +16,22 @@ from services.alert_escalation_store import (
 )
 from services.alert_recipients import recipients_for_violation
 
+_shutdown = threading.Event()
+
+
+def request_shutdown():
+    """Signal background escalation threads to stop (called on server shutdown)."""
+    _shutdown.set()
+
+
+def _interruptible_sleep(seconds):
+    """Sleep in short slices so Ctrl+C / server shutdown is not blocked for minutes."""
+    remaining = max(0.0, float(seconds))
+    while remaining > 0 and not _shutdown.is_set():
+        step = min(0.5, remaining)
+        time.sleep(step)
+        remaining -= step
+
 
 def _delay_sec():
     env_val = os.getenv("ALERT_ESCALATION_DELAY_SEC") #from .env file
@@ -132,18 +148,20 @@ def _run_escalation_chain(esc_id, info, payload, delay_sec):
     levels = info.get("levels") or {}
 
     def wait_after_level(level):
-        if delay_sec <= 0:
+        if delay_sec <= 0 or _shutdown.is_set():
             return
         rec = store.get_escalation(esc_id)
         sent_at = ((rec or {}).get("levels") or {}).get(str(level), {}).get("sent_at")
         if not sent_at:
-            time.sleep(delay_sec)
+            _interruptible_sleep(delay_sec)
             return
         remaining = delay_sec - (time.time() - float(sent_at))
         if remaining > 0:
-            time.sleep(remaining)
+            _interruptible_sleep(remaining)
 
     for level in (1, 2, 3):
+        if _shutdown.is_set():
+            return
         rec = store.get_escalation(esc_id)
         if not rec or rec.get("status") != "active":
             return
@@ -295,7 +313,8 @@ def enqueue_hierarchical_alert(
     threading.Thread(
         target=_run_escalation_chain,
         args=(esc["id"], info, payload, delay_sec),
-        daemon=False,
+        daemon=True,
+        name=f"alert-esc-{esc['id']}",
     ).start()
 
     print(

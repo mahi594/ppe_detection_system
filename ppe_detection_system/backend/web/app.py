@@ -37,6 +37,12 @@ def _startup_sync():
 async def lifespan(app: FastAPI):
     _startup_sync()
     yield
+    try:
+        from services import alert_escalation
+
+        alert_escalation.request_shutdown()
+    except Exception:
+        pass
 
 
 def create_app():
@@ -63,4 +69,10 @@ def run_server(host="0.0.0.0", port=5000):
     import uvicorn
 
     print("PPE Violations Dashboard: http://127.0.0.1:5000 (login required)")
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    uvicorn.run(
+        app,
+        host=host,
+        port=port,
+        log_level="info",
+        timeout_graceful_shutdown=3,
+    )
