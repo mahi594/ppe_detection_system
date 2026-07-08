@@ -92,6 +92,11 @@
       background: #172233;
       color: #fff;
     }
+    .menu-link.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.3);
+      color: #fff;
+    }
     .main {
       padding: 1.2rem 1.35rem;
       min-width: 0;
@@ -722,6 +727,28 @@
       object-fit: cover;
       display: block;
     }
+    .snapshot-roi-crop {
+      position: relative;
+      width: 100%;
+      min-height: 120px;
+      max-height: 180px;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      display: block;
+      background: #0a1018;
+    }
+    .snapshot-roi-crop img {
+      position: absolute;
+      width: calc(100% / var(--roi-cw, 1));
+      height: calc(100% / var(--roi-ch, 1));
+      left: calc(-100% * var(--roi-x1, 0) / var(--roi-cw, 1));
+      top: calc(-100% * var(--roi-y1, 0) / var(--roi-ch, 1));
+      max-width: none;
+      max-height: none;
+      min-height: 0;
+      aspect-ratio: auto;
+      object-fit: cover;
+    }
     .snapshot-media-link {
       display: block;
       cursor: zoom-in;
@@ -838,6 +865,26 @@
       background: #0a1018;
     }
     .related-violations-table { margin-top: 0.5rem; }
+    .violation-lookup-actions {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      overflow-x: auto;
+    }
+    .violation-lookup-actions .btn,
+    .violation-lookup-actions .btn-clear-detail,
+    .violation-lookup-actions .btn-delete-row {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .violation-escalation-alert {
+      margin-bottom: 0.5rem;
+    }
+    .violation-escalation-alert .violation-filter-status {
+      margin: 0 0 0.5rem;
+    }
     .camera-detail-head {
       display: flex;
       align-items: center;
@@ -863,6 +910,25 @@
       text-align: center;
       padding: 1.2rem;
       font-size: 0.88rem;
+    }
+    @media (min-width: 1025px) {
+      /* Keep sidebar permanently visible while content scrolls. */
+      .app {
+        display: block;
+      }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 250px;
+        height: 100vh;
+        z-index: 35;
+      }
+      .main {
+        margin-left: 250px;
+        width: calc(100% - 250px);
+        min-height: 100vh;
+      }
     }
     @media (max-width: 1024px) {
       .app {
@@ -1023,27 +1089,13 @@
       <div class="topbar">
         <div class="title">
           <h2 id="pageTitle">Dashboard</h2>
-          <p id="whoami">Loading user...</p>
         </div>
         <div class="topbar-actions">
           <button id="refreshBtn" class="btn with-icon" type="button" data-icon="refresh">Refresh</button>
-          <div id="userMenuRoot"></div>
         </div>
       </div>
 
       <section id="view-dashboard-2">
-        <div class="dashboard-type-filter">
-          <label for="violationTypeFilter">Violation type</label>
-          <select id="violationTypeFilter" title="Filter table, KPIs, and graph by violation type">
-            <option value="all" selected>All violation types</option>
-            <option value="no_helmet">No Helmet</option>
-            <option value="no_vest">No Vest</option>
-            <option value="no_glasses">No Glasses</option>
-            <option value="no_mask">No Mask</option>
-            <option value="vehicle_detected">Vehicle detected</option>
-            <option value="person_detected">Person in restricted area</option>
-          </select>
-        </div>
         <div class="kpis">
           <article class="kpi" data-kpi-type="total">
             <div class="k-label" id="k-total-label">Total Violations</div>
@@ -1110,6 +1162,21 @@
               </div>
             </div>
             <div class="custom-filter-fields" id="customFilterFields">
+              <div class="violation-filter-panel-title">Violation type</div>
+              <div class="filter-scope-grid">
+                <div class="filter-field-row">
+                  <label for="violationTypeFilter">Type</label>
+                  <select id="violationTypeFilter" title="Filter table, KPIs, and graph by violation type">
+                    <option value="all" selected>All violation types</option>
+                    <option value="no_helmet">No Helmet</option>
+                    <option value="no_vest">No Vest</option>
+                    <option value="no_glasses">No Glasses</option>
+                    <option value="no_mask">No Mask</option>
+                    <option value="vehicle_detected">Vehicle detected</option>
+                    <option value="person_detected">Person in restricted area</option>
+                  </select>
+                </div>
+              </div>
               <div class="violation-filter-panel-title">Scope</div>
               <div class="filter-scope-grid">
                 <div class="filter-field-row">
@@ -1250,12 +1317,24 @@
     let currentCameraId = "";
     let lookupViolationId = "";
     let activeView = "dashboard-2";
+    (function initPpeActiveViewFromUrl() {
+      const view = new URLSearchParams(window.location.search).get("view");
+      if (view === "all-cameras" || view === "violation-lookup" || view === "camera-detail") {
+        activeView = view === "camera-detail" ? "camera-detail" : view;
+        window.__ppeActiveView = activeView;
+      } else {
+        window.__ppeActiveView = "dashboard-2";
+      }
+    })();
     let dataRefreshInFlight = false;
     let violationChart = null;
     let areaRuleTypes = [];
     const VIOLATION_PAGE_SIZE = 10;
     let violationTablePage = 1;
     let violationLookupPage = 1;
+    let cameraDetailViolationPage = 1;
+    let cameraDetailViolations = [];
+    let cameraDetailRenderedFor = "";
     let lookupDetailViolation = null;
     let lookupRelatedViolations = [];
     let savedDashboardFilters = [];
@@ -1339,13 +1418,20 @@
       return raw;
     }
 
-    function violationZoneName(v) {
-      const zn = (v && v.zone_name || "").trim();
-      if (zn) return zn;
+    function violationLocationZoneName(v) {
       const cid = (v && v.camera_id || "").trim();
       if (!cid) return "";
       const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
       return cam ? (cam.zone_name || "").trim() : "";
+    }
+
+    function violationDetectionAreaName(v) {
+      return (v && v.zone_name || "").trim();
+    }
+
+    /** Location zone from camera assignment (Location & Area Setup) only. */
+    function violationZoneName(v) {
+      return violationLocationZoneName(v);
     }
 
     function getDashboardFilterCriteria() {
@@ -1872,9 +1958,8 @@
     async function enrichViolationDetail(v) {
       if (!v) return v;
       const copy = { ...v };
-      const needsZone = !(copy.zone_name || "").trim();
       const needsRule = !(copy.area_rule || "").trim();
-      if (!needsZone && !needsRule) {
+      if (!needsRule) {
         if (!(copy.area_rule_label || "").trim() && (copy.area_rule || "").trim()) {
           copy.area_rule_label = areaRuleLabel(copy.area_rule);
         }
@@ -1893,10 +1978,7 @@
             const activeId = (cam?.active_area_id || "").trim();
             let area = activeId ? areas.find(a => (a.id || "") === activeId) : null;
             if (!area && areas.length === 1) area = areas[0];
-            if (area) {
-              if (needsZone) copy.zone_name = area.name || "";
-              if (needsRule) copy.area_rule = area.rule || "ppe";
-            }
+            if (area && needsRule) copy.area_rule = area.rule || "ppe";
           }
         } catch (e) {
           console.error(e);
@@ -1978,7 +2060,7 @@
       return `<a href="#" class="violation-id-link" data-violation-id="${esc(vid)}">${esc(vid)}</a>`;
     }
 
-    function violationSnapshotImgHtml(imageName, label, datetimeStr, compact) {
+    function violationSnapshotImgHtml(imageName, label, datetimeStr, compact, cropBounds) {
       const name = (imageName || "").trim();
       if (!name) return "";
       const imgUrl = `/violations/${encodeURIComponent(name)}?v=${encodeURIComponent(datetimeStr || "")}`;
@@ -1986,25 +2068,40 @@
       const errMsg = compact
         ? "Image could not load."
         : "Snapshot could not load.";
+      const cropped = cropBounds && !isFullFrameRoi(cropBounds);
+      const imgTag = `<img src="${imgUrl}" alt="${esc(label)}" loading="lazy"
+                 onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'empty',textContent:'${errMsg}'}))">`;
+      const mediaTag = cropped
+        ? `<span class="snapshot-roi-crop" style="${roiCropInlineStyle(cropBounds)}">${imgTag}</span>`
+        : imgTag;
       return `
         <div>
           <div class="snapshot-label">${esc(label)}</div>
           <a href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">
-            <img src="${imgUrl}" alt="${esc(label)}" loading="lazy"
-                 onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'empty',textContent:'${errMsg}'}))">
+            ${mediaTag}
           </a>
           <a class="snapshot-open-tab" href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">Open full size</a>
         </div>`;
+    }
+
+    function cameraForViolation(v) {
+      const camId = (v && v.camera_id || "").trim();
+      if (!camId || !Array.isArray(allRegisteredCameras)) return null;
+      return allRegisteredCameras.find(c => (c.id || "").trim() === camId) || null;
     }
 
     function violationSnapshotPairHtml(v, compact) {
       if (!v || !v.image) return "";
       const dt = v.datetime || "";
       const rawName = (v.image_raw || "").trim();
+      // Original frame stays full so the whole scene is easy to identify.
       const rawHtml = rawName
         ? violationSnapshotImgHtml(rawName, "Original frame (no boxes)", dt, compact)
         : "";
-      const boxedHtml = violationSnapshotImgHtml(v.image, "With detection boxes", dt, compact);
+      // Boxed violation frame is cropped to the zone where the violation occurred.
+      const camera = cameraForViolation(v);
+      const cropBounds = camera ? violationCropBounds(camera, v) : null;
+      const boxedHtml = violationSnapshotImgHtml(v.image, "With detection boxes", dt, compact, cropBounds);
       return rawHtml + boxedHtml;
     }
 
@@ -2089,7 +2186,8 @@
       if (detailEl) detailEl.innerHTML = "";
     }
 
-    async function searchViolationById(rawId) {
+    async function searchViolationById(rawId, options = {}) {
+      const force = options.force === true;
       const inputEl = document.getElementById("violationIdSearchInput");
       const inputValue = inputEl ? inputEl.value : "";
       // When Search is clicked, use the input box — not the previously viewed ID.
@@ -2104,6 +2202,15 @@
           statusEl.textContent = "Enter a violation ID.";
         }
         if (detailEl) detailEl.innerHTML = "";
+        return;
+      }
+      if (
+        !force
+        && lookupDetailViolation
+        && normalizeViolationIdInput(lookupDetailViolation.id) === vid
+        && detailEl
+        && detailEl.querySelector(".violation-detail-grid")
+      ) {
         return;
       }
       if (statusEl) {
@@ -2150,7 +2257,8 @@
       const camDisplay = camId
         ? (camName ? `${camId} (${camName})` : camId)
         : violationCameraLabel(v);
-      const zone = (v.zone_name || "").trim() || "—";
+      const zone = violationLocationZoneName(v) || "—";
+      const area = violationDetectionAreaName(v) || "—";
       const areaRule = (v.area_rule_label || v.area_rule || "").trim() || "—";
       const processCat = (v.process_category_label || v.process_category || "Unsafe Act");
       const ppeTags = ppeViolationTags(v);
@@ -2203,6 +2311,7 @@
           <div><dt>Location</dt><dd>${esc(v.location || "—")}</dd></div>
           <div><dt>Camera</dt><dd>${esc(camDisplay)}</dd></div>
           <div><dt>Zone</dt><dd><strong>${esc(zone)}</strong></dd></div>
+          <div><dt>Area</dt><dd><strong>${esc(area)}</strong></dd></div>
           <div><dt>Area rule</dt><dd><strong>${esc(areaRule)}</strong></dd></div>
           <div><dt>Process category</dt><dd>${esc(processCat)}</dd></div>
           <div><dt>Violation type</dt><dd>${violationBadges(v)}</dd></div>
@@ -2219,7 +2328,7 @@
             </div>` : ""}
         </div>
         <div id="violationEscalationAlert" class="violation-escalation-alert"></div>
-        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.5rem;">
+        <div id="violationLookupActions" class="violation-lookup-actions">
           ${cameraBtn}
           ${deleteBtn}
         </div>
@@ -2230,8 +2339,10 @@
 
     async function loadEscalationAlertUi(v) {
       const wrap = document.getElementById("violationEscalationAlert");
+      const actions = document.getElementById("violationLookupActions");
       if (!wrap) return;
       wrap.innerHTML = "";
+      actions?.querySelector("[data-respond-alert]")?.remove();
       const image = (v && v.image || "").trim();
       if (!image) return;
       try {
@@ -2253,11 +2364,15 @@
         const delayMin = summary && summary.delay_sec
           ? Math.max(1, Math.round(summary.delay_sec / 60))
           : 2;
-        let html = `<p class="violation-filter-status">Open escalation alert — respond within ~${delayMin} min via email link or below to prevent the next level.</p>`;
-        if (data.can_ack) {
-          html += `<button type="button" class="btn btn-primary" data-respond-alert="${esc(image)}">Respond to alert</button>`;
+        wrap.innerHTML = `<p class="violation-filter-status">Open escalation alert — respond within ~${delayMin} min via email link or below to prevent the next level.</p>`;
+        if (data.can_ack && actions) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-primary";
+          btn.setAttribute("data-respond-alert", image);
+          btn.textContent = "Respond to alert";
+          actions.insertBefore(btn, actions.firstChild);
         }
-        wrap.innerHTML = html;
       } catch (e) {
         console.error(e);
       }
@@ -2754,56 +2869,36 @@
         const inputEl = document.getElementById("violationIdSearchInput");
         const typed = normalizeViolationIdInput(inputEl ? inputEl.value : "");
         if (!typed || typed === lookupViolationId) {
-          void searchViolationById(lookupViolationId);
+          void searchViolationById(lookupViolationId, { force: true });
         }
       }
     }
 
     function renderDashboardKpis() {
-      const selected = getSelectedViolationType();
       const total = violations.length;
       const totalLabel = document.getElementById("k-total-label");
-      if (totalLabel) {
-        totalLabel.textContent = selected === "all" ? "Total Violations" : "Filtered total";
-      }
+      if (totalLabel) totalLabel.textContent = "Total Violations";
 
       document.querySelectorAll(".kpi[data-kpi-type]").forEach(kpi => {
         kpi.classList.remove("kpi-active-filter", "kpi-muted");
       });
       document.getElementById("k-total").textContent = total;
 
-      if (selected === "all") {
-        let noHelmet = 0, noVest = 0, noGlasses = 0, noMask = 0, vehicle = 0, person = 0;
-        violations.forEach(v => {
-          if (v.no_helmet) noHelmet += 1;
-          if (v.no_vest) noVest += 1;
-          if (v.no_glasses) noGlasses += 1;
-          if (v.no_mask) noMask += 1;
-          if (isVehicleDetectedViolation(v)) vehicle += 1;
-          if (v.person_detected) person += 1;
-        });
-        document.getElementById("k-helmet").textContent = noHelmet;
-        document.getElementById("k-vest").textContent = noVest;
-        document.getElementById("k-glasses").textContent = noGlasses;
-        document.getElementById("k-mask").textContent = noMask;
-        document.getElementById("k-vehicle").textContent = vehicle;
-        document.getElementById("k-person").textContent = person;
-        document.querySelector('.kpi[data-kpi-type="total"]')?.classList.remove("kpi-active-filter");
-        return;
-      }
-
-      Object.entries(KPI_VALUE_IDS).forEach(([type, valueId]) => {
-        const valueEl = document.getElementById(valueId);
-        const kpiEl = document.querySelector(`.kpi[data-kpi-type="${type}"]`);
-        if (!valueEl || !kpiEl) return;
-        if (type === selected) {
-          valueEl.textContent = total;
-          kpiEl.classList.add("kpi-active-filter");
-        } else {
-          valueEl.textContent = "—";
-          kpiEl.classList.add("kpi-muted");
-        }
+      let noHelmet = 0, noVest = 0, noGlasses = 0, noMask = 0, vehicle = 0, person = 0;
+      violations.forEach(v => {
+        if (v.no_helmet) noHelmet += 1;
+        if (v.no_vest) noVest += 1;
+        if (v.no_glasses) noGlasses += 1;
+        if (v.no_mask) noMask += 1;
+        if (isVehicleDetectedViolation(v)) vehicle += 1;
+        if (v.person_detected) person += 1;
       });
+      document.getElementById("k-helmet").textContent = noHelmet;
+      document.getElementById("k-vest").textContent = noVest;
+      document.getElementById("k-glasses").textContent = noGlasses;
+      document.getElementById("k-mask").textContent = noMask;
+      document.getElementById("k-vehicle").textContent = vehicle;
+      document.getElementById("k-person").textContent = person;
     }
 
     function getViolationChartSeries() {
@@ -3010,10 +3105,108 @@
       return data.violations || [];
     }
 
+    function cameraDetailSnapshotHtml(v) {
+      const clipOpenUrl = v.clip ? `/violations/${encodeURIComponent(v.clip)}` : "";
+      const imgHtml = v.image ? violationSnapshotPairHtml(v, true) : "";
+      const clipHtml = v.clip
+        ? `<div class="snapshot-label">Recorded video</div>
+           <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>
+           <a class="snapshot-open-tab" href="${clipOpenUrl}" target="_blank" rel="noopener noreferrer">Open video in new tab</a>`
+        : "";
+      const actionBtns = v.image
+        ? `<div class="snapshot-actions">
+             ${canDeleteViolations ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}"
+               title="Permanently delete snapshot and clip">Delete</button>` : ""}
+             ${canHideViolations ? `<button type="button" class="btn-hide-snapshot" data-hide-image="${esc(v.image)}"
+               title="Hide from camera detail only (keeps dashboard row)">Hide</button>` : ""}
+           </div>`
+        : "";
+      return `
+        <article class="snapshot" data-violation-image="${esc(v.image || "")}">
+          ${imgHtml}
+          ${clipHtml}
+          <div class="snapshot-meta">
+            <div><strong>${esc(v.datetime || "—")}</strong></div>
+            <div class="snapshot-camera-id"><strong>Camera:</strong> ${esc(violationCameraLabel(v))}</div>
+            <div>${violationBadges(v)}</div>
+            ${actionBtns}
+          </div>
+        </article>
+      `;
+    }
+
+    function bindCameraDetailViolationPager() {
+      const wrap = document.getElementById("cameraViolationsWrap");
+      if (!wrap) return;
+      wrap.querySelectorAll(".camera-detail-pager .pager-btn[data-page]").forEach(btn => {
+        if (btn.disabled) return;
+        btn.addEventListener("click", () => {
+          const p = parseInt(btn.getAttribute("data-page"), 10);
+          if (!Number.isFinite(p)) return;
+          cameraDetailViolationPage = p;
+          renderCameraDetailPage();
+          wrap.querySelector(".camera-detail-pager")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+    }
+
+    function renderCameraDetailPage() {
+      const list = cameraDetailViolations;
+      const vioWrap = document.getElementById("cameraViolationsWrap");
+      const snaps = document.getElementById("cameraSnapshots");
+      if (!vioWrap || !snaps) return;
+
+      if (!list.length) {
+        vioWrap.innerHTML = '<div class="empty">No violations found for this camera/location.</div>';
+        snaps.innerHTML = '<div class="empty">No snapshots on this page. If <code>run_demo_cameras.py</code> is still running, new ones will appear here after a violation. Stop that script to keep this page empty.</div>';
+        return;
+      }
+
+      const totalPages = Math.max(1, Math.ceil(list.length / VIOLATION_PAGE_SIZE));
+      let page = cameraDetailViolationPage;
+      if (page > totalPages) page = totalPages;
+      if (page < 1) page = 1;
+      cameraDetailViolationPage = page;
+      const startIdx = (page - 1) * VIOLATION_PAGE_SIZE;
+      const pageSlice = list.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE);
+
+      const rows = pageSlice.map(v => `
+        <tr>
+          <td>${violationIdCell(v)}</td>
+          <td>${esc(v.datetime || "—")}</td>
+          <td>${violationBadges(v)}</td>
+          <td>${esc(violationCameraLabel(v))}</td>
+          <td>${esc(v.process_category_label || v.process_category || "unsafe_act")}</td>
+        </tr>
+      `).join("");
+      const pagerHtml = list.length > VIOLATION_PAGE_SIZE
+        ? buildViolationPagerHtml(list.length, page, "camera-detail-pager")
+        : "";
+      vioWrap.innerHTML = `
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th>ID</th><th>Date & Time</th><th>Violation</th><th>Camera ID</th><th>Process Category</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        </div>
+        ${pagerHtml}
+      `;
+      if (pagerHtml) bindCameraDetailViolationPager();
+
+      snaps.innerHTML = pageSlice.length
+        ? pageSlice.map(v => cameraDetailSnapshotHtml(v)).join("")
+        : '<div class="empty">No snapshots on this page. If <code>run_demo_cameras.py</code> is still running, new ones will appear here after a violation. Stop that script to keep this page empty.</div>';
+    }
+
     async function renderCameraDetailContent(camId) {
       const camera = findRegisteredCamera(camId);
       if (!camera) return;
+      if (camId !== cameraDetailRenderedFor) {
+        cameraDetailViolationPage = 1;
+        cameraDetailRenderedFor = camId;
+      }
       const list = await fetchCameraDetailViolations(camId);
+      cameraDetailViolations = list;
       const zonePart = cameraZoneLabel(camera) !== "—" ? ` — Zone: ${cameraZoneLabel(camera)}` : "";
       document.getElementById("cameraDetailTitle").textContent =
         `Camera ${camera.id} — ${camera.location_name || "Unknown location"}${zonePart}`;
@@ -3026,62 +3219,7 @@
           clearBtn.classList.add("hidden");
         }
       }
-
-      const vioWrap = document.getElementById("cameraViolationsWrap");
-      if (!list.length) {
-        vioWrap.innerHTML = '<div class="empty">No violations found for this camera/location.</div>';
-      } else {
-        const rows = list.map(v => `
-          <tr>
-            <td>${violationIdCell(v)}</td>
-            <td>${esc(v.datetime || "—")}</td>
-            <td>${violationBadges(v)}</td>
-            <td>${esc(violationCameraLabel(v))}</td>
-            <td>${esc(v.process_category_label || v.process_category || "unsafe_act")}</td>
-          </tr>
-        `).join("");
-        vioWrap.innerHTML = `
-          <table>
-            <thead><tr><th>ID</th><th>Date & Time</th><th>Violation</th><th>Camera ID</th><th>Process Category</th></tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        `;
-      }
-
-      const snaps = document.getElementById("cameraSnapshots");
-      if (!list.length) {
-        snaps.innerHTML = '<div class="empty">No snapshots on this page. If <code>run_demo_cameras.py</code> is still running, new ones will appear here after a violation. Stop that script to keep this page empty.</div>';
-      } else {
-        snaps.innerHTML = list.map(v => {
-          const clipOpenUrl = v.clip ? `/violations/${encodeURIComponent(v.clip)}` : "";
-          const imgHtml = v.image ? violationSnapshotPairHtml(v, true) : "";
-          const clipHtml = v.clip
-            ? `<div class="snapshot-label">Recorded video</div>
-               <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>
-               <a class="snapshot-open-tab" href="${clipOpenUrl}" target="_blank" rel="noopener noreferrer">Open video in new tab</a>`
-            : "";
-          const actionBtns = v.image
-            ? `<div class="snapshot-actions">
-                 ${canDeleteViolations ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}"
-                   title="Permanently delete snapshot and clip">Delete</button>` : ""}
-                 ${canHideViolations ? `<button type="button" class="btn-hide-snapshot" data-hide-image="${esc(v.image)}"
-                   title="Hide from camera detail only (keeps dashboard row)">Hide</button>` : ""}
-               </div>`
-            : "";
-          return `
-            <article class="snapshot" data-violation-image="${esc(v.image || "")}">
-              ${imgHtml}
-              ${clipHtml}
-              <div class="snapshot-meta">
-                <div><strong>${esc(v.datetime || "—")}</strong></div>
-                <div class="snapshot-camera-id"><strong>Camera:</strong> ${esc(violationCameraLabel(v))}</div>
-                <div>${violationBadges(v)}</div>
-                ${actionBtns}
-              </div>
-            </article>
-          `;
-        }).join("");
-      }
+      renderCameraDetailPage();
     }
 
     async function refreshViolationsFromServer() {
@@ -3178,6 +3316,7 @@
     async function openCameraDetail(camId) {
       const camera = findRegisteredCamera(camId);
       if (!camera) return;
+      if (camId !== currentCameraId) cameraDetailViolationPage = 1;
       currentCameraId = camId;
       switchView("camera-detail", true);
       setCameraDetailUrl(camId, false);
@@ -3193,6 +3332,25 @@
       await renderCameraDetailContent(camId);
     }
 
+    function syncPpeViewUrl(key) {
+      if (key === "camera-detail") return;
+      const url = new URL(window.location.href);
+      if (key === "dashboard-2") {
+        url.searchParams.delete("view");
+        url.searchParams.delete("camera");
+        url.searchParams.delete("id");
+      } else if (key === "all-cameras") {
+        url.searchParams.set("view", "all-cameras");
+        url.searchParams.delete("camera");
+        url.searchParams.delete("id");
+      } else if (key === "violation-lookup") {
+        url.searchParams.set("view", "violation-lookup");
+        url.searchParams.delete("camera");
+      }
+      const qs = url.searchParams.toString();
+      history.replaceState({ view: key }, "", url.pathname + (qs ? "?" + qs : ""));
+    }
+
     function switchView(key, keepMenuSelection) {
       const views = {
         "dashboard-2": "view-dashboard-2",
@@ -3201,25 +3359,12 @@
         "violation-lookup": "view-violation-lookup",
       };
       activeView = key;
+      window.__ppeActiveView = key;
       if (key !== "camera-detail") {
         currentCameraId = "";
-        const url = new URL(window.location.href);
-        if (url.searchParams.get("view") === "camera-detail") {
-          url.searchParams.delete("view");
-          url.searchParams.delete("camera");
-          const qs = url.searchParams.toString();
-          history.replaceState(null, "", url.pathname + (qs ? "?" + qs : ""));
-        }
       }
       if (key !== "violation-lookup") {
         lookupViolationId = "";
-        const url = new URL(window.location.href);
-        if (url.searchParams.get("view") === "violation-lookup") {
-          url.searchParams.delete("view");
-          url.searchParams.delete("id");
-          const qs = url.searchParams.toString();
-          history.replaceState(null, "", url.pathname + (qs ? "?" + qs : ""));
-        }
       }
       const refreshBtn = document.getElementById("refreshBtn");
       document.getElementById("view-dashboard-2").classList.add("hidden");
@@ -3236,8 +3381,12 @@
         refreshBtn.classList.remove("hidden");
       }
 
+      if (key === "dashboard-2" || key === "all-cameras" || key === "violation-lookup") {
+        syncPpeViewUrl(key);
+      }
+
       if (typeof highlightPpeSidebarFromUrl === "function") {
-        highlightPpeSidebarFromUrl();
+        highlightPpeSidebarFromUrl(key);
       }
     }
 
@@ -3250,14 +3399,6 @@
       const user = await res.json();
       canDeleteViolations = !!user.can_delete_violations;
       canHideViolations = !!user.can_hide_violations;
-      const roleLabel = user.role_label || user.role || "User";
-      const scopeLabel = user.scope_label || (user.full_access ? "All sites" : "");
-      const displayName = user.name || user.email || user.username || "User";
-      const whoParts = [displayName];
-      if (roleLabel && roleLabel !== displayName) whoParts.push(roleLabel);
-      let whoLine = whoParts.join(" · ");
-      if (scopeLabel) whoLine += ` — ${scopeLabel}`;
-      document.getElementById("whoami").textContent = whoLine;
       if (typeof initUserMenu === "function") {
         await initUserMenu(user);
       }
@@ -3285,12 +3426,9 @@
         renderCameraTable();
       } else if (activeView === "camera-detail" && currentCameraId) {
         await renderCameraDetailContent(currentCameraId);
-      } else if (activeView === "violation-lookup" && lookupViolationId) {
-        const inputEl = document.getElementById("violationIdSearchInput");
-        const typed = normalizeViolationIdInput(inputEl ? inputEl.value : "");
-        if (!typed || typed === lookupViolationId) {
-          void searchViolationById(lookupViolationId);
-        }
+      }
+      if (typeof highlightPpeSidebarFromUrl === "function") {
+        highlightPpeSidebarFromUrl(activeView);
       }
     }
 
@@ -3328,6 +3466,8 @@
 
     async function refreshDashboardData() {
       if (dataRefreshInFlight) return;
+      // Keep violation lookup and camera detail stable — no background polling on these views.
+      if (activeView === "violation-lookup" || activeView === "camera-detail") return;
       dataRefreshInFlight = true;
       try {
         await loadData();
@@ -3353,6 +3493,9 @@
         } else if (currentCameraId) {
           await renderCameraDetailContent(currentCameraId);
         }
+        if (typeof highlightPpeSidebarFromUrl === "function") {
+          highlightPpeSidebarFromUrl(activeView);
+        }
       } catch (e) {
         console.error(e);
         document.getElementById("liveCameraGrid").innerHTML = '<div class="empty">Could not load camera data.</div>';
@@ -3369,29 +3512,34 @@
     }
 
     function bindPpeMenuClicks() {
-      document.querySelectorAll("#appSidebarNav .menu-btn[data-view]").forEach(btn => {
-        if (btn.dataset.bound === "1") return;
-        btn.dataset.bound = "1";
-        btn.addEventListener("click", () => {
-          const view = btn.getAttribute("data-view");
-          switchView(view);
-          highlightPpeSidebarFromUrl();
-          if (view === "dashboard-2") {
-            applyViolationDateFilter();
-          } else if (view === "all-cameras") {
-            refreshCamerasFromServer().then(() => {
-              renderLiveGrid();
-              renderCameraTable();
-            });
-          } else if (view === "violation-lookup") {
-            const statusEl = document.getElementById("violationLookupStatus");
-            const detailEl = document.getElementById("violationLookupDetail");
-            if (!lookupViolationId) {
-              if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
-              if (detailEl) detailEl.innerHTML = "";
-            }
+      const nav = document.getElementById("appSidebarNav");
+      if (!nav || nav.dataset.navBound === "1") return;
+      nav.dataset.navBound = "1";
+      nav.addEventListener("click", (e) => {
+        const btn = e.target.closest(".menu-btn[data-view]");
+        if (!btn) return;
+        e.preventDefault();
+        const navId = btn.getAttribute("data-nav-id");
+        if (typeof highlightSidebarNav === "function" && navId) {
+          highlightSidebarNav(navId);
+        }
+        const view = btn.getAttribute("data-view");
+        switchView(view);
+        if (view === "dashboard-2") {
+          applyViolationDateFilter();
+        } else if (view === "all-cameras") {
+          refreshCamerasFromServer().then(() => {
+            renderLiveGrid();
+            renderCameraTable();
+          });
+        } else if (view === "violation-lookup") {
+          const statusEl = document.getElementById("violationLookupStatus");
+          const detailEl = document.getElementById("violationLookupDetail");
+          if (!lookupViolationId) {
+            if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
+            if (detailEl) detailEl.innerHTML = "";
           }
-        });
+        }
       });
     }
 
@@ -3411,10 +3559,6 @@
     const chartTypeSelect = document.getElementById("chartTypeSelect");
     if (chartTypeSelect) {
       chartTypeSelect.addEventListener("change", buildViolationChart);
-    }
-    const violationTypeFilter = document.getElementById("violationTypeFilter");
-    if (violationTypeFilter) {
-      violationTypeFilter.addEventListener("change", applyViolationDateFilter);
     }
     const violationFilterToggleBtn = document.getElementById("violationFilterToggleBtn");
     if (violationFilterToggleBtn) {
@@ -3493,14 +3637,14 @@
     }
     const violationIdSearchBtn = document.getElementById("violationIdSearchBtn");
     if (violationIdSearchBtn) {
-      violationIdSearchBtn.addEventListener("click", () => searchViolationById());
+      violationIdSearchBtn.addEventListener("click", () => searchViolationById(undefined, { force: true }));
     }
     const violationIdSearchInput = document.getElementById("violationIdSearchInput");
     if (violationIdSearchInput) {
       violationIdSearchInput.addEventListener("keydown", e => {
         if (e.key === "Enter") {
           e.preventDefault();
-          searchViolationById();
+          searchViolationById(undefined, { force: true });
         }
       });
     }

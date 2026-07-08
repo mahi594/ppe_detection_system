@@ -99,6 +99,12 @@ function ensureAppIconStyles() {
     #appSidebarNav .menu-btn.active .app-icon {
       color: #93c5fd;
     }
+    #appSidebarNav .menu-link.active,
+    #appSidebarNav .menu-btn.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.3);
+      color: #fff;
+    }
     .with-icon {
       display: inline-flex;
       align-items: center;
@@ -159,48 +165,68 @@ const PPE_SIDEBAR_LINKS = [
   { id: "all-cameras", label: "All Cameras", href: "/dashboard-v2?view=all-cameras", view: "all-cameras", inApp: true, icon: "all-cameras" },
 ];
 
+async function fetchSessionUser() {
+  try {
+    const res = await fetch("/api/me", { credentials: "same-origin" });
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return null;
+    }
+    return res.ok ? await res.json() : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function initAppSidebar(activeId) {
   ensureAppIconStyles();
   initSidebarBrand();
   const nav = document.getElementById("appSidebarNav");
   if (!nav) return;
 
-  let isSystemAdmin = false;
-  try {
-    const res = await fetch("/api/me", { credentials: "same-origin" });
-    if (res.status === 401) {
-      window.location.href = "/login";
-      return;
-    }
-    if (res.ok) {
-      const me = await res.json();
-      const role = (me.role || "").toLowerCase();
-      isSystemAdmin = me.full_access === true || role === "system_admin";
-    }
-  } catch (_) {}
+  const me = await fetchSessionUser();
+  if (!me) return;
+  const role = (me.role || "").toLowerCase();
+  const isSystemAdmin = me.full_access === true || role === "system_admin";
 
   const items = APP_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
   nav.innerHTML = items
     .map((item) => renderSidebarNavItem(item, item.id === activeId, false))
     .join("");
   decorateIconButtons(document);
-  await initUserMenu();
+  await initUserMenu(me);
 }
 
-/** Highlight the correct ppe.html sidebar item from the URL ?view= param. */
-function highlightPpeSidebarFromUrl() {
-  const params = new URLSearchParams(window.location.search);
-  const view = params.get("view") || "dashboard-2";
+function ppeViewToSidebarNavId(viewKey) {
   const map = {
     "dashboard-2": "dashboard",
     "violation-lookup": "violation-lookup",
     "all-cameras": "all-cameras",
     "camera-detail": "all-cameras",
   };
-  const activeId = map[view] || "dashboard";
+  return map[viewKey] || "dashboard";
+}
+
+/** Set the single active item in the app sidebar by nav id (e.g. "all-cameras"). */
+function highlightSidebarNav(navId) {
+  const id = (navId || "dashboard").trim() || "dashboard";
+  window.__ppeSidebarNavId = id;
   document.querySelectorAll("#appSidebarNav .menu-link, #appSidebarNav .menu-btn").forEach((el) => {
-    el.classList.toggle("active", el.getAttribute("data-nav-id") === activeId);
+    el.classList.toggle("active", el.getAttribute("data-nav-id") === id);
   });
+}
+
+/** Highlight the correct ppe.html sidebar item for the current in-app view. */
+function highlightPpeSidebarFromUrl(viewKey) {
+  let view = viewKey;
+  if (!view && typeof window.__ppeActiveView === "string" && window.__ppeActiveView) {
+    view = window.__ppeActiveView;
+  }
+  if (!view) {
+    const urlView = new URLSearchParams(window.location.search).get("view");
+    view = urlView || "dashboard-2";
+  }
+  highlightSidebarNav(ppeViewToSidebarNavId(view));
 }
 
 async function initPpeSidebar() {
@@ -209,34 +235,28 @@ async function initPpeSidebar() {
   const nav = document.getElementById("appSidebarNav");
   if (!nav) return;
 
-  let isSystemAdmin = false;
-  try {
-    const res = await fetch("/api/me", { credentials: "same-origin" });
-    if (res.status === 401) {
-      window.location.href = "/login";
-      return;
-    }
-    if (res.ok) {
-      const me = await res.json();
-      const role = (me.role || "").toLowerCase();
-      isSystemAdmin = me.full_access === true || role === "system_admin";
-    }
-  } catch (_) {}
+  const me = await fetchSessionUser();
+  if (!me) return;
+  const role = (me.role || "").toLowerCase();
+  const isSystemAdmin = me.full_access === true || role === "system_admin";
 
-  const items = PPE_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
-  nav.innerHTML = items
-    .map((item) => renderSidebarNavItem(item, false, !!item.inApp))
-    .join("");
+  if (nav.dataset.sidebarReady !== "1") {
+    const items = PPE_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
+    nav.innerHTML = items
+      .map((item) => renderSidebarNavItem(item, false, !!item.inApp))
+      .join("");
+    nav.dataset.sidebarReady = "1";
+    decorateIconButtons(nav);
+  }
 
-  highlightPpeSidebarFromUrl();
-  decorateIconButtons(document);
-  await initUserMenu();
+  highlightPpeSidebarFromUrl(window.__ppeActiveView);
+  await initUserMenu(me);
 }
 
-function ensureUserMenuStyles() {
-  if (document.getElementById("user-menu-styles")) return;
+function ensureSidebarAccountStyles() {
+  if (document.getElementById("sidebar-account-styles")) return;
   const style = document.createElement("style");
-  style.id = "user-menu-styles";
+  style.id = "sidebar-account-styles";
   style.textContent = `
     .app-topbar {
       display: flex;
@@ -247,142 +267,228 @@ function ensureUserMenuStyles() {
       margin-bottom: 1rem;
     }
     .app-topbar h2 { margin: 0; font-size: 1.35rem; }
-    .user-menu { position: relative; }
-    .user-menu-btn {
-      width: 2.35rem;
-      height: 2.35rem;
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+    }
+    #appSidebarNav {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .sidebar-account {
+      flex-shrink: 0;
+      margin-top: auto;
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      position: relative;
+    }
+    .sidebar-profile-menu {
+      position: relative;
+      padding: 0 0.35rem 0.35rem;
+    }
+    .sidebar-profile-btn {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      width: 100%;
+      padding: 0.45rem 0.4rem;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: #e6edf3;
+      cursor: pointer;
+      text-align: left;
+      font: inherit;
+    }
+    .sidebar-profile-btn:hover,
+    .sidebar-profile-btn[aria-expanded="true"] {
+      background: #172233;
+      border-color: rgba(255, 255, 255, 0.06);
+    }
+    .sidebar-profile-avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.1rem;
+      height: 2.1rem;
       border-radius: 50%;
       border: 1px solid #2a3647;
       background: #151f2e;
       color: #c5d3e6;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0;
+      flex-shrink: 0;
     }
-    .user-menu-btn:hover,
-    .user-menu-btn[aria-expanded="true"] {
-      background: #1b2737;
-      border-color: rgba(0, 212, 170, 0.45);
-      color: #fff;
+    .sidebar-profile-avatar svg { width: 1.1rem; height: 1.1rem; }
+    .sidebar-profile-name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #e6edf3;
+      min-width: 0;
+      flex: 1;
+      word-break: break-word;
     }
-    .user-menu-btn svg { width: 1.15rem; height: 1.15rem; }
-    .user-menu-dropdown {
+    .sidebar-profile-panel {
       position: absolute;
-      right: 0;
-      top: calc(100% + 0.45rem);
-      min-width: 15rem;
+      left: 0.35rem;
+      right: 0.35rem;
+      bottom: calc(100% + 0.35rem);
       background: #1a2332;
       border: 1px solid #30363d;
       border-radius: 10px;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-      padding: 0.45rem 0;
-      z-index: 1200;
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+      padding: 0.65rem 0.75rem;
+      z-index: 40;
     }
-    .user-menu-dropdown.is-hidden { display: none; }
-    .user-menu-meta {
-      padding: 0.55rem 0.85rem;
-      font-size: 0.84rem;
-      color: #e6edf3;
-      border-bottom: 1px solid #2a3647;
+    .sidebar-profile-panel.is-hidden { display: none; }
+    .sidebar-profile-field {
+      font-size: 0.78rem;
+      color: #c5d3e6;
+      line-height: 1.35;
+      margin-bottom: 0.35rem;
+      word-break: break-word;
     }
-    .user-menu-meta:last-of-type { border-bottom: none; }
-    .user-menu-label {
+    .sidebar-profile-field:last-of-type { margin-bottom: 0; }
+    .sidebar-profile-label {
       display: block;
-      font-size: 0.68rem;
+      font-size: 0.64rem;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: #8b98a5;
-      margin-bottom: 0.2rem;
+      margin-bottom: 0.1rem;
     }
-    .user-menu-logout {
+    .sidebar-profile-meta {
+      font-size: 0.74rem;
+      color: #8b98a5;
+      margin-top: 0.45rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid #2a3647;
+      line-height: 1.35;
+    }
+    .sidebar-logout-link {
       display: flex;
       align-items: center;
-      padding: 0.65rem 0.85rem;
-      color: #f85149;
-      text-decoration: none;
-      font-size: 0.88rem;
-      border-top: 1px solid #2a3647;
+      gap: 0.65rem;
+      color: #f85149 !important;
+      margin-bottom: 0;
     }
-    .user-menu-logout:hover { background: #252d3a; }
+    .sidebar-logout-link:hover {
+      background: rgba(248, 81, 73, 0.12);
+      border-color: rgba(248, 81, 73, 0.25);
+    }
+    .sidebar-logout-link .app-icon { color: #f85149; }
+    @media (min-width: 1025px) {
+      body .app:has(.sidebar) {
+        display: block;
+      }
+      body .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 250px;
+        height: 100vh;
+        z-index: 35;
+        overflow: hidden;
+      }
+      body .app:has(.sidebar) > .main {
+        margin-left: 250px;
+        width: calc(100% - 250px);
+        min-height: 100vh;
+      }
+    }
   `;
   document.head.appendChild(style);
 }
 
-function closeUserMenuDropdown() {
-  const dropdown = document.getElementById("userMenuDropdown");
-  const btn = document.getElementById("userMenuBtn");
-  if (dropdown) dropdown.classList.add("is-hidden");
+function ensureSidebarAccountRoot() {
+  const aside = document.querySelector(".sidebar");
+  if (!aside) return null;
+  let root = aside.querySelector("#sidebarAccountRoot");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "sidebarAccountRoot";
+    root.className = "sidebar-account";
+    aside.appendChild(root);
+  }
+  return root;
+}
+
+function closeSidebarProfilePanel() {
+  const panel = document.getElementById("sidebarProfilePanel");
+  const btn = document.getElementById("sidebarProfileBtn");
+  if (panel) panel.classList.add("is-hidden");
   if (btn) btn.setAttribute("aria-expanded", "false");
 }
 
-function bindUserMenuEvents() {
-  const root = document.getElementById("userMenuRoot");
-  if (!root || root.dataset.bound === "1") return;
-  root.dataset.bound = "1";
+function bindSidebarProfileEvents() {
+  const root = document.getElementById("sidebarAccountRoot");
+  if (!root || root.dataset.profileBound === "1") return;
+  root.dataset.profileBound = "1";
   root.addEventListener("click", (e) => {
-    const btn = e.target.closest("#userMenuBtn");
-    if (btn) {
-      e.stopPropagation();
-      const dropdown = document.getElementById("userMenuDropdown");
-      if (!dropdown) return;
-      const open = dropdown.classList.contains("is-hidden");
-      if (open) {
-        dropdown.classList.remove("is-hidden");
-        btn.setAttribute("aria-expanded", "true");
-      } else {
-        closeUserMenuDropdown();
-      }
-      return;
+    const btn = e.target.closest("#sidebarProfileBtn");
+    if (!btn) return;
+    e.stopPropagation();
+    const panel = document.getElementById("sidebarProfilePanel");
+    if (!panel) return;
+    const open = panel.classList.contains("is-hidden");
+    if (open) {
+      panel.classList.remove("is-hidden");
+      btn.setAttribute("aria-expanded", "true");
+    } else {
+      closeSidebarProfilePanel();
     }
   });
-  document.addEventListener("click", () => closeUserMenuDropdown());
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#sidebarAccountRoot")) closeSidebarProfilePanel();
+  });
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeUserMenuDropdown();
+    if (e.key === "Escape") closeSidebarProfilePanel();
   });
 }
 
-/** Top-right account menu: email, username, logout. */
+/** Sidebar account block: profile details and logout. */
 async function initUserMenu(me) {
-  const root = document.getElementById("userMenuRoot");
+  const root = ensureSidebarAccountRoot();
   if (!root) return null;
-  ensureUserMenuStyles();
+  ensureSidebarAccountStyles();
   ensureAppIconStyles();
   if (!me) {
-    try {
-      const res = await fetch("/api/me", { credentials: "same-origin" });
-      if (res.status === 401) {
-        window.location.href = "/login";
-        return null;
-      }
-      me = res.ok ? await res.json() : null;
-    } catch (_) {
-      me = null;
-    }
+    me = await fetchSessionUser();
   }
   if (!me) return null;
+
+  const displayName = (me.name || me.username || me.email || "User").trim() || "User";
   const email = (me.email || "—").trim() || "—";
   const username = (me.username || "—").trim() || "—";
+  const roleLabel = (me.role_label || me.role || "").trim();
+  const scopeLabel = (me.scope_label || (me.full_access ? "All sites" : "")).trim();
+  let metaLine = roleLabel;
+  if (scopeLabel) metaLine = metaLine ? `${roleLabel} · ${scopeLabel}` : scopeLabel;
+
   root.innerHTML = `
-    <div class="user-menu">
-      <button type="button" class="user-menu-btn" id="userMenuBtn" aria-haspopup="true" aria-expanded="false" title="Account">
-        ${APP_ICON_SVGS.user}
+    <div class="sidebar-profile-menu">
+      <button type="button" class="sidebar-profile-btn" id="sidebarProfileBtn" aria-expanded="false" aria-controls="sidebarProfilePanel" title="Account">
+        <span class="sidebar-profile-avatar" aria-hidden="true">${APP_ICON_SVGS.user}</span>
+        <span class="sidebar-profile-name">${esc(displayName)}</span>
       </button>
-      <div class="user-menu-dropdown is-hidden" id="userMenuDropdown" role="menu">
-        <div class="user-menu-meta">
-          <span class="user-menu-label">Email</span>
-          <span>${esc(email)}</span>
+      <div class="sidebar-profile-panel is-hidden" id="sidebarProfilePanel" role="region" aria-label="Account details">
+        <div class="sidebar-profile-field">
+          <span class="sidebar-profile-label">Email</span>
+          ${esc(email)}
         </div>
-        <div class="user-menu-meta">
-          <span class="user-menu-label">Username</span>
-          <span>${esc(username)}</span>
+        <div class="sidebar-profile-field">
+          <span class="sidebar-profile-label">Username</span>
+          ${esc(username)}
         </div>
-        <a class="user-menu-logout with-icon" href="/logout" role="menuitem" data-icon="logout">Logout</a>
+        ${metaLine ? `<div class="sidebar-profile-meta">${esc(metaLine)}</div>` : ""}
       </div>
     </div>
+    <a class="menu-link sidebar-logout-link with-icon" href="/logout" data-icon="logout">Logout</a>
   `;
   decorateIconButtons(root);
-  bindUserMenuEvents();
+  bindSidebarProfileEvents();
+
+  const legacyTopMenu = document.getElementById("userMenuRoot");
+  if (legacyTopMenu) legacyTopMenu.remove();
+
   return me;
 }

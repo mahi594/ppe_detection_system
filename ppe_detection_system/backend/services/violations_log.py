@@ -383,7 +383,7 @@ def backfill_violation_metadata():
                                 person_detected = ?, violation_summary = ?
                             WHERE image = ?
                             """,
-                            (int(nh), int(nv), int(ng), int(nm), int(pd), summary, row["image"]),
+                            ( _sql_flag(nh), _sql_flag(nv), _sql_flag(ng), _sql_flag(nm), _sql_flag(pd), summary, row["image"]),
                         )
                         updated += 1
                     continue
@@ -428,7 +428,7 @@ def backfill_violation_metadata():
                             person_detected = ?, violation_summary = ?
                         WHERE image = ?
                         """,
-                        (int(nh), int(nv), int(ng), int(nm), int(pd), summary, row["image"]),
+                        (_sql_flag(nh), _sql_flag(nv), _sql_flag(ng), _sql_flag(nm), _sql_flag(pd), summary, row["image"]),
                     )
                     updated += 1
             conn.commit()
