@@ -76,6 +76,20 @@
     .zone-preview-placeholder { display:flex; align-items:center; justify-content:center; height:100%; color:var(--muted); font-size:0.82rem; padding:1rem; text-align:center; position:relative; z-index:1; }
     .form-field { margin-bottom:0.65rem; }
     .form-field label { display:block; font-size:0.75rem; color:var(--muted); margin-bottom:0.2rem; }
+    .form-field label.checkbox-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0;
+      font-size: 0.85rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .form-field label.checkbox-inline input[type="checkbox"] {
+      width: auto;
+      margin: 0;
+      flex-shrink: 0;
+    }
     .form-field input, .form-field select { width:100%; background:#151b23; border:1px solid var(--border); border-radius:8px; padding:0.42rem 0.5rem; color:var(--text); font-size:0.85rem; }
     .rule-check-grid { display:flex; flex-direction:column; gap:0.35rem; margin-top:0.25rem; }
     .rule-check { display:flex; align-items:center; gap:0.45rem; font-size:0.85rem; color:var(--text); cursor:pointer; }
@@ -245,23 +259,6 @@
       return SELECTABLE_RULES.includes(legacy) ? [legacy] : ["ppe"];
     }
 
-    function ruleCheckboxGroup(selectedRules) {
-      const selected = new Set(normalizeCameraRules({ zone_rules: selectedRules }));
-      const types = (ruleTypes.length ? ruleTypes : [
-        { id: "ppe", label: "PPE violation" },
-        { id: "person_detected", label: "Person in restricted area" },
-        { id: "vehicle_detected", label: "Vehicle detected" },
-      ]).filter(r => SELECTABLE_RULES.includes(r.id));
-      return types.map(r =>
-        `<label class="rule-check"><input type="checkbox" class="detailRuleCheck" value="${esc(r.id)}"${selected.has(r.id) ? " checked" : ""}> ${esc(r.label)}</label>`
-      ).join("");
-    }
-
-    function readSelectedRules(panel) {
-      const checked = [...panel.querySelectorAll(".detailRuleCheck:checked")].map(el => el.value);
-      return checked.length ? checked : ["ppe"];
-    }
-
     function normalizeAreaRules(rules, fallback) {
       const fb = (fallback && fallback.length) ? fallback : ["ppe"];
       if (!Array.isArray(rules) || !rules.length) return fb.slice();
@@ -270,8 +267,6 @@
     }
 
     function defaultAreaRules() {
-      const panel = document.getElementById("cameraDetailPanel");
-      if (panel) return readSelectedRules(panel);
       if (currentZoneCamera) return normalizeCameraRules(currentZoneCamera);
       return ["ppe"];
     }
@@ -1534,7 +1529,6 @@
     function populateCameraDetailPanel(cam) {
       const panel = document.getElementById("cameraDetailPanel");
       if (!panel) return;
-      const rules = normalizeCameraRules(cam);
       const zoneName = cam.zone_name || cam._zone?.name || "—";
       const locName = cam.location_name || cam._location?.name || "—";
       const statusCls = cam.has_video_source ? "Ready" : "No video source";
@@ -1570,14 +1564,8 @@
           </div>
           <div>
             <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
-              <div class="form-field">
-              <label>Violation types (default for new zones)</label>
-              <div class="rule-check-grid">${ruleCheckboxGroup(rules)}</div>
-              <p class="field-hint">Defaults for new zones. Set types per zone in the zone editor.</p>
-              </div>
             <div class="form-field">
-              <label><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
-              <p class="field-hint">${emailStatus.configured ? "SMTP configured. Global filter: " + esc(emailStatus.filter_label || "all cameras") : "Set SENDER_EMAIL, RECEIVER_EMAIL, EMAIL_PASSWORD in .env to enable email."}</p>
+              <label class="checkbox-inline"><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
             </div>
             <div class="status-list">
               <strong>Status</strong><br>
@@ -1664,7 +1652,7 @@
       const sourceRaw = panel.querySelector("#detailSource").value.trim();
       let source = sourceRaw;
       if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
-      const rules = readSelectedRules(panel);
+      const rules = normalizeCameraRules(cam);
       const rule = rules[0];
       const emailAlerts = panel.querySelector("#detailEmailAlerts").checked;
       commitPendingDrawingBeforeSave();

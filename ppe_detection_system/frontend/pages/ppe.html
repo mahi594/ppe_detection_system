@@ -310,6 +310,159 @@
     .filter-scope-grid .filter-field-row {
       grid-template-columns: 4.75rem 1fr;
     }
+    .dashboard-scope-wrap { margin-bottom: 1rem; }
+    .scope-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.5rem;
+    }
+    .scope-search {
+      position: relative;
+      flex: 1 1 200px;
+      min-width: 160px;
+    }
+    .scope-search-icon {
+      position: absolute;
+      left: 0.6rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 1rem;
+      pointer-events: none;
+    }
+    .scope-search input {
+      width: 100%;
+      background: #0a1018;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.45rem 0.6rem 0.45rem 1.8rem;
+      color: var(--text);
+      font-size: 0.85rem;
+      color-scheme: dark;
+    }
+    .scope-search input:focus {
+      outline: none;
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+    .scope-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .scope-tool-btn {
+      background: #0a1018;
+      border: 1px solid var(--line);
+      color: #c5d3e6;
+      border-radius: 7px;
+      padding: 0.38rem 0.6rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .scope-tool-btn:hover {
+      background: rgba(59, 130, 246, 0.12);
+      border-color: rgba(59, 130, 246, 0.55);
+      color: #fff;
+    }
+    .scope-count {
+      margin: 0.4rem 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .scope-count strong { color: #93c5fd; }
+    .scope-box.scope-tree {
+      max-height: 340px;
+      overflow-y: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.35rem 0.4rem;
+      background: #0a1018;
+    }
+    .tree-node.is-hidden { display: none; }
+    .tree-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.18rem 0.3rem;
+      border-radius: 6px;
+      transition: background 0.1s ease;
+    }
+    .tree-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .tree-toggle {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.7rem;
+      width: 1.1rem;
+      height: 1.1rem;
+      line-height: 1;
+      padding: 0;
+      flex-shrink: 0;
+      transition: transform 0.12s ease;
+    }
+    .tree-toggle.collapsed { transform: rotate(-90deg); }
+    .tree-toggle.leaf { visibility: hidden; cursor: default; }
+    .tree-children { margin-left: 0.7rem; border-left: 1px solid var(--line); padding-left: 0.5rem; }
+    .tree-children.collapsed { display: none; }
+    .tree-label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--text);
+      flex: 1;
+      min-width: 0;
+    }
+    .tree-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-label input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      flex-shrink: 0;
+      accent-color: #3b82f6;
+    }
+    .tree-label .muted { color: var(--muted); font-size: 0.8rem; }
+    .tree-node.node-location > .tree-row { background: rgba(255, 255, 255, 0.03); }
+    .tree-node.node-location > .tree-row > .tree-label { font-weight: 600; }
+    .tree-node.node-location + .tree-node.node-location { margin-top: 0.15rem; }
+    .tree-count {
+      margin-left: auto;
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      padding: 0.05rem 0.5rem;
+    }
+    .tree-count.has-sel { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .filter-quick-range {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .quick-range-chip {
+      border: 1px solid var(--line);
+      background: #0a1018;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.4rem 0.9rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+    .quick-range-chip:hover {
+      border-color: rgba(59, 130, 246, 0.55);
+      background: rgba(59, 130, 246, 0.1);
+    }
+    .quick-range-chip.is-active {
+      border-color: rgba(59, 130, 246, 0.75);
+      background: rgba(59, 130, 246, 0.24);
+      color: #dbeafe;
+      font-weight: 600;
+    }
     .custom-filter-fields.is-hidden { display: none; }
     .filter-range-sep {
       align-self: center;
@@ -617,6 +770,9 @@
       padding: 0.16rem 0.5rem;
       font-size: 0.74rem;
       display: inline-block;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
     }
     .view-link:hover { background: #1b2737; }
     .violation-pager {
@@ -754,6 +910,13 @@
       cursor: zoom-in;
       text-decoration: none;
       color: inherit;
+      border: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      width: 100%;
+      text-align: left;
+      font: inherit;
     }
     .snapshot-media-link:hover img {
       opacity: 0.92;
@@ -764,8 +927,79 @@
       font-size: 0.72rem;
       color: var(--accent);
       text-decoration: none;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      font: inherit;
     }
     .snapshot-open-tab:hover { text-decoration: underline; }
+    .violation-media-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .violation-media-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+    }
+    .violation-media-dialog {
+      position: relative;
+      width: min(96vw, 1200px);
+      max-height: 92vh;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .violation-media-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.65rem 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .violation-media-head h4 {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .violation-media-close {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 8px;
+      width: 2rem;
+      height: 2rem;
+      cursor: pointer;
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+    .violation-media-close:hover { background: #1b2737; }
+    .violation-media-body {
+      padding: 0.85rem;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 180px;
+    }
+    .violation-media-body img,
+    .violation-media-body video {
+      max-width: 100%;
+      max-height: calc(92vh - 5rem);
+      border-radius: 8px;
+      background: #0a1018;
+    }
     .snapshot video {
       width: 100%;
       height: auto;
@@ -1178,25 +1412,31 @@
                 </div>
               </div>
               <div class="violation-filter-panel-title">Scope</div>
-              <div class="filter-scope-grid">
-                <div class="filter-field-row">
-                  <label for="violationFilterLocation">Location</label>
-                  <select id="violationFilterLocation" title="Filter by location">
-                    <option value="">All locations</option>
-                  </select>
+              <div class="dashboard-scope-wrap">
+                <div class="scope-toolbar">
+                  <div class="scope-search">
+                    <span class="scope-search-icon">⌕</span>
+                    <input type="text" id="dashboardScopeSearch" placeholder="Search locations, zones, cameras…" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="scope-toolbar-btns">
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeExpandAll">Expand all</button>
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeCollapseAll">Collapse all</button>
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeSelectAll">Select all</button>
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeClear">Clear</button>
+                  </div>
                 </div>
-                <div class="filter-field-row">
-                  <label for="violationFilterCamera">Camera</label>
-                  <select id="violationFilterCamera" title="Filter by camera">
-                    <option value="">All cameras</option>
-                  </select>
+                <div class="scope-box scope-tree" id="dashboardScopeTree">
+                  <div class="empty">Loading scope…</div>
                 </div>
-                <div class="filter-field-row">
-                  <label for="violationFilterZone">Zone</label>
-                  <select id="violationFilterZone" title="Filter by zone">
-                    <option value="">All zones</option>
-                  </select>
-                </div>
+                <p class="scope-count" id="dashboardScopeCount">No scope filter</p>
+              </div>
+              <div class="violation-filter-panel-title">Quick range</div>
+              <div class="filter-quick-range" id="filterQuickRange" role="group" aria-label="Quick date range">
+                <button type="button" class="quick-range-chip" data-range="today">Today</button>
+                <button type="button" class="quick-range-chip" data-range="yesterday">Yesterday</button>
+                <button type="button" class="quick-range-chip" data-range="last7">Last 7 days</button>
+                <button type="button" class="quick-range-chip" data-range="last30">Last 30 days</button>
+                <button type="button" class="quick-range-chip" data-range="all">All time</button>
               </div>
               <div class="violation-filter-panel-title">Date &amp; time range</div>
               <div class="violation-filter-grid">
@@ -1304,6 +1544,17 @@
     </main>
   </div>
 
+  <div id="violationMediaModal" class="violation-media-modal hidden" aria-hidden="true">
+    <div class="violation-media-backdrop" data-close-violation-media></div>
+    <div class="violation-media-dialog" role="dialog" aria-modal="true" aria-labelledby="violationMediaTitle">
+      <div class="violation-media-head">
+        <h4 id="violationMediaTitle">Violation media</h4>
+        <button type="button" class="violation-media-close" id="violationMediaCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div id="violationMediaBody" class="violation-media-body"></div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="/common.js"></script>
   <script>
@@ -1311,6 +1562,7 @@
     let cameras = [];
     let allRegisteredCameras = [];
     let allViolations = [];
+    let activeLocationNames = [];
     let canDeleteViolations = false;
     let canHideViolations = false;
     let violations = [];
@@ -1339,13 +1591,6 @@
     let lookupRelatedViolations = [];
     let savedDashboardFilters = [];
     let applyingSavedFilter = false;
-    let processCategoryChoices = [
-      { id: "unsafe_act", label: "Unsafe Act" },
-      { id: "near_miss", label: "Near Miss" },
-      { id: "minor_injury", label: "Minor Injury" },
-      { id: "lost_time_injury", label: "Lost Time Injury" },
-      { id: "fatality", label: "Fatality" },
-    ];
     const VIOLATION_TYPE_META = {
       no_helmet: { label: "No Helmet", kpiId: "k-helmet", bar: "rgba(239,68,68,0.58)", line: "#fecaca", fill: "rgba(254,202,202,0.3)" },
       no_vest: { label: "No Vest", kpiId: "k-vest", bar: "rgba(245,158,11,0.56)", line: "#fde68a", fill: "rgba(253,230,138,0.3)" },
@@ -1353,15 +1598,6 @@
       no_mask: { label: "No Mask", kpiId: "k-mask", bar: "rgba(99,102,241,0.56)", line: "#c7d2fe", fill: "rgba(199,210,254,0.3)" },
       vehicle_detected: { label: "Vehicle detected", kpiId: "k-vehicle", bar: "rgba(16,185,129,0.56)", line: "#a7f3d0", fill: "rgba(167,243,208,0.28)" },
       person_detected: { label: "Person in restricted area", kpiId: "k-person", bar: "rgba(168,85,247,0.56)", line: "#e9d5ff", fill: "rgba(233,213,255,0.25)" },
-    };
-
-    const KPI_VALUE_IDS = {
-      no_helmet: "k-helmet",
-      no_vest: "k-vest",
-      no_glasses: "k-glasses",
-      no_mask: "k-mask",
-      vehicle_detected: "k-vehicle",
-      person_detected: "k-person",
     };
 
     function isVehicleDetectedViolation(v) {
@@ -1372,12 +1608,6 @@
     function getSelectedViolationType() {
       const sel = document.getElementById("violationTypeFilter");
       return sel ? sel.value : "all";
-    }
-
-    function processCategoryLabel(value) {
-      const normalized = (value || "unsafe_act").trim().toLowerCase();
-      const match = processCategoryChoices.find(item => item.id === normalized);
-      return match ? match.label : normalized;
     }
 
     function violationMatchesType(v, type) {
@@ -1434,16 +1664,304 @@
       return violationLocationZoneName(v);
     }
 
+    function normalizeScopeCriteria(criteria) {
+      const c = criteria || {};
+      return {
+        locations: Array.isArray(c.locations)
+          ? c.locations.map(s => String(s).trim()).filter(Boolean)
+          : ((c.location || "").trim() ? [(c.location || "").trim()] : []),
+        zones: Array.isArray(c.zones)
+          ? c.zones.map(s => String(s).trim()).filter(Boolean)
+          : ((c.zone || "").trim() ? [(c.zone || "").trim()] : []),
+        camera_ids: Array.isArray(c.camera_ids)
+          ? c.camera_ids.map(s => String(s).trim()).filter(Boolean)
+          : ((c.camera_id || "").trim() ? [(c.camera_id || "").trim()] : []),
+      };
+    }
+
+    function getDashboardScopeSelectionFromTree() {
+      const locations = [];
+      const zones = [];
+      const camera_ids = [];
+      document.querySelectorAll("#dashboardScopeTree .filter-scope-check:checked").forEach(cb => {
+        const type = cb.getAttribute("data-scope-type") || "";
+        const val = (cb.value || "").trim();
+        if (!val) return;
+        if (type === "location") locations.push(val);
+        else if (type === "zone") zones.push(val);
+        else if (type === "camera") camera_ids.push(val);
+      });
+      return { locations, zones, camera_ids };
+    }
+
+    function buildDashboardScopeTreeData() {
+      const locMap = new Map();
+      activeLocationNames.forEach(name => {
+        const n = (name || "").trim();
+        if (n) locMap.set(n, { name: n, zones: new Map() });
+      });
+      allRegisteredCameras.forEach(cam => {
+        const locName = (cam.location_name || "").trim();
+        if (!locName || !activeLocationNameSet().has(locName.toLowerCase())) return;
+        if (!locMap.has(locName)) locMap.set(locName, { name: locName, zones: new Map() });
+        const loc = locMap.get(locName);
+        const zn = (cam.zone_name || "").trim() || "(no zone)";
+        if (!loc.zones.has(zn)) loc.zones.set(zn, { name: zn, cameras: [] });
+        loc.zones.get(zn).cameras.push(cam);
+      });
+      return locMap;
+    }
+
+    function dashboardScopeCheckbox(cls, value, dataAttrs) {
+      const attrs = Object.entries(dataAttrs || {})
+        .map(([k, v]) => `data-${k}="${esc(v)}"`)
+        .join(" ");
+      return `<input type="checkbox" class="${cls}" value="${esc(value)}" ${attrs}>`;
+    }
+
+    function renderDashboardScopeTreeHtml() {
+      const tree = buildDashboardScopeTreeData();
+      if (!tree.size) {
+        return '<div class="empty">No locations, zones, or cameras available.</div>';
+      }
+      const locations = [...tree.values()].sort((a, b) => a.name.localeCompare(b.name));
+      let html = "";
+      locations.forEach(loc => {
+        const zones = [...loc.zones.values()].sort((a, b) => a.name.localeCompare(b.name));
+        let zonesHtml = "";
+        zones.forEach(zone => {
+          let camsHtml = "";
+          const cams = zone.cameras.slice().sort((a, b) => (a.name || a.id || "").localeCompare(b.name || b.id || ""));
+          cams.forEach(cam => {
+            const cid = (cam.id || "").trim();
+            const camSearch = `${cam.name || ""} ${cid}`.toLowerCase();
+            camsHtml += `<div class="tree-node node-camera" data-search="${esc(camSearch)}">
+              <div class="tree-row">
+                <span class="tree-toggle leaf">▾</span>
+                <label class="tree-label">${dashboardScopeCheckbox("filter-scope-check", cid, { "scope-type": "camera", location: loc.name, zone: zone.name })}
+                  <span>${esc(cam.name || cid)} <span class="muted">(${esc(cid)})</span></span>
+                </label>
+              </div>
+            </div>`;
+          });
+          const hasCams = cams.length > 0;
+          const zoneSearch = (zone.name || "").toLowerCase();
+          zonesHtml += `<div class="tree-node node-zone" data-search="${esc(zoneSearch)}">
+            <div class="tree-row">
+              <button type="button" class="tree-toggle${hasCams ? " collapsed" : " leaf"}">▾</button>
+              <label class="tree-label">${dashboardScopeCheckbox("filter-scope-check", zone.name, { "scope-type": "zone", location: loc.name, zone: zone.name })}
+                <span>${esc(zone.name)}</span>
+              </label>
+              ${hasCams ? '<span class="tree-count"></span>' : ""}
+            </div>
+            ${hasCams ? `<div class="tree-children collapsed">${camsHtml}</div>` : ""}
+          </div>`;
+        });
+        const hasZones = zones.length > 0;
+        const locSearch = loc.name.toLowerCase();
+        html += `<div class="tree-node node-location" data-search="${esc(locSearch)}">
+          <div class="tree-row">
+            <button type="button" class="tree-toggle${hasZones ? " collapsed" : " leaf"}">▾</button>
+            <label class="tree-label">${dashboardScopeCheckbox("filter-scope-check", loc.name, { "scope-type": "location", location: loc.name })}
+              <span>${esc(loc.name)}</span>
+            </label>
+            ${hasZones ? '<span class="tree-count"></span>' : ""}
+          </div>
+          ${hasZones ? `<div class="tree-children collapsed">${zonesHtml}</div>` : ""}
+        </div>`;
+      });
+      return html;
+    }
+
+    function updateDashboardScopeCounts() {
+      document.querySelectorAll("#dashboardScopeTree .tree-node").forEach(node => {
+        const badge = node.querySelector(":scope > .tree-row > .tree-count");
+        if (!badge) return;
+        const total = node.querySelectorAll(".filter-scope-check").length;
+        const sel = node.querySelectorAll(".filter-scope-check:checked").length;
+        badge.textContent = sel ? `${sel}/${total}` : `${total}`;
+        badge.classList.toggle("has-sel", sel > 0);
+      });
+      const el = document.getElementById("dashboardScopeCount");
+      if (!el) return;
+      const sel = getDashboardScopeSelectionFromTree();
+      const parts = [];
+      if (sel.locations.length) parts.push(`${sel.locations.length} location${sel.locations.length === 1 ? "" : "s"}`);
+      if (sel.zones.length) parts.push(`${sel.zones.length} zone${sel.zones.length === 1 ? "" : "s"}`);
+      if (sel.camera_ids.length) parts.push(`${sel.camera_ids.length} camera${sel.camera_ids.length === 1 ? "" : "s"}`);
+      el.innerHTML = parts.length
+        ? `<strong>${parts.join(" · ")}</strong> selected`
+        : "No scope filter";
+    }
+
+    function refreshDashboardScopeVisualStates() {
+      updateDashboardScopeCounts();
+    }
+
+    function cascadeDashboardScopeCheck(changed) {
+      const type = changed.getAttribute("data-scope-type") || "";
+      const checked = changed.checked;
+      const loc = changed.getAttribute("data-location") || "";
+      const zone = changed.getAttribute("data-zone") || "";
+      const reals = [...document.querySelectorAll("#dashboardScopeTree .filter-scope-check")];
+      if (type === "location") {
+        reals.forEach(cb => {
+          if (cb.getAttribute("data-location") === loc && cb !== changed) cb.checked = checked;
+        });
+      } else if (type === "zone") {
+        reals.forEach(cb => {
+          if (cb.getAttribute("data-zone") === zone && cb.getAttribute("data-scope-type") === "camera") {
+            cb.checked = checked;
+          }
+        });
+      }
+      refreshDashboardScopeVisualStates();
+    }
+
+    function setDashboardScopeCollapsed(collapsed) {
+      document.querySelectorAll("#dashboardScopeTree .tree-children").forEach(c => {
+        c.classList.toggle("collapsed", collapsed);
+      });
+      document.querySelectorAll("#dashboardScopeTree .tree-toggle:not(.leaf)").forEach(t => {
+        t.classList.toggle("collapsed", collapsed);
+      });
+    }
+
+    function expandDashboardSelectedBranches() {
+      document.querySelectorAll("#dashboardScopeTree .filter-scope-check:checked").forEach(cb => {
+        let node = cb.closest(".tree-node");
+        while (node) {
+          const children = node.querySelector(":scope > .tree-children");
+          const toggle = node.querySelector(":scope > .tree-row > .tree-toggle");
+          if (children) children.classList.remove("collapsed");
+          if (toggle) toggle.classList.remove("collapsed");
+          node = node.parentElement ? node.parentElement.closest(".tree-node") : null;
+        }
+      });
+    }
+
+    function filterDashboardScopeTree(query) {
+      const q = (query || "").trim().toLowerCase();
+      const box = document.getElementById("dashboardScopeTree");
+      if (!box) return;
+      const locations = box.querySelectorAll(":scope > .tree-node.node-location");
+      locations.forEach(locNode => {
+        if (!q) {
+          box.querySelectorAll(".tree-node").forEach(n => n.classList.remove("is-hidden"));
+          return;
+        }
+        const locMatch = (locNode.getAttribute("data-search") || "").includes(q);
+        let anyZoneVisible = false;
+        locNode.querySelectorAll(":scope > .tree-children > .tree-node.node-zone").forEach(zoneNode => {
+          const zoneMatch = (zoneNode.getAttribute("data-search") || "").includes(q);
+          let anyCamVisible = false;
+          zoneNode.querySelectorAll(".tree-node.node-camera").forEach(camNode => {
+            const camMatch = (camNode.getAttribute("data-search") || "").includes(q);
+            const show = camMatch || zoneMatch || locMatch;
+            camNode.classList.toggle("is-hidden", !show);
+            if (show) anyCamVisible = true;
+          });
+          const showZone = zoneMatch || locMatch || anyCamVisible;
+          zoneNode.classList.toggle("is-hidden", !showZone);
+          if (showZone) anyZoneVisible = true;
+        });
+        locNode.classList.toggle("is-hidden", !(locMatch || anyZoneVisible));
+      });
+      if (q) setDashboardScopeCollapsed(false);
+    }
+
+    function applyDashboardScopeSelectionToTree(selection) {
+      const sel = normalizeScopeCriteria(selection);
+      const locSet = new Set(sel.locations);
+      const zoneSet = new Set(sel.zones);
+      const camSet = new Set(sel.camera_ids);
+      document.querySelectorAll("#dashboardScopeTree .filter-scope-check").forEach(cb => {
+        const type = cb.getAttribute("data-scope-type") || "";
+        const val = (cb.value || "").trim();
+        if (type === "location") cb.checked = locSet.has(val);
+        else if (type === "zone") cb.checked = zoneSet.has(val);
+        else if (type === "camera") cb.checked = camSet.has(val);
+      });
+      refreshDashboardScopeVisualStates();
+      expandDashboardSelectedBranches();
+    }
+
+    function bindDashboardScopeTreeEvents() {
+      const box = document.getElementById("dashboardScopeTree");
+      if (!box || box.dataset.treeBound === "1") return;
+      box.dataset.treeBound = "1";
+      box.addEventListener("click", e => {
+        const toggle = e.target.closest(".tree-toggle");
+        if (!toggle || toggle.classList.contains("leaf")) return;
+        const node = toggle.closest(".tree-node");
+        const children = node ? node.querySelector(":scope > .tree-children") : null;
+        if (children) {
+          const collapsed = children.classList.toggle("collapsed");
+          toggle.classList.toggle("collapsed", collapsed);
+        }
+      });
+      box.addEventListener("change", e => {
+        if (e.target.classList.contains("filter-scope-check")) {
+          cascadeDashboardScopeCheck(e.target);
+        }
+      });
+    }
+
+    function bindDashboardScopeToolbarEvents() {
+      const search = document.getElementById("dashboardScopeSearch");
+      if (search && search.dataset.bound !== "1") {
+        search.dataset.bound = "1";
+        search.addEventListener("input", () => filterDashboardScopeTree(search.value));
+      }
+      const bind = (id, fn) => {
+        const el = document.getElementById(id);
+        if (el && el.dataset.bound !== "1") {
+          el.dataset.bound = "1";
+          el.addEventListener("click", fn);
+        }
+      };
+      bind("dashboardScopeExpandAll", () => setDashboardScopeCollapsed(false));
+      bind("dashboardScopeCollapseAll", () => setDashboardScopeCollapsed(true));
+      bind("dashboardScopeSelectAll", () => {
+        document.querySelectorAll("#dashboardScopeTree .tree-node:not(.is-hidden) .filter-scope-check").forEach(cb => {
+          cb.checked = true;
+        });
+        refreshDashboardScopeVisualStates();
+      });
+      bind("dashboardScopeClear", () => {
+        document.querySelectorAll("#dashboardScopeTree .filter-scope-check").forEach(cb => { cb.checked = false; });
+        refreshDashboardScopeVisualStates();
+      });
+    }
+
+    function populateDashboardScopeTree(preserveSelection) {
+      const box = document.getElementById("dashboardScopeTree");
+      if (!box) return;
+      const prev = preserveSelection ? getDashboardScopeSelectionFromTree() : null;
+      const searchEl = document.getElementById("dashboardScopeSearch");
+      if (searchEl && !preserveSelection) searchEl.value = "";
+      box.innerHTML = renderDashboardScopeTreeHtml();
+      bindDashboardScopeTreeEvents();
+      bindDashboardScopeToolbarEvents();
+      if (prev) applyDashboardScopeSelectionToTree(prev);
+      else refreshDashboardScopeVisualStates();
+      if (searchEl && searchEl.value) filterDashboardScopeTree(searchEl.value);
+    }
+
     function getDashboardFilterCriteria() {
+      const scope = getDashboardScopeSelectionFromTree();
       return {
         violation_type: getSelectedViolationType(),
         date_from: document.getElementById("violationDateFrom")?.value || "",
         date_to: document.getElementById("violationDateTo")?.value || "",
         time_from: document.getElementById("violationTimeFrom")?.value || "",
         time_to: document.getElementById("violationTimeTo")?.value || "",
-        location: document.getElementById("violationFilterLocation")?.value || "",
-        camera_id: document.getElementById("violationFilterCamera")?.value || "",
-        zone: document.getElementById("violationFilterZone")?.value || "",
+        locations: scope.locations,
+        zones: scope.zones,
+        camera_ids: scope.camera_ids,
+        location: scope.locations[0] || "",
+        camera_id: scope.camera_ids[0] || "",
+        zone: scope.zones[0] || "",
       };
     }
 
@@ -1459,9 +1977,7 @@
       setVal("violationDateTo", criteria.date_to);
       setVal("violationTimeFrom", criteria.time_from);
       setVal("violationTimeTo", criteria.time_to);
-      setVal("violationFilterLocation", criteria.location);
-      setVal("violationFilterCamera", criteria.camera_id);
-      setVal("violationFilterZone", criteria.zone);
+      applyDashboardScopeSelectionToTree(normalizeScopeCriteria(criteria));
     }
 
     function dashboardDateFilterActive(criteria) {
@@ -1471,8 +1987,10 @@
 
     function violationFilterActive() {
       const c = getDashboardFilterCriteria();
+      const scope = normalizeScopeCriteria(c);
+      const hasScope = scope.locations.length || scope.zones.length || scope.camera_ids.length;
       return dashboardDateFilterActive(c)
-        || Boolean(c.location || c.camera_id || c.zone)
+        || hasScope
         || (c.violation_type && c.violation_type !== "all");
     }
 
@@ -1494,47 +2012,29 @@
       return { start, end };
     }
 
-    function populateDashboardFilterDropdowns() {
-      const locSel = document.getElementById("violationFilterLocation");
-      const camSel = document.getElementById("violationFilterCamera");
-      const zoneSel = document.getElementById("violationFilterZone");
-      if (!locSel || !camSel || !zoneSel) return;
-      const prevLoc = locSel.value;
-      const prevCam = camSel.value;
-      const prevZone = zoneSel.value;
-      const locations = new Set();
-      const zones = new Set();
+    function activeLocationNameSet() {
+      return new Set(activeLocationNames.map(n => n.toLowerCase()));
+    }
+
+    function registeredCameraIdSet() {
+      const ids = new Set();
       allRegisteredCameras.forEach(c => {
-        const loc = (c.location_name || "").trim();
-        if (loc) locations.add(loc);
-        const zn = (c.zone_name || "").trim();
-        if (zn) zones.add(zn);
+        const id = (c.id || "").trim();
+        if (id) ids.add(id);
       });
-      allViolations.forEach(v => {
-        const loc = (v.location || "").trim();
-        if (loc) locations.add(loc);
-        const zn = violationZoneName(v);
-        if (zn) zones.add(zn);
-      });
-      const locOpts = ['<option value="">All locations</option>']
-        .concat([...locations].sort((a, b) => a.localeCompare(b)).map(l =>
-          `<option value="${esc(l)}">${esc(l)}</option>`));
-      locSel.innerHTML = locOpts.join("");
-      const camOpts = ['<option value="">All cameras</option>']
-        .concat(allRegisteredCameras.map(c => {
-          const id = (c.id || "").trim();
-          const name = (c.name || "").trim();
-          const label = name ? `${id} (${name})` : id;
-          return `<option value="${esc(id)}">${esc(label || id)}</option>`;
-        }));
-      camSel.innerHTML = camOpts.join("");
-      const zoneOpts = ['<option value="">All zones</option>']
-        .concat([...zones].sort((a, b) => a.localeCompare(b)).map(z =>
-          `<option value="${esc(z)}">${esc(z)}</option>`));
-      zoneSel.innerHTML = zoneOpts.join("");
-      if ([...locSel.options].some(o => o.value === prevLoc)) locSel.value = prevLoc;
-      if ([...camSel.options].some(o => o.value === prevCam)) camSel.value = prevCam;
-      if ([...zoneSel.options].some(o => o.value === prevZone)) zoneSel.value = prevZone;
+      return ids;
+    }
+
+    function violationBelongsToActiveScope(v) {
+      const cid = (v.camera_id || "").trim();
+      if (cid) return registeredCameraIdSet().has(cid);
+      const loc = (v.location || "").trim();
+      if (!loc) return false;
+      return activeLocationNameSet().has(loc.toLowerCase());
+    }
+
+    function activeScopeViolations() {
+      return allViolations.filter(violationBelongsToActiveScope);
     }
 
     function renderSavedFilterOptions() {
@@ -1631,9 +2131,9 @@
         date_to: "",
         time_from: "",
         time_to: "",
-        location: "",
-        camera_id: "",
-        zone: "",
+        locations: [],
+        zones: [],
+        camera_ids: [],
       });
       const savedSel = document.getElementById("savedFilterSelect");
       if (savedSel) savedSel.value = "";
@@ -1718,6 +2218,7 @@
 
     function describeFilterCriteria(criteria) {
       const c = criteria || {};
+      const scope = normalizeScopeCriteria(c);
       const rows = [];
       const vtype = c.violation_type || "all";
       rows.push({
@@ -1725,24 +2226,23 @@
         value: getViolationTypeFilterLabel(vtype),
       });
       rows.push({
-        label: "Location",
-        value: (c.location || "").trim() || "All locations",
+        label: "Locations",
+        value: scope.locations.length ? scope.locations.join(", ") : "All locations",
       });
-      const cid = (c.camera_id || "").trim();
-      if (cid) {
-        const cam = allRegisteredCameras.find(x => (x.id || "").trim() === cid);
-        const name = cam ? (cam.name || "").trim() : "";
-        rows.push({
-          label: "Camera",
-          value: name ? `${cid} (${name})` : cid,
-        });
-      } else {
-        rows.push({ label: "Camera", value: "All cameras" });
-      }
       rows.push({
-        label: "Zone",
-        value: (c.zone || "").trim() || "All zones",
+        label: "Zones",
+        value: scope.zones.length ? scope.zones.join(", ") : "All zones",
       });
+      if (scope.camera_ids.length) {
+        const labels = scope.camera_ids.map(cid => {
+          const cam = allRegisteredCameras.find(x => (x.id || "").trim() === cid);
+          const name = cam ? (cam.name || "").trim() : "";
+          return name ? `${cid} (${name})` : cid;
+        });
+        rows.push({ label: "Cameras", value: labels.join(", ") });
+      } else {
+        rows.push({ label: "Cameras", value: "All cameras" });
+      }
       if (dashboardDateFilterActive(c)) {
         const { start, end } = buildFilterRangeBounds(c);
         rows.push({
@@ -1768,48 +2268,17 @@
       return describeFilterCriteria(getDashboardFilterCriteria()).map(row => {
         const plain = `${row.label}: ${row.value}`;
         if (row.label === "Violation type" && row.value === "All violation types") return "";
-        if (row.label === "Location" && row.value === "All locations") return "";
-        if (row.label === "Camera" && row.value === "All cameras") return "";
-        if (row.label === "Zone" && row.value === "All zones") return "";
+        if (row.label === "Locations" && row.value === "All locations") return "";
+        if (row.label === "Cameras" && row.value === "All cameras") return "";
+        if (row.label === "Zones" && row.value === "All zones") return "";
         if (row.label === "Date & time" && row.value === "Any date") return "";
         if (row.label === "Violation type") return row.value;
         return `${row.label.toLowerCase()}: ${row.value}`;
       }).filter(Boolean);
     }
 
-    function getViolationDateCounts() {
-      const typeFilter = getSelectedViolationType();
-      const counts = {};
-      allViolations.forEach(v => {
-        if (!violationPassesCameraCutoff(v)) return;
-        if (!violationMatchesType(v, typeFilter)) return;
-        const d = violationDateKey(v);
-        if (!d) return;
-        counts[d] = (counts[d] || 0) + 1;
-      });
-      return counts;
-    }
-
-    function cutoffForLocation(location) {
-      const loc = (location || "").trim();
-      if (!loc) return "";
-      const related = allRegisteredCameras.filter(c => (c.location_name || "").trim() === loc);
-      let latest = "";
-      for (const c of related) {
-        const s = (c.violations_since || "").trim();
-        if (s && (!latest || s > latest)) latest = s;
-      }
-      return latest;
-    }
-
-    function violationPassesCameraCutoff(v) {
-      const since = cutoffForLocation(v.location);
-      if (!since) return true;
-      return violationOnOrAfter(v, since);
-    }
-
     function getFilteredViolations() {
-      let list = allViolations.slice();
+      let list = activeScopeViolations();
       const criteria = getDashboardFilterCriteria();
       if (dashboardDateFilterActive(criteria)) {
         const { start, end } = buildFilterRangeBounds(criteria);
@@ -1821,17 +2290,25 @@
           return true;
         });
       }
-      if (criteria.location) {
-        const loc = criteria.location.trim();
-        list = list.filter(v => (v.location || "").trim() === loc);
-      }
-      if (criteria.camera_id) {
-        const cid = criteria.camera_id.trim();
-        list = list.filter(v => (v.camera_id || "").trim() === cid);
-      }
-      if (criteria.zone) {
-        const zn = criteria.zone.trim();
-        list = list.filter(v => violationZoneName(v) === zn);
+      const scope = normalizeScopeCriteria(criteria);
+      const hasScope = scope.locations.length || scope.zones.length || scope.camera_ids.length;
+      if (hasScope) {
+        const locSet = new Set(scope.locations);
+        const zoneSet = new Set(scope.zones);
+        const camSet = new Set(scope.camera_ids);
+        list = list.filter(v => {
+          const loc = (v.location || "").trim();
+          const cid = (v.camera_id || "").trim();
+          const zn = violationZoneName(v);
+          if (camSet.has(cid)) return true;
+          if (locSet.has(loc)) return true;
+          if (zoneSet.has(zn)) return true;
+          if (cid && locSet.size) {
+            const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
+            if (cam && locSet.has((cam.location_name || "").trim())) return true;
+          }
+          return false;
+        });
       }
       const typeFilter = criteria.violation_type || "all";
       if (typeFilter !== "all") {
@@ -1858,7 +2335,7 @@
     function updateViolationDateHint() {
       const hint = document.getElementById("violationDateHint");
       if (!hint) return;
-      if (!allViolations.length) {
+      if (!activeScopeViolations().length) {
         hint.hidden = false;
         hint.textContent = "No violations yet.";
         return;
@@ -1889,6 +2366,7 @@
       if (toggle) {
         toggle.setAttribute("aria-expanded", open ? "true" : "false");
       }
+      if (open) syncQuickRangeActiveChip();
     }
 
     function applyViolationDateFilter(closePanelAfter) {
@@ -1898,7 +2376,76 @@
       renderDashboardKpis();
       buildViolationChart();
       updateViolationDateHint();
+      syncQuickRangeActiveChip();
       if (closePanelAfter) setViolationFilterPanelOpen(false);
+    }
+
+    function localDateStr(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function dateRangeForPreset(range) {
+      const today = new Date();
+      const todayStr = localDateStr(today);
+      if (range === "today") {
+        return { from: todayStr, to: todayStr };
+      }
+      if (range === "yesterday") {
+        const y = new Date(today);
+        y.setDate(y.getDate() - 1);
+        const yStr = localDateStr(y);
+        return { from: yStr, to: yStr };
+      }
+      if (range === "last7") {
+        const start = new Date(today);
+        start.setDate(start.getDate() - 6);
+        return { from: localDateStr(start), to: todayStr };
+      }
+      if (range === "last30") {
+        const start = new Date(today);
+        start.setDate(start.getDate() - 29);
+        return { from: localDateStr(start), to: todayStr };
+      }
+      return { from: "", to: "" };
+    }
+
+    function applyDatePreset(range) {
+      const { from, to } = dateRangeForPreset(range);
+      const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || "";
+      };
+      setVal("violationDateFrom", from);
+      setVal("violationDateTo", to);
+      setVal("violationTimeFrom", "");
+      setVal("violationTimeTo", "");
+      applyViolationDateFilter(false);
+    }
+
+    function detectActiveQuickRange() {
+      const from = document.getElementById("violationDateFrom")?.value || "";
+      const to = document.getElementById("violationDateTo")?.value || "";
+      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
+      const timeTo = document.getElementById("violationTimeTo")?.value || "";
+      if (timeFrom || timeTo) return "";
+      if (!from && !to) return "all";
+      for (const range of ["today", "yesterday", "last7", "last30"]) {
+        const r = dateRangeForPreset(range);
+        if (r.from === from && r.to === to) return range;
+      }
+      return "";
+    }
+
+    function syncQuickRangeActiveChip() {
+      const wrap = document.getElementById("filterQuickRange");
+      if (!wrap) return;
+      const active = detectActiveQuickRange();
+      wrap.querySelectorAll(".quick-range-chip").forEach(chip => {
+        chip.classList.toggle("is-active", chip.getAttribute("data-range") === active);
+      });
     }
 
     function violationCameraLabel(v) {
@@ -2060,6 +2607,67 @@
       return `<a href="#" class="violation-id-link" data-violation-id="${esc(vid)}">${esc(vid)}</a>`;
     }
 
+    function violationMediaTrigger(className, url, kind, label, title) {
+      const mediaUrl = (url || "").trim();
+      if (!mediaUrl) return "";
+      const titleAttr = title ? ` data-media-title="${esc(title)}"` : "";
+      return `<button type="button" class="${className}" data-violation-media="${esc(mediaUrl)}" data-media-kind="${esc(kind || "image")}"${titleAttr}>${esc(label)}</button>`;
+    }
+
+    function openViolationMediaViewer(url, kind, title) {
+      const mediaUrl = (url || "").trim();
+      if (!mediaUrl) return;
+      const modal = document.getElementById("violationMediaModal");
+      const body = document.getElementById("violationMediaBody");
+      const titleEl = document.getElementById("violationMediaTitle");
+      if (!modal || !body || !titleEl) return;
+      const mediaKind = (kind || "image").toLowerCase() === "video" ? "video" : "image";
+      titleEl.textContent = title || (mediaKind === "video" ? "Recorded clip" : "Violation image");
+      if (mediaKind === "video") {
+        body.innerHTML = `<video src="${esc(mediaUrl)}" controls autoplay playsinline preload="metadata" type="video/mp4"></video>`;
+      } else {
+        body.innerHTML = `<img src="${esc(mediaUrl)}" alt="${esc(title || "Violation image")}">`;
+      }
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+    }
+
+    function closeViolationMediaViewer() {
+      const modal = document.getElementById("violationMediaModal");
+      const body = document.getElementById("violationMediaBody");
+      if (!modal) return;
+      body?.querySelectorAll("video").forEach(v => {
+        try { v.pause(); } catch (_) {}
+      });
+      if (body) body.innerHTML = "";
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    function bindViolationMediaViewer() {
+      if (document.body.dataset.violationMediaBound === "1") return;
+      document.body.dataset.violationMediaBound = "1";
+      document.addEventListener("click", e => {
+        const trigger = e.target.closest("[data-violation-media]");
+        if (trigger) {
+          e.preventDefault();
+          openViolationMediaViewer(
+            trigger.getAttribute("data-violation-media"),
+            trigger.getAttribute("data-media-kind"),
+            trigger.getAttribute("data-media-title")
+          );
+          return;
+        }
+        if (e.target.closest("[data-close-violation-media]") || e.target.closest("#violationMediaCloseBtn")) {
+          e.preventDefault();
+          closeViolationMediaViewer();
+        }
+      });
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") closeViolationMediaViewer();
+      });
+    }
+
     function violationSnapshotImgHtml(imageName, label, datetimeStr, compact, cropBounds) {
       const name = (imageName || "").trim();
       if (!name) return "";
@@ -2077,10 +2685,10 @@
       return `
         <div>
           <div class="snapshot-label">${esc(label)}</div>
-          <a href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">
+          <button type="button" class="snapshot-media-link" data-violation-media="${esc(imgOpenUrl)}" data-media-kind="image" data-media-title="${esc(label)}">
             ${mediaTag}
-          </a>
-          <a class="snapshot-open-tab" href="${imgOpenUrl}" target="_blank" rel="noopener noreferrer">Open full size</a>
+          </button>
+          ${violationMediaTrigger("snapshot-open-tab", imgOpenUrl, "image", "View full size", label)}
         </div>`;
     }
 
@@ -2324,7 +2932,7 @@
             <div>
               <div class="snapshot-label">Recorded clip</div>
               <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>
-              <a class="snapshot-open-tab" href="${clipOpenUrl}" target="_blank" rel="noopener noreferrer">Open video in new tab</a>
+              ${violationMediaTrigger("snapshot-open-tab", clipOpenUrl, "video", "View full screen", "Recorded clip")}
             </div>` : ""}
         </div>
         <div id="violationEscalationAlert" class="violation-escalation-alert"></div>
@@ -2592,7 +3200,7 @@
     function applyCameraListsFromApi(allCameras) {
       allRegisteredCameras = Array.isArray(allCameras) ? allCameras : [];
       cameras = allRegisteredCameras.filter(c => cameraHasVideoSource(c));
-      populateDashboardFilterDropdowns();
+      populateDashboardScopeTree();
     }
 
     function findRegisteredCamera(camId) {
@@ -2781,7 +3389,7 @@
       const el = document.getElementById(containerId);
       if (!el) return;
       let currentPage = violationTablePage;
-      if (!allViolations.length) {
+      if (!activeScopeViolations().length) {
         el.innerHTML = '<div class="empty">No violations yet.</div>';
         return;
       }
@@ -2810,8 +3418,8 @@
           <td>${esc(v.location || "—")}</td>
           <td>${esc(violationCameraLabel(v))}</td>
           <td>${violationBadges(v)}</td>
-          <td>${v.image ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.image)}">View</a>` : "—"}</td>
-          <td>${v.clip ? `<a class="view-link" target="_blank" href="/violations/${encodeURIComponent(v.clip)}">View Clip</a>` : "—"}</td>
+          <td>${v.image ? violationMediaTrigger("view-link", `/violations/${encodeURIComponent(v.image)}`, "image", "View", "Violation image") : "—"}</td>
+          <td>${v.clip ? violationMediaTrigger("view-link", `/violations/${encodeURIComponent(v.clip)}`, "video", "View clip", "Recorded clip") : "—"}</td>
           <td>${deleteBtn}</td>
         </tr>`;
       }).join("");
@@ -3111,7 +3719,7 @@
       const clipHtml = v.clip
         ? `<div class="snapshot-label">Recorded video</div>
            <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>
-           <a class="snapshot-open-tab" href="${clipOpenUrl}" target="_blank" rel="noopener noreferrer">Open video in new tab</a>`
+           ${violationMediaTrigger("snapshot-open-tab", clipOpenUrl, "video", "View full screen", "Recorded clip")}`
         : "";
       const actionBtns = v.image
         ? `<div class="snapshot-actions">
@@ -3406,16 +4014,25 @@
     }
 
     async function loadData() {
-      const [camRes, vioRes] = await Promise.all([
+      const [camRes, vioRes, locRes] = await Promise.all([
         fetch(API + "/api/camera-policies/cameras", { credentials: "same-origin" }),
         fetch(API + "/api/violations", { credentials: "same-origin" }),
+        fetch(API + "/api/locations", { credentials: "same-origin" }),
       ]);
       allViolations = vioRes.ok ? await vioRes.json() : [];
+      if (locRes.ok) {
+        const list = await locRes.json();
+        activeLocationNames = (Array.isArray(list) ? list : [])
+          .map(l => (l.name || "").trim())
+          .filter(Boolean);
+      } else {
+        activeLocationNames = [];
+      }
       syncViolationDateInputBounds();
-      violations = getFilteredViolations();
       const allCameras = camRes.ok ? await camRes.json() : [];
       applyCameraListsFromApi(allCameras);
-      populateDashboardFilterDropdowns();
+      violations = getFilteredViolations();
+      populateDashboardScopeTree();
       if (activeView === "dashboard-2") {
         renderViolationTable();
         renderDashboardKpis();
@@ -3592,14 +4209,27 @@
         applyViolationDateFilter(true);
       });
     }
-    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo",
-      "violationFilterLocation", "violationFilterCamera", "violationFilterZone"].forEach(id => {
+    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
       const el = document.getElementById(id);
       if (!el) return;
       el.addEventListener("keydown", e => {
         if (e.key === "Enter") applyViolationDateFilter(true);
       });
     });
+    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("change", syncQuickRangeActiveChip);
+    });
+    const filterQuickRange = document.getElementById("filterQuickRange");
+    if (filterQuickRange) {
+      filterQuickRange.addEventListener("click", e => {
+        const chip = e.target.closest(".quick-range-chip[data-range]");
+        if (!chip) return;
+        e.preventDefault();
+        applyDatePreset(chip.getAttribute("data-range"));
+      });
+    }
     const violationDateAllBtn = document.getElementById("violationDateAllBtn");
     if (violationDateAllBtn) {
       violationDateAllBtn.addEventListener("click", () => {
@@ -3718,6 +4348,7 @@
     });
 
     load();
+    bindViolationMediaViewer();
     setInterval(refreshDashboardData, 30000);
   </script>
 </body>

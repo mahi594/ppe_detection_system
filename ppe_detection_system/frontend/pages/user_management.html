@@ -142,6 +142,120 @@
       font-size: 0.82rem;
       margin: 0 0 0.35rem;
     }
+    .scope-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.5rem;
+    }
+    .scope-search {
+      position: relative;
+      flex: 1 1 200px;
+      min-width: 160px;
+    }
+    .scope-search-icon {
+      position: absolute;
+      left: 0.6rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 1rem;
+      pointer-events: none;
+    }
+    .scope-search input {
+      width: 100%;
+      background: #151b23;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.45rem 0.6rem 0.45rem 1.8rem;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+    .scope-search input:focus {
+      outline: none;
+      border-color: rgba(0, 212, 170, 0.5);
+    }
+    .scope-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .scope-tool-btn {
+      background: #151b23;
+      border: 1px solid var(--border);
+      color: #c5d3e6;
+      border-radius: 7px;
+      padding: 0.38rem 0.6rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .scope-tool-btn:hover { background: #1f2937; border-color: var(--accent); color: #fff; }
+    .scope-count {
+      margin: 0.4rem 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .scope-count strong { color: var(--accent); }
+    .scope-box.scope-tree { max-height: 340px; padding: 0.35rem 0.4rem; }
+    .tree-node.is-hidden { display: none; }
+    .tree-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.18rem 0.3rem;
+      border-radius: 6px;
+      transition: background 0.1s ease;
+    }
+    .tree-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .tree-toggle {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.7rem;
+      width: 1.1rem;
+      height: 1.1rem;
+      line-height: 1;
+      padding: 0;
+      flex-shrink: 0;
+      transition: transform 0.12s ease;
+    }
+    .tree-toggle.collapsed { transform: rotate(-90deg); }
+    .tree-toggle.leaf { visibility: hidden; cursor: default; }
+    .tree-children { margin-left: 0.7rem; border-left: 1px solid var(--border); padding-left: 0.5rem; }
+    .tree-children.collapsed { display: none; }
+    .tree-label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--text);
+      flex: 1;
+      min-width: 0;
+    }
+    .tree-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-label input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+    }
+    .tree-label.is-context { cursor: default; color: var(--muted); }
+    .tree-label .muted { color: var(--muted); font-size: 0.8rem; }
+    .tree-node.node-location > .tree-row { background: rgba(255, 255, 255, 0.03); }
+    .tree-node.node-location > .tree-row > .tree-label { font-weight: 600; }
+    .tree-node.node-location + .tree-node.node-location { margin-top: 0.15rem; }
+    .tree-count {
+      margin-left: auto;
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      padding: 0.05rem 0.5rem;
+    }
+    .tree-count.has-sel { background: rgba(0, 212, 170, 0.16); color: var(--accent); }
     label.checkbox-row {
       display: inline-flex;
       align-items: center;
@@ -251,10 +365,20 @@
       <div class="form-row" id="scopeIdsRow">
         <label id="scopeIdsLabel">Assigned scope</label>
         <p class="scope-hint" id="scopeHint"></p>
-        <div class="scope-box" id="scopeIdsBox"></div>
-      </div>
-      <div class="form-row" id="activeRow">
-        <label class="checkbox-row"><input type="checkbox" id="userActive" checked> Active</label>
+        <div class="scope-toolbar">
+          <div class="scope-search">
+            <span class="scope-search-icon">⌕</span>
+            <input type="text" id="scopeSearch" placeholder="Search locations, zones, cameras…" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="scope-toolbar-btns">
+            <button type="button" class="scope-tool-btn" id="scopeExpandAll">Expand all</button>
+            <button type="button" class="scope-tool-btn" id="scopeCollapseAll">Collapse all</button>
+            <button type="button" class="scope-tool-btn" id="scopeSelectAll">Select all</button>
+            <button type="button" class="scope-tool-btn" id="scopeClear">Clear</button>
+          </div>
+        </div>
+        <div class="scope-box scope-tree" id="scopeIdsBox"></div>
+        <p class="scope-count" id="scopeCount">0 selected</p>
       </div>
       <button type="button" class="btn btn-primary with-icon" id="saveUserBtn" data-icon="save">Save</button>
     </div>
@@ -340,10 +464,422 @@
     }
 
     function scopeHintForRole(role) {
-      if (role === "location_manager") return "Scope type: Location — select one or more site locations.";
-      if (role === "zone_supervisor") return "Scope type: Zone — select one or more zones.";
-      if (role === "camera_operator") return "Scope type: Camera — select one or more cameras.";
+      if (role === "location_manager") {
+        return "Location Manager — select locations, zones, or individual cameras.";
+      }
+      if (role === "zone_supervisor") {
+        return "Zone Supervisor — select zones or individual cameras.";
+      }
+      if (role === "camera_operator") {
+        return "Camera Operator — select one or more cameras.";
+      }
       return "";
+    }
+
+    function selectableScopeKinds(role) {
+      if (role === "location_manager") return new Set(["location", "zone", "camera"]);
+      if (role === "zone_supervisor") return new Set(["zone", "camera"]);
+      return new Set(["camera"]);
+    }
+
+    function canSelectScopeKind(role, kind) {
+      return selectableScopeKinds(role).has(kind);
+    }
+
+    function expandSelectionToCameraIds(locations, zones, cameras) {
+      const locSet = new Set(locations);
+      const zoneSet = new Set(zones);
+      const ids = new Set(cameras);
+      (scopeOptions.cameras || []).forEach(c => {
+        const cid = (c.id || "").trim();
+        const loc = (c.location_name || "").trim();
+        const zid = (c.zone_id || "").trim();
+        if (!cid) return;
+        if (locSet.has(loc) || zoneSet.has(zid)) ids.add(cid);
+      });
+      return [...ids];
+    }
+
+    function getScopePayloadForSave(role) {
+      const locs = new Set();
+      const zones = new Set();
+      const cams = new Set();
+      document.querySelectorAll(".scope-check:checked").forEach(cb => {
+        const kind = cb.getAttribute("data-scope-kind") || "";
+        const v = (cb.value || "").trim();
+        if (!v) return;
+        if (kind === "location") locs.add(v);
+        else if (kind === "zone") zones.add(v);
+        else if (kind === "camera") cams.add(v);
+      });
+
+      if (role === "location_manager") {
+        const wholeLocations = new Set(locs);
+        const hasPartialZone = [...zones].some(zid => {
+          const z = (scopeOptions.zones || []).find(x => (x.id || "").trim() === zid);
+          const loc = (z?.location_name || "").trim();
+          return z && !wholeLocations.has(loc);
+        });
+        const hasPartialCamera = [...cams].some(cid => {
+          const cam = (scopeOptions.cameras || []).find(x => (x.id || "").trim() === cid);
+          const loc = (cam?.location_name || "").trim();
+          return cam && !wholeLocations.has(loc);
+        });
+        if (hasPartialZone || hasPartialCamera) {
+          return {
+            scope_type: "camera",
+            scope_ids: expandSelectionToCameraIds([...locs], [...zones], [...cams]),
+          };
+        }
+        const scopeIds = new Set(locs);
+        (scopeOptions.zones || []).forEach(z => {
+          if (zones.has((z.id || "").trim())) scopeIds.add((z.location_name || "").trim());
+        });
+        (scopeOptions.cameras || []).forEach(c => {
+          if (cams.has((c.id || "").trim())) scopeIds.add((c.location_name || "").trim());
+        });
+        return { scope_type: "location", scope_ids: [...scopeIds].filter(Boolean) };
+      }
+
+      if (role === "zone_supervisor") {
+        const wholeZones = new Set(zones);
+        const hasPartialCamera = [...cams].some(cid => {
+          const cam = (scopeOptions.cameras || []).find(x => (x.id || "").trim() === cid);
+          const zid = (cam?.zone_id || "").trim();
+          return cam && !wholeZones.has(zid);
+        });
+        if (hasPartialCamera) {
+          return {
+            scope_type: "camera",
+            scope_ids: expandSelectionToCameraIds([], [...zones], [...cams]),
+          };
+        }
+        const scopeIds = new Set(zones);
+        (scopeOptions.cameras || []).forEach(c => {
+          if (cams.has((c.id || "").trim())) scopeIds.add((c.zone_id || "").trim());
+        });
+        return { scope_type: "zone", scope_ids: [...scopeIds].filter(Boolean) };
+      }
+
+      return { scope_type: "camera", scope_ids: [...cams] };
+    }
+
+    function applySavedScopeToTree(user) {
+      if (!user) return;
+      const scopeType = (user.scope_type || scopeTypeForRole(user.role) || "").trim().toLowerCase();
+      const ids = new Set((user.scope_ids || []).map(x => String(x).trim()).filter(Boolean));
+      document.querySelectorAll(".scope-check").forEach(cb => { cb.checked = false; });
+      if (!ids.size) {
+        refreshTreeVisualStates();
+        return;
+      }
+      if (scopeType === "location") {
+        document.querySelectorAll('.scope-check[data-scope-kind="location"]').forEach(cb => {
+          cb.checked = ids.has((cb.value || "").trim());
+        });
+      } else if (scopeType === "zone") {
+        document.querySelectorAll('.scope-check[data-scope-kind="zone"]').forEach(cb => {
+          cb.checked = ids.has((cb.value || "").trim());
+        });
+      } else if (scopeType === "camera") {
+        document.querySelectorAll('.scope-check[data-scope-kind="camera"]').forEach(cb => {
+          cb.checked = ids.has((cb.value || "").trim());
+        });
+      }
+      refreshTreeVisualStates();
+    }
+
+    function buildScopeTree() {
+      const locMap = new Map();
+      const ensureLoc = (name) => {
+        const key = name || "";
+        if (!locMap.has(key)) {
+          locMap.set(key, { name: key, zones: new Map() });
+        }
+        return locMap.get(key);
+      };
+      const ensureZone = (loc, zid, zname) => {
+        if (!loc.zones.has(zid)) {
+          loc.zones.set(zid, { id: zid, name: zname || zid, cameras: [] });
+        }
+        return loc.zones.get(zid);
+      };
+      (scopeOptions.locations || []).forEach(l => ensureLoc(l.name || l.id));
+      (scopeOptions.zones || []).forEach(z => {
+        const loc = ensureLoc(z.location_name || "");
+        ensureZone(loc, z.id, z.name);
+      });
+      (scopeOptions.cameras || []).forEach(c => {
+        const loc = ensureLoc(c.location_name || "");
+        const zone = ensureZone(loc, c.zone_id || "", c.zone_name);
+        zone.cameras.push(c);
+      });
+      return locMap;
+    }
+
+    function checkboxHtml(cls, value, dataAttrs, disabled) {
+      const attrs = Object.entries(dataAttrs || {})
+        .map(([k, v]) => `data-${k}="${esc(v)}"`)
+        .join(" ");
+      return `<input type="checkbox" class="${cls}" value="${esc(value)}" ${attrs}${disabled ? " disabled" : ""}>`;
+    }
+
+    function renderScopeTree(role) {
+      const tree = buildScopeTree();
+      if (!tree.size) {
+        return '<div class="empty">No options available. Add locations/zones/cameras first.</div>';
+      }
+      const locations = [...tree.values()].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      let html = "";
+      locations.forEach(loc => {
+        const locData = { location: loc.name, "scope-kind": "location" };
+        let locInput;
+        if (canSelectScopeKind(role, "location")) {
+          locInput = checkboxHtml("scope-check", loc.name, locData, false);
+        } else {
+          locInput = checkboxHtml("tree-group", "", { "group-type": "location", location: loc.name }, false);
+        }
+        const zones = [...loc.zones.values()].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+        let zonesHtml = "";
+        zones.forEach(zone => {
+          const zoneData = { location: loc.name, zone: zone.id, "scope-kind": "zone" };
+          let zoneInput;
+          if (canSelectScopeKind(role, "zone")) {
+            zoneInput = checkboxHtml("scope-check", zone.id, zoneData, false);
+          } else {
+            zoneInput = checkboxHtml("tree-group", "", { "group-type": "zone", location: loc.name, zone: zone.id }, false);
+          }
+          let camsHtml = "";
+          const cams = (zone.cameras || []).slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+          cams.forEach(cam => {
+            const camData = { location: loc.name, zone: zone.id, cam: cam.id, "scope-kind": "camera" };
+            const camInput = canSelectScopeKind(role, "camera")
+              ? checkboxHtml("scope-check", cam.id, camData, false)
+              : checkboxHtml("tree-context", "", camData, true);
+            const camSearch = `${cam.name || ""} ${cam.id || ""}`.toLowerCase();
+            camsHtml += `<div class="tree-node node-camera" data-search="${esc(camSearch)}">
+              <div class="tree-row">
+                <span class="tree-toggle leaf">▾</span>
+                <label class="tree-label${canSelectScopeKind(role, "camera") ? "" : " is-context"}">${camInput}
+                  <span>${esc(cam.name || cam.id)} <span class="muted">(${esc(cam.id)})</span></span>
+                </label>
+              </div>
+            </div>`;
+          });
+          const hasCams = cams.length > 0;
+          const zoneSearch = (zone.name || zone.id || "").toLowerCase();
+          zonesHtml += `<div class="tree-node node-zone" data-search="${esc(zoneSearch)}">
+            <div class="tree-row">
+              <button type="button" class="tree-toggle${hasCams ? " collapsed" : " leaf"}">▾</button>
+              <label class="tree-label">${zoneInput}
+                <span>${esc(zone.name || zone.id)}</span>
+              </label>
+              ${hasCams ? '<span class="tree-count"></span>' : ""}
+            </div>
+            ${hasCams ? `<div class="tree-children collapsed">${camsHtml}</div>` : ""}
+          </div>`;
+        });
+        const hasZones = zones.length > 0;
+        const locSearch = (loc.name || "").toLowerCase();
+        html += `<div class="tree-node node-location" data-search="${esc(locSearch)}">
+          <div class="tree-row">
+            <button type="button" class="tree-toggle${hasZones ? " collapsed" : " leaf"}">▾</button>
+            <label class="tree-label">${locInput}
+              <span>${esc(loc.name || "(no location)")}</span>
+            </label>
+            ${hasZones ? '<span class="tree-count"></span>' : ""}
+          </div>
+          ${hasZones ? `<div class="tree-children collapsed">${zonesHtml}</div>` : ""}
+        </div>`;
+      });
+      return html;
+    }
+
+    function countSelectable(node) {
+      return node.querySelectorAll(".scope-check").length;
+    }
+
+    function countSelected(node) {
+      return node.querySelectorAll(".scope-check:checked").length;
+    }
+
+    function updateTreeCounts() {
+      document.querySelectorAll("#scopeIdsBox .tree-node").forEach(node => {
+        const badge = node.querySelector(":scope > .tree-row > .tree-count");
+        if (!badge) return;
+        const total = countSelectable(node);
+        const sel = countSelected(node);
+        badge.textContent = sel ? `${sel}/${total}` : `${total}`;
+        badge.classList.toggle("has-sel", sel > 0);
+      });
+    }
+
+    function updateScopeCount() {
+      const el = document.getElementById("scopeCount");
+      if (!el) return;
+      const locs = document.querySelectorAll('.scope-check[data-scope-kind="location"]:checked').length;
+      const zones = document.querySelectorAll('.scope-check[data-scope-kind="zone"]:checked').length;
+      const cams = document.querySelectorAll('.scope-check[data-scope-kind="camera"]:checked').length;
+      const parts = [];
+      if (locs) parts.push(`${locs} location${locs === 1 ? "" : "s"}`);
+      if (zones) parts.push(`${zones} zone${zones === 1 ? "" : "s"}`);
+      if (cams) parts.push(`${cams} camera${cams === 1 ? "" : "s"}`);
+      el.innerHTML = parts.length
+        ? `<strong>${parts.join(", ")}</strong> selected`
+        : "<strong>0</strong> selected";
+    }
+
+    function expandSelectedBranches() {
+      document.querySelectorAll("#scopeIdsBox .scope-check:checked").forEach(cb => {
+        let node = cb.closest(".tree-node");
+        while (node) {
+          const children = node.querySelector(":scope > .tree-children");
+          const toggle = node.querySelector(":scope > .tree-row > .tree-toggle");
+          if (children) children.classList.remove("collapsed");
+          if (toggle) toggle.classList.remove("collapsed");
+          node = node.parentElement ? node.parentElement.closest(".tree-node") : null;
+        }
+      });
+    }
+
+    function setAllTreeCollapsed(collapsed) {
+      document.querySelectorAll("#scopeIdsBox .tree-children").forEach(c => {
+        c.classList.toggle("collapsed", collapsed);
+      });
+      document.querySelectorAll("#scopeIdsBox .tree-toggle:not(.leaf)").forEach(t => {
+        t.classList.toggle("collapsed", collapsed);
+      });
+    }
+
+    function filterScopeTree(query) {
+      const q = (query || "").trim().toLowerCase();
+      const box = document.getElementById("scopeIdsBox");
+      if (!box) return;
+      const locations = box.querySelectorAll(":scope > .tree-node.node-location");
+      locations.forEach(locNode => {
+        if (!q) {
+          box.querySelectorAll(".tree-node").forEach(n => n.classList.remove("is-hidden"));
+          return;
+        }
+        let locMatch = (locNode.getAttribute("data-search") || "").includes(q);
+        let anyZoneVisible = false;
+        locNode.querySelectorAll(":scope > .tree-children > .tree-node.node-zone").forEach(zoneNode => {
+          let zoneMatch = (zoneNode.getAttribute("data-search") || "").includes(q);
+          let anyCamVisible = false;
+          zoneNode.querySelectorAll(".tree-node.node-camera").forEach(camNode => {
+            const camMatch = (camNode.getAttribute("data-search") || "").includes(q);
+            const show = camMatch || zoneMatch || locMatch;
+            camNode.classList.toggle("is-hidden", !show);
+            if (show) anyCamVisible = true;
+          });
+          const showZone = zoneMatch || locMatch || anyCamVisible;
+          zoneNode.classList.toggle("is-hidden", !showZone);
+          if (showZone) anyZoneVisible = true;
+        });
+        locNode.classList.toggle("is-hidden", !(locMatch || anyZoneVisible));
+      });
+      if (q) setAllTreeCollapsed(false);
+    }
+
+    function cascadeFromScopeCheck(checkbox) {
+      const kind = checkbox.getAttribute("data-scope-kind") || "";
+      const node = checkbox.closest(".tree-node");
+      if (!node) return;
+      const checked = checkbox.checked;
+      if (kind === "location") {
+        node.querySelectorAll('.scope-check[data-scope-kind="zone"], .scope-check[data-scope-kind="camera"]').forEach(cb => {
+          cb.checked = checked;
+        });
+      } else if (kind === "zone") {
+        node.querySelectorAll('.scope-check[data-scope-kind="camera"]').forEach(cb => {
+          cb.checked = checked;
+        });
+      }
+    }
+
+    function refreshTreeVisualStates() {
+      const reals = [...document.querySelectorAll(".scope-check")];
+      const setTri = (group, related) => {
+        const total = related.length;
+        const checked = related.filter(r => r.checked).length;
+        group.checked = total > 0 && checked === total;
+        group.indeterminate = checked > 0 && checked < total;
+      };
+      document.querySelectorAll('.tree-group[data-group-type="location"]').forEach(g => {
+        const loc = g.getAttribute("data-location");
+        setTri(g, reals.filter(r => r.getAttribute("data-location") === loc));
+      });
+      document.querySelectorAll('.tree-group[data-group-type="zone"]').forEach(g => {
+        const zone = g.getAttribute("data-zone");
+        setTri(g, reals.filter(r => r.getAttribute("data-zone") === zone));
+      });
+      updateTreeCounts();
+      updateScopeCount();
+    }
+
+    function bindScopeTreeEvents() {
+      const box = document.getElementById("scopeIdsBox");
+      if (!box || box.dataset.treeBound === "1") return;
+      box.dataset.treeBound = "1";
+      box.addEventListener("click", e => {
+        const toggle = e.target.closest(".tree-toggle");
+        if (!toggle || toggle.classList.contains("leaf")) return;
+        const node = toggle.closest(".tree-node");
+        const children = node ? node.querySelector(":scope > .tree-children") : null;
+        if (children) {
+          const collapsed = children.classList.toggle("collapsed");
+          toggle.classList.toggle("collapsed", collapsed);
+        }
+      });
+      box.addEventListener("change", e => {
+        const group = e.target.closest(".tree-group");
+        if (group) {
+          const type = group.getAttribute("data-group-type");
+          const reals = [...document.querySelectorAll(".scope-check")];
+          let related = [];
+          if (type === "location") {
+            const loc = group.getAttribute("data-location");
+            related = reals.filter(r => r.getAttribute("data-location") === loc);
+          } else if (type === "zone") {
+            const zone = group.getAttribute("data-zone");
+            related = reals.filter(r => r.getAttribute("data-zone") === zone);
+          }
+          related.forEach(r => { r.checked = group.checked; });
+          refreshTreeVisualStates();
+          return;
+        }
+        if (e.target.classList.contains("scope-check")) {
+          cascadeFromScopeCheck(e.target);
+          refreshTreeVisualStates();
+        }
+      });
+    }
+
+    function bindScopeToolbarEvents() {
+      const search = document.getElementById("scopeSearch");
+      if (search && search.dataset.bound !== "1") {
+        search.dataset.bound = "1";
+        search.addEventListener("input", () => filterScopeTree(search.value));
+      }
+      const bind = (id, fn) => {
+        const el = document.getElementById(id);
+        if (el && el.dataset.bound !== "1") {
+          el.dataset.bound = "1";
+          el.addEventListener("click", fn);
+        }
+      };
+      bind("scopeExpandAll", () => setAllTreeCollapsed(false));
+      bind("scopeCollapseAll", () => setAllTreeCollapsed(true));
+      bind("scopeSelectAll", () => {
+        document.querySelectorAll("#scopeIdsBox .tree-node:not(.is-hidden) .scope-check").forEach(cb => {
+          cb.checked = true;
+        });
+        refreshTreeVisualStates();
+      });
+      bind("scopeClear", () => {
+        document.querySelectorAll("#scopeIdsBox .scope-check").forEach(cb => { cb.checked = false; });
+        refreshTreeVisualStates();
+      });
     }
 
     function updateScopeUi(preserveSelection) {
@@ -356,7 +892,10 @@
       scopeIdsRow.style.display = isAdmin ? "none" : "";
 
       const prevSelected = preserveSelection
-        ? new Set(Array.from(document.querySelectorAll(".scope-check:checked")).map(cb => cb.value))
+        ? new Set(Array.from(document.querySelectorAll(".scope-check:checked")).map(cb => {
+          const kind = cb.getAttribute("data-scope-kind") || "";
+          return `${kind}:${cb.value}`;
+        }))
         : new Set();
 
       if (isAdmin) return;
@@ -364,36 +903,24 @@
       const box = document.getElementById("scopeIdsBox");
       const label = document.getElementById("scopeIdsLabel");
       const hint = document.getElementById("scopeHint");
-      let items = [];
-      if (scopeType === "location") {
-        label.textContent = "Locations";
-        items = scopeOptions.locations;
-      } else if (scopeType === "zone") {
-        label.textContent = "Zones";
-        items = scopeOptions.zones;
-      } else {
-        label.textContent = "Cameras";
-        items = scopeOptions.cameras;
-      }
+      label.textContent = "Scope";
       if (hint) hint.textContent = scopeHintForRole(role);
 
-      box.innerHTML = items.length
-        ? items.map(item => {
-            const sub = item.location_name
-              ? `<span class="muted">(${esc(item.location_name)}${item.zone_name ? " / " + esc(item.zone_name) : ""})</span>`
-              : "";
-            return `<label class="scope-option">
-              <input type="checkbox" class="scope-check" value="${esc(item.id)}">
-              <span class="scope-option-text">${esc(item.name || item.id)} ${sub}</span>
-            </label>`;
-          }).join("")
-        : '<div class="empty">No options available. Add locations/zones/cameras first.</div>';
+      const searchEl = document.getElementById("scopeSearch");
+      if (searchEl) searchEl.value = "";
+
+      box.classList.add("scope-tree");
+      box.innerHTML = renderScopeTree(role);
+      bindScopeTreeEvents();
+      bindScopeToolbarEvents();
 
       if (preserveSelection) {
         document.querySelectorAll(".scope-check").forEach(cb => {
-          if (prevSelected.has(cb.value)) cb.checked = true;
+          const key = `${cb.getAttribute("data-scope-kind") || ""}:${cb.value}`;
+          if (prevSelected.has(key)) cb.checked = true;
         });
       }
+      refreshTreeVisualStates();
     }
 
     function onRoleChange() {
@@ -412,12 +939,9 @@
       document.getElementById("userScopeType").value = user
         ? scopeTypeForRole(user.role)
         : "camera";
-      document.getElementById("userActive").checked = user ? user.active !== false : true;
       updateScopeUi(false);
-      const selected = new Set((user && user.scope_ids) || []);
-      document.querySelectorAll(".scope-check").forEach(cb => {
-        cb.checked = selected.has(cb.value);
-      });
+      applySavedScopeToTree(user);
+      expandSelectedBranches();
       document.getElementById("userModal").classList.add("open");
     }
 
@@ -449,14 +973,16 @@
 
     async function saveUser() {
       const userId = document.getElementById("editUserId").value.trim();
+      const role = document.getElementById("userRole").value;
+      const scopePayload = getScopePayloadForSave(role);
       const payload = {
         email: document.getElementById("userEmail").value.trim(),
         name: document.getElementById("userName").value.trim(),
         username: document.getElementById("userUsername").value.trim(),
-        role: document.getElementById("userRole").value,
-        scope_type: scopeTypeForRole(document.getElementById("userRole").value),
-        scope_ids: Array.from(document.querySelectorAll(".scope-check:checked")).map(cb => cb.value),
-        active: document.getElementById("userActive").checked,
+        role,
+        scope_type: scopePayload.scope_type,
+        scope_ids: scopePayload.scope_ids,
+        active: true,
       };
       if (payload.role === "system_admin") {
         payload.scope_type = "system";

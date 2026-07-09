@@ -149,7 +149,7 @@ function renderSidebarNavItem(item, active, asButton) {
 /** Same sidebar on every page — activeId matches item id (e.g. "location-setup"). */
 const APP_SIDEBAR_LINKS = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard-v2", icon: "dashboard" },
-  { id: "location-setup", label: "Location & Area Setup", href: "/location-setup", adminOnly: true, icon: "location-setup" },
+  { id: "location-setup", label: "Location & Zone Setup", href: "/location-setup", adminOnly: true, icon: "location-setup" },
   { id: "camera-setup", label: "Camera Setup", href: "/camera-setup", adminOnly: true, icon: "camera-setup" },
   { id: "user-management", label: "User Assignment", href: "/user-management", adminOnly: true, icon: "user-management" },
   { id: "violation-lookup", label: "Violation lookup", href: "/dashboard-v2?view=violation-lookup", icon: "violation-lookup" },
@@ -158,7 +158,7 @@ const APP_SIDEBAR_LINKS = [
 
 const PPE_SIDEBAR_LINKS = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard-v2", view: "dashboard-2", inApp: true, icon: "dashboard" },
-  { id: "location-setup", label: "Location & Area Setup", href: "/location-setup", adminOnly: true, icon: "location-setup" },
+  { id: "location-setup", label: "Location & Zone Setup", href: "/location-setup", adminOnly: true, icon: "location-setup" },
   { id: "camera-setup", label: "Camera Setup", href: "/camera-setup", adminOnly: true, icon: "camera-setup" },
   { id: "user-management", label: "User Assignment", href: "/user-management", adminOnly: true, icon: "user-management" },
   { id: "violation-lookup", label: "Violation lookup", href: "/dashboard-v2?view=violation-lookup", view: "violation-lookup", inApp: true, icon: "violation-lookup" },
