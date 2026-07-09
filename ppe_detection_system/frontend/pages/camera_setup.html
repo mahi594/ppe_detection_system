@@ -127,6 +127,7 @@
       <div class="app-topbar">
         <h2>Camera Management</h2>
       </div>
+      <nav id="appBreadcrumbs" class="app-breadcrumbs" aria-label="Breadcrumb"></nav>
       <p class="intro">Add cameras under each location zone. Open a camera to set video source, detection zones, and alerts.</p>
       <div style="margin-bottom:0.75rem;">
         <button type="button" class="btn with-icon" id="clearAllCameraDetailBtn" data-icon="clear">Clear ALL camera details</button>
@@ -222,19 +223,121 @@
       if (res.status === 403) { window.location.href = "/dashboard-v2"; return; }
       hierarchyTree = res.ok ? await res.json() : [];
       renderHierarchy();
+      const urlCam = new URLSearchParams(window.location.search).get("camera") || "";
       if (selectedCameraId) {
         const cam = findCamera(selectedCameraId);
         if (!cam) {
           selectedCameraId = "";
-          return;
+          syncCameraSetupUrl({ camera: "", editor: "" }, true);
+        } else {
+          const fresh = await fetchCameraZones(cam);
+          patchCameraInTree(selectedCameraId, cameraZonePatchFromEntry({
+            detection_areas: fresh.detection_areas,
+            bounds: fresh.zone_bounds,
+            zones_saved: fresh.zones_saved,
+          }));
+          populateCameraDetailPanel(fresh);
+          const editor = new URLSearchParams(window.location.search).get("editor");
+          if (editor === "zones" && !zoneFullscreenOpen) {
+            await openZoneFullscreen(fresh, { replaceUrl: true });
+          }
         }
-        const fresh = await fetchCameraZones(cam);
-        patchCameraInTree(selectedCameraId, cameraZonePatchFromEntry({
-          detection_areas: fresh.detection_areas,
-          bounds: fresh.zone_bounds,
-          zones_saved: fresh.zones_saved,
-        }));
-        populateCameraDetailPanel(fresh);
+      } else if (urlCam) {
+        await applyCameraSetupFromUrl();
+      }
+      updateCameraBreadcrumbs();
+    }
+
+    function cssEscapeAttr(val) {
+      return String(val).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+    }
+
+    function scrollToHierarchyTarget(selector) {
+      const node = document.querySelector(selector);
+      if (node) node.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    function syncCameraSetupUrl(params, replace) {
+      const p = params || {};
+      appNavPush("/camera-setup", {
+        camera: p.camera || "",
+        editor: p.editor || "",
+      }, { cameraId: p.camera || "", editor: p.editor || "" }, replace || !appNavShouldPush());
+    }
+
+    function closeZoneEditorIfOpen() {
+      if (!zoneFullscreenOpen) return;
+      zoneEditorSessionSnapshot = null;
+      zoneFullscreenOpen = false;
+      document.getElementById("zoneFullscreenModal")?.classList.add("hidden");
+      document.body.style.overflow = "";
+    }
+
+    function clearCameraSelection(updateHistory) {
+      closeZoneEditorIfOpen();
+      selectedCameraId = "";
+      renderHierarchy();
+      updateCameraBreadcrumbs();
+      if (updateHistory !== false) syncCameraSetupUrl({ camera: "", editor: "" }, false);
+    }
+
+    function navigateBreadcrumb(level, data) {
+      if (level === "root") {
+        clearCameraSelection();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      if (level === "location" && data && data.locId) {
+        closeZoneEditorIfOpen();
+        selectedCameraId = "";
+        renderHierarchy();
+        syncCameraSetupUrl({ camera: "", editor: "" }, true);
+        updateCameraBreadcrumbs();
+        scrollToHierarchyTarget(`.loc-card[data-loc-id="${cssEscapeAttr(data.locId)}"]`);
+        return;
+      }
+      if (level === "zone" && data && data.zoneId) {
+        closeZoneEditorIfOpen();
+        selectedCameraId = "";
+        renderHierarchy();
+        syncCameraSetupUrl({ camera: "", editor: "" }, true);
+        updateCameraBreadcrumbs();
+        scrollToHierarchyTarget(`.zone-block[data-zone-id="${cssEscapeAttr(data.zoneId)}"]`);
+      }
+    }
+
+    function updateCameraBreadcrumbs() {
+      const extras = [];
+      if (selectedCameraId) {
+        const cam = findCamera(selectedCameraId);
+        if (cam) {
+          const locId = cam._location?.id || "";
+          const zoneId = cam._zone?.id || cam.location_area_id || "";
+          extras.push({ label: cam.location_name || cam._location?.name || "Location", onClick: () => navigateBreadcrumb("location", { locId }) });
+          extras.push({ label: cam.zone_name || cam._zone?.name || "Zone", onClick: () => navigateBreadcrumb("zone", { zoneId }) });
+          extras.push({ label: cam.name || cam.id, active: !zoneFullscreenOpen });
+        }
+      }
+      if (zoneFullscreenOpen && selectedCameraId) {
+        const cam = findCamera(selectedCameraId);
+        if (cam) {
+          if (extras.length) extras[extras.length - 1].active = false;
+          extras.push({ label: "Zone editor", active: true });
+        }
+      }
+      updateAppBreadcrumbs(buildStaticPageBreadcrumbs("camera-setup", extras, () => navigateBreadcrumb("root")));
+    }
+
+    async function applyCameraSetupFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const camId = params.get("camera") || "";
+      if (!camId) { clearCameraSelection(false); return; }
+      const cam = findCamera(camId);
+      if (cam) {
+        await renderCameraDetail(cam, { replaceUrl: true });
+        if (params.get("editor") === "zones") await openZoneFullscreen(cam, { replaceUrl: true });
+      } else {
+        syncCameraSetupUrl({ camera: "", editor: "" }, true);
       }
     }
 
@@ -306,6 +409,8 @@
     let zoneFullscreenOpen = false;
     let zoneFullscreenCam = null;
     let currentZoneCamera = null;
+    let savedZoneBaseline = { cameraId: "", areas: [] };
+    let zoneEditorSessionSnapshot = null;
     const polygonEditorBoundRoots = new WeakSet();
 
     const SHAPE_TOOLS = [
@@ -601,6 +706,34 @@
 
     function resetAreaRulesUi() {
       document.querySelectorAll(".zone-area-rules-checks").forEach(w => { w.dataset.areaId = ""; });
+    }
+
+    function cloneAreasSnapshot(areas) {
+      return JSON.parse(JSON.stringify(areas || []));
+    }
+
+    function setSavedZoneBaseline(camId, areas) {
+      savedZoneBaseline = {
+        cameraId: camId || "",
+        areas: cloneAreasSnapshot(areas),
+      };
+    }
+
+    function restoreEditorFromSnapshot(areas) {
+      const loaded = normalizeLoadedAreas(areas);
+      if (!loaded.length) {
+        polygonEditor.areas = [fullFrameArea()];
+        polygonEditor.activeId = polygonEditor.areas[0].id;
+      } else {
+        polygonEditor.areas = loaded;
+        polygonEditor.activeId = loaded[0].id;
+      }
+      polygonEditor.drawing = null;
+      polygonEditor.drag = null;
+      polygonEditor.undoStack = [];
+      polygonEditor.addingNew = false;
+      resetAreaRulesUi();
+      renderAllEditors();
     }
 
     function applyEditorAreasFromStorage(areas) {
@@ -1196,13 +1329,15 @@
     function initPolygonEditor(panel, cam) {
       inlineEditorPanel = panel;
       currentZoneCamera = cam;
-      polygonEditor.areas = loadZonesForCamera(cam);
+      const areas = loadZonesForCamera(cam);
+      polygonEditor.areas = areas;
       polygonEditor.activeId = polygonEditor.areas[0]?.id || null;
       polygonEditor.drawing = null;
       polygonEditor.drag = null;
       polygonEditor.undoStack = [];
       polygonEditor.shapeTool = "custom";
       polygonEditor.addingNew = false;
+      setSavedZoneBaseline(cam.id, areas);
       resetAreaRulesUi();
 
       const video = panel.querySelector("#detailPreviewVideo");
@@ -1336,17 +1471,29 @@
       return true;
     }
 
-    async function openZoneFullscreen(cam) {
+    async function openZoneFullscreen(cam, opts) {
+      opts = opts || {};
       const base = cam || currentZoneCamera;
       if (!base) return;
       const fresh = await fetchCameraZones(base);
       zoneFullscreenCam = fresh;
       currentZoneCamera = fresh;
-      polygonEditor.areas = loadZonesForCamera(fresh);
-      polygonEditor.activeId = polygonEditor.areas[0]?.id || null;
-      polygonEditor.drawing = null;
-      polygonEditor.drag = null;
-      resetAreaRulesUi();
+
+      if (savedZoneBaseline.cameraId === fresh.id) {
+        restoreEditorFromSnapshot(savedZoneBaseline.areas);
+      } else {
+        const areas = loadZonesForCamera(fresh);
+        polygonEditor.areas = areas;
+        polygonEditor.activeId = polygonEditor.areas[0]?.id || null;
+        polygonEditor.drawing = null;
+        polygonEditor.drag = null;
+        polygonEditor.undoStack = [];
+        polygonEditor.shapeTool = "custom";
+        polygonEditor.addingNew = false;
+        setSavedZoneBaseline(fresh.id, areas);
+        resetAreaRulesUi();
+      }
+      zoneEditorSessionSnapshot = cloneAreasSnapshot(polygonEditor.areas);
       zoneFullscreenOpen = true;
       const modal = document.getElementById("zoneFullscreenModal");
       document.getElementById("zoneFullscreenTitle").textContent = zoneFullscreenCam.name || zoneFullscreenCam.id || "Detection zones";
@@ -1357,14 +1504,25 @@
       document.body.style.overflow = "hidden";
       await loadFullscreenFrame(zoneFullscreenCam);
       renderAllEditors();
+      if (selectedCameraId) {
+        syncCameraSetupUrl({ camera: selectedCameraId, editor: "zones" }, !!opts.replaceUrl);
+      }
+      updateCameraBreadcrumbs();
     }
 
     function closeZoneFullscreen() {
-      commitPendingDrawingBeforeSave();
+      if (zoneEditorSessionSnapshot) {
+        restoreEditorFromSnapshot(zoneEditorSessionSnapshot);
+      }
+      zoneEditorSessionSnapshot = null;
       zoneFullscreenOpen = false;
       document.getElementById("zoneFullscreenModal")?.classList.add("hidden");
       document.body.style.overflow = "";
       renderAllEditors();
+      if (selectedCameraId) {
+        syncCameraSetupUrl({ camera: selectedCameraId, editor: "" }, !appNavShouldPush());
+      }
+      updateCameraBreadcrumbs();
     }
 
     function initZoneFullscreenModal() {
@@ -1487,7 +1645,14 @@
       video.src = src;
     }
 
-    async function renderCameraDetail(cam) {
+    async function renderCameraDetail(cam, opts) {
+      opts = opts || {};
+      if (zoneFullscreenOpen) {
+        zoneEditorSessionSnapshot = null;
+        zoneFullscreenOpen = false;
+        document.getElementById("zoneFullscreenModal")?.classList.add("hidden");
+        document.body.style.overflow = "";
+      }
       selectedCameraId = cam.id;
       const fresh = await fetchCameraZones(cam);
       patchCameraInTree(cam.id, cameraZonePatchFromEntry({
@@ -1497,6 +1662,8 @@
       }));
       renderHierarchy();
       populateCameraDetailPanel(fresh);
+      syncCameraSetupUrl({ camera: cam.id, editor: "" }, !!opts.replaceUrl);
+      updateCameraBreadcrumbs();
     }
 
     async function fetchCameraZones(cam) {
@@ -1563,6 +1730,7 @@
             </div>
           </div>
           <div>
+            <div class="form-field"><label>Camera name</label><input type="text" id="detailName" value="${esc(String(cam.name || ""))}"></div>
             <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
             <div class="form-field">
               <label class="checkbox-inline"><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
@@ -1573,12 +1741,16 @@
               Zone: ${esc(zoneName)}<br>
               Location: ${esc(locName)}
           </div>
-            <button type="button" class="btn btn-primary" id="btnSaveCameraConfig" style="margin-top:0.75rem">Save camera configuration</button>
+            <div style="display:flex;gap:0.45rem;flex-wrap:wrap;margin-top:0.75rem;">
+              <button type="button" class="btn" id="btnUpdateCameraBasics">Update camera</button>
+              <button type="button" class="btn btn-primary" id="btnSaveCameraConfig">Save camera configuration</button>
+            </div>
           </div>
         </div>
       `;
       initDetailPreview(cam);
       initPolygonEditor(panel, cam);
+      panel.querySelector("#btnUpdateCameraBasics").onclick = () => updateCameraBasics(cam);
       panel.querySelector("#btnSaveCameraConfig").onclick = () => saveCameraConfig(cam);
       panel.querySelector("#btnClearDetail").onclick = () => clearCameraDetail(cam.id, cam.name);
       panel.querySelector("#btnDeleteCam").onclick = () => deleteCamera(cam.id, cam.name);
@@ -1647,6 +1819,39 @@
       };
     }
 
+    async function updateCameraBasics(cam) {
+      const panel = document.getElementById("cameraDetailPanel");
+      if (!panel) return;
+      const name = (panel.querySelector("#detailName")?.value || "").trim();
+      let source = (panel.querySelector("#detailSource")?.value || "").trim();
+      const emailAlerts = panel.querySelector("#detailEmailAlerts")?.checked === true;
+      if (!name) {
+        alert("Camera name is required.");
+        return;
+      }
+      if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
+
+      const res = await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: cam.id,
+          name,
+          source,
+          email_alerts: emailAlerts,
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(body.error || "Failed to update camera");
+        return;
+      }
+      alert("Camera updated.");
+      selectedCameraId = cam.id;
+      await loadHierarchy();
+    }
+
     async function saveCameraConfig(cam) {
       const panel = document.getElementById("cameraDetailPanel");
       const sourceRaw = panel.querySelector("#detailSource").value.trim();
@@ -1693,6 +1898,10 @@
         zone_rule: (result.assignment?.rules && result.assignment.rules[0]) || rule,
         zones_saved: true,
       });
+      setSavedZoneBaseline(cam.id, savedAreas);
+      if (zoneFullscreenOpen) {
+        zoneEditorSessionSnapshot = cloneAreasSnapshot(savedAreas);
+      }
       applyEditorAreasFromStorage(savedAreas);
       const n = savedAreas.length;
       const msg = isFullFrameAreas(savedAreas)
@@ -1801,7 +2010,18 @@
     };
 
     initZoneFullscreenModal();
-    Promise.all([loadRuleTypes(), loadEmailStatus()]).then(loadHierarchy);
+    initAppNavPopstate(() => { void applyCameraSetupFromUrl(); });
+    Promise.all([loadRuleTypes(), loadEmailStatus()]).then(() => {
+      const params = new URLSearchParams(window.location.search);
+      appNavPush("/camera-setup", {
+        camera: params.get("camera") || "",
+        editor: params.get("editor") || "",
+      }, {
+        cameraId: params.get("camera") || "",
+        editor: params.get("editor") || "",
+      }, true);
+      return loadHierarchy();
+    });
     initAppSidebar("camera-setup");
   </script>
 </body>

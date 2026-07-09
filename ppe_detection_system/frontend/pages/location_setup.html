@@ -150,6 +150,7 @@
       <div class="topbar app-topbar">
         <h2>Location &amp; Zone Setup</h2>
       </div>
+      <nav id="appBreadcrumbs" class="app-breadcrumbs" aria-label="Breadcrumb"></nav>
       <p class="intro">Define site locations and zone names. Set violation rules per camera in Camera Setup.</p>
 
       <div class="card">
@@ -204,6 +205,81 @@
     let areasByLocation = {};
     let currentLocationId = "";
     let currentLocationName = "";
+    let editingAreaId = "";
+    let editingAreaName = "";
+
+    function closeLocationModals() {
+      document.getElementById("locationModal").style.display = "none";
+      document.getElementById("locationAreaModal").style.display = "none";
+      editingAreaId = "";
+      editingAreaName = "";
+      syncLocationSetupUrl({ loc: "", zone: "" }, !appNavShouldPush());
+      updateLocationBreadcrumbs();
+    }
+
+    function syncLocationSetupUrl(params, replace) {
+      const p = params || {};
+      appNavPush("/location-setup", { loc: p.loc || "", zone: p.zone || "" }, { loc: p.loc || "", zone: p.zone || "" }, replace);
+    }
+
+    function updateLocationBreadcrumbs() {
+      const locModalOpen = document.getElementById("locationModal").style.display === "flex";
+      const areaModalOpen = document.getElementById("locationAreaModal").style.display === "flex";
+      const extras = [];
+      if (locModalOpen) {
+        const locName = document.getElementById("locationName").value.trim() || currentLocationName || "Location";
+        extras.push({
+          label: locName,
+          onClick: areaModalOpen ? () => {
+            document.getElementById("locationAreaModal").style.display = "none";
+            editingAreaId = "";
+            editingAreaName = "";
+            syncLocationSetupUrl({ loc: currentLocationId, zone: "" }, true);
+            updateLocationBreadcrumbs();
+          } : undefined,
+          active: !areaModalOpen,
+        });
+      }
+      if (areaModalOpen) {
+        extras.push({ label: editingAreaName || "Zone", active: true });
+      }
+      updateAppBreadcrumbs(buildStaticPageBreadcrumbs(
+        "location-setup",
+        extras,
+        locModalOpen ? () => closeLocationModals() : undefined
+      ));
+    }
+
+    async function applyLocationSetupFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const locId = params.get("loc") || "";
+      const zoneId = params.get("zone") || "";
+      if (!locId) {
+        document.getElementById("locationModal").style.display = "none";
+        document.getElementById("locationAreaModal").style.display = "none";
+        editingAreaId = "";
+        editingAreaName = "";
+        updateLocationBreadcrumbs();
+        return;
+      }
+      if (locId === "new") {
+        openLocationModal("", { replaceUrl: true });
+        return;
+      }
+      const loc = locations.find(x => x.id === locId);
+      if (!loc) {
+        syncLocationSetupUrl({ loc: "", zone: "" }, true);
+        return;
+      }
+      openLocationModal(locId, { replaceUrl: true });
+      if (zoneId) {
+        const areas = areasByLocation[locId] || [];
+        const area = areas.find(a => a.id === zoneId);
+        openLocationAreaModal(locId, loc.name, zoneId, { replaceUrl: true });
+        if (area) editingAreaName = area.name;
+      }
+      updateLocationBreadcrumbs();
+    }
 
     async function loadLocations() {
       const res = await fetch(API + "/api/locations", { credentials: "same-origin" });
@@ -218,6 +294,7 @@
         areasByLocation[loc.id] = aRes.ok ? await aRes.json() : [];
       }
       renderLocations();
+      updateLocationBreadcrumbs();
     }
 
     function renderLocations() {
@@ -255,7 +332,8 @@
       else if (action === "delete") deleteLocation(id, name);
     });
 
-    function openLocationModal(editId) {
+    function openLocationModal(editId, opts) {
+      opts = opts || {};
       const zonesSection = document.getElementById("locationZonesSection");
       document.getElementById("locationId").value = editId || "";
       document.getElementById("locationModalTitle").textContent = editId ? "Edit location" : "Add location";
@@ -273,6 +351,12 @@
         if (zonesSection) zonesSection.style.display = "none";
       }
       document.getElementById("locationModal").style.display = "flex";
+      if (currentLocationId) {
+        syncLocationSetupUrl({ loc: currentLocationId, zone: editingAreaId || "" }, !!opts.replaceUrl);
+      } else {
+        syncLocationSetupUrl({ loc: "new", zone: "" }, !!opts.replaceUrl);
+      }
+      updateLocationBreadcrumbs();
     }
 
     function renderLocationZones() {
@@ -342,15 +426,20 @@
       loadLocations();
     }
 
-    function openLocationAreaModal(locationId, locationName, editAreaId) {
+    function openLocationAreaModal(locationId, locationName, editAreaId, opts) {
+      opts = opts || {};
       document.getElementById("locationAreaLocationId").value = locationId;
       document.getElementById("locationAreaId").value = editAreaId || "";
-      document.getElementById("locationAreaModalTitle").textContent =
-        (editAreaId ? "Edit zone" : "Add zone") + " — " + locationName;
       const areas = areasByLocation[locationId] || [];
       const area = editAreaId ? areas.find(a => a.id === editAreaId) : null;
+      editingAreaId = editAreaId || "";
+      editingAreaName = area ? area.name : (editAreaId ? "Zone" : "Add zone");
+      document.getElementById("locationAreaModalTitle").textContent =
+        (editAreaId ? "Edit zone" : "Add zone") + " — " + locationName;
       document.getElementById("locationAreaName").value = area ? area.name : "";
       document.getElementById("locationAreaModal").style.display = "flex";
+      syncLocationSetupUrl({ loc: locationId, zone: editAreaId || "new" }, !!opts.replaceUrl);
+      updateLocationBreadcrumbs();
     }
 
     async function saveLocationArea() {
@@ -367,22 +456,46 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { alert(data.error || "Failed to save zone"); return; }
       document.getElementById("locationAreaModal").style.display = "none";
+      editingAreaId = "";
+      editingAreaName = "";
+      syncLocationSetupUrl({ loc: currentLocationId, zone: "" }, !appNavShouldPush());
       await loadLocations();
       if (currentLocationId) renderLocationZones();
     }
 
     document.getElementById("addLocationBtn").onclick = () => openLocationModal();
-    document.getElementById("closeLocationModal").onclick = () => { document.getElementById("locationModal").style.display = "none"; };
+    document.getElementById("closeLocationModal").onclick = closeLocationModals;
     document.getElementById("saveLocationBtn").onclick = saveLocation;
     document.getElementById("addLocationAreaBtn").onclick = () => {
       openLocationAreaModal(currentLocationId, currentLocationName, "");
     };
-    document.getElementById("closeLocationAreaModal").onclick = () => { document.getElementById("locationAreaModal").style.display = "none"; };
+    document.getElementById("closeLocationAreaModal").onclick = () => {
+      document.getElementById("locationAreaModal").style.display = "none";
+      editingAreaId = "";
+      editingAreaName = "";
+      syncLocationSetupUrl({ loc: currentLocationId, zone: "" }, !appNavShouldPush());
+      updateLocationBreadcrumbs();
+    };
     document.getElementById("saveLocationAreaBtn").onclick = saveLocationArea;
-    document.getElementById("locationModal").onclick = (e) => { if (e.target.id === "locationModal") e.target.style.display = "none"; };
-    document.getElementById("locationAreaModal").onclick = (e) => { if (e.target.id === "locationAreaModal") e.target.style.display = "none"; };
+    document.getElementById("locationModal").onclick = (e) => {
+      if (e.target.id === "locationModal") closeLocationModals();
+    };
+    document.getElementById("locationAreaModal").onclick = (e) => {
+      if (e.target.id === "locationAreaModal") {
+        document.getElementById("locationAreaModal").style.display = "none";
+        editingAreaId = "";
+        editingAreaName = "";
+        syncLocationSetupUrl({ loc: currentLocationId, zone: "" }, !appNavShouldPush());
+        updateLocationBreadcrumbs();
+      }
+    };
 
-    loadLocations();
+    initAppNavPopstate(() => { void applyLocationSetupFromUrl(); });
+    loadLocations().then(() => {
+      const params = new URLSearchParams(window.location.search);
+      syncLocationSetupUrl({ loc: params.get("loc") || "", zone: params.get("zone") || "" }, true);
+      return applyLocationSetupFromUrl();
+    });
     initAppSidebar("location-setup");
   </script>
 </body>

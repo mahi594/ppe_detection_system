@@ -324,6 +324,7 @@
       <div class="topbar app-topbar">
         <h2>User Assignment</h2>
       </div>
+      <nav id="appBreadcrumbs" class="app-breadcrumbs" aria-label="Breadcrumb"></nav>
       <p class="intro">Assign roles and access scope. One email can have multiple role rows.</p>
 
       <div class="card">
@@ -927,7 +928,43 @@
       updateScopeUi(true);
     }
 
-    function openUserModal(user) {
+    function syncUserManagementUrl(userKey, replace) {
+      appNavPush("/user-management", { user: userKey || "" }, { user: userKey || "" }, replace);
+    }
+
+    function updateUserBreadcrumbs() {
+      const modalOpen = document.getElementById("userModal").classList.contains("open");
+      const extras = [];
+      if (modalOpen) {
+        const email = document.getElementById("userEmail").value.trim();
+        const title = document.getElementById("userModalTitle").textContent || "User";
+        extras.push({ label: email || title, active: true });
+      }
+      updateAppBreadcrumbs(buildStaticPageBreadcrumbs(
+        "user-management",
+        extras,
+        modalOpen ? () => closeUserModal() : undefined
+      ));
+    }
+
+    async function applyUserManagementFromUrl() {
+      const userKey = new URLSearchParams(window.location.search).get("user") || "";
+      if (!userKey) {
+        document.getElementById("userModal").classList.remove("open");
+        updateUserBreadcrumbs();
+        return;
+      }
+      if (userKey === "new") {
+        openUserModal(null, { replaceUrl: true });
+        return;
+      }
+      const user = users.find(u => u.id === userKey);
+      if (user) openUserModal(user, { replaceUrl: true });
+      else syncUserManagementUrl("", true);
+    }
+
+    function openUserModal(user, opts) {
+      opts = opts || {};
       document.getElementById("userModalTitle").textContent = user ? "Edit user" : "Add user";
       document.getElementById("editUserId").value = user ? user.id : "";
       document.getElementById("userEmail").value = user ? user.email : "";
@@ -943,10 +980,18 @@
       applySavedScopeToTree(user);
       expandSelectedBranches();
       document.getElementById("userModal").classList.add("open");
+      syncUserManagementUrl(user ? user.id : "new", !!opts.replaceUrl);
+      updateUserBreadcrumbs();
     }
 
     function closeUserModal() {
       document.getElementById("userModal").classList.remove("open");
+      if (!appNavShouldPush()) {
+        updateUserBreadcrumbs();
+        return;
+      }
+      syncUserManagementUrl("", false);
+      updateUserBreadcrumbs();
     }
 
     async function loadAll() {
@@ -969,6 +1014,7 @@
         .join("");
 
       renderUsersTable();
+      updateUserBreadcrumbs();
     }
 
     async function saveUser() {
@@ -1042,6 +1088,12 @@
     });
 
     loadAll();
+    initAppNavPopstate(() => { void applyUserManagementFromUrl(); });
+    loadAll().then(() => {
+      const userKey = new URLSearchParams(window.location.search).get("user") || "";
+      syncUserManagementUrl(userKey, true);
+      return applyUserManagementFromUrl();
+    });
     initAppSidebar("user-management");
   </script>
 </body>

@@ -1320,7 +1320,7 @@
     </aside>
 
     <main class="main">
-      <div class="topbar">
+      <div class="topbar app-topbar">
         <div class="title">
           <h2 id="pageTitle">Dashboard</h2>
         </div>
@@ -1328,6 +1328,7 @@
           <button id="refreshBtn" class="btn with-icon" type="button" data-icon="refresh">Refresh</button>
         </div>
       </div>
+      <nav id="appBreadcrumbs" class="app-breadcrumbs" aria-label="Breadcrumb"></nav>
 
       <section id="view-dashboard-2">
         <div class="kpis">
@@ -1589,6 +1590,7 @@
     let cameraDetailRenderedFor = "";
     let lookupDetailViolation = null;
     let lookupRelatedViolations = [];
+    let lookupReturnContext = null;
     let savedDashboardFilters = [];
     let applyingSavedFilter = false;
     const VIOLATION_TYPE_META = {
@@ -2601,10 +2603,12 @@
       return upper;
     }
 
-    function violationIdCell(v) {
+    function violationIdCell(v, returnCameraId) {
       const vid = (v.id || "").trim();
       if (!vid) return "—";
-      return `<a href="#" class="violation-id-link" data-violation-id="${esc(vid)}">${esc(vid)}</a>`;
+      const cam = (returnCameraId || "").trim();
+      const camAttr = cam ? ` data-return-camera="${esc(cam)}"` : "";
+      return `<a href="#" class="violation-id-link" data-violation-id="${esc(vid)}"${camAttr}>${esc(vid)}</a>`;
     }
 
     function violationMediaTrigger(className, url, kind, label, title) {
@@ -2713,12 +2717,60 @@
       return rawHtml + boxedHtml;
     }
 
+    function captureLookupReturnContext() {
+      if (activeView === "camera-detail" && currentCameraId) {
+        return { view: "camera-detail", cameraId: currentCameraId };
+      }
+      if (activeView === "all-cameras") {
+        return { view: "all-cameras", cameraId: "" };
+      }
+      return { view: "dashboard-2", cameraId: "" };
+    }
+
+    function pushLookupReturnCheckpoint(ctx) {
+      const context = ctx || { view: "dashboard-2", cameraId: "" };
+      const url = new URL(window.location.href);
+      url.searchParams.delete("id");
+      if (context.view === "camera-detail" && context.cameraId) {
+        url.searchParams.set("view", "camera-detail");
+        url.searchParams.set("camera", context.cameraId);
+        history.pushState(
+          { view: "camera-detail", cameraId: context.cameraId, violationId: "" },
+          "",
+          url.pathname + "?" + url.searchParams.toString()
+        );
+        return;
+      }
+      if (context.view === "all-cameras") {
+        url.searchParams.set("view", "all-cameras");
+        url.searchParams.delete("camera");
+        history.pushState(
+          { view: "all-cameras", cameraId: "", violationId: "" },
+          "",
+          url.pathname + "?" + url.searchParams.toString()
+        );
+        return;
+      }
+      url.searchParams.delete("view");
+      url.searchParams.delete("camera");
+      const qs = url.searchParams.toString();
+      history.pushState(
+        { view: "dashboard-2", cameraId: "", violationId: "" },
+        "",
+        url.pathname + (qs ? "?" + qs : "")
+      );
+    }
+
     function setViolationLookupUrl(vid, replace) {
       const url = new URL(window.location.href);
       url.searchParams.set("view", "violation-lookup");
       if (vid) url.searchParams.set("id", vid);
       else url.searchParams.delete("id");
-      const state = { view: "violation-lookup", violationId: vid || "" };
+      const state = {
+        view: "violation-lookup",
+        violationId: vid || "",
+        returnContext: lookupReturnContext,
+      };
       if (replace) history.replaceState(state, "", url);
       else history.pushState(state, "", url);
     }
@@ -2728,8 +2780,22 @@
       lookupViolationId = norm;
       const input = document.getElementById("violationIdSearchInput");
       if (input) input.value = norm;
-      switchView("violation-lookup", true);
-      setViolationLookupUrl(norm, !!replaceUrl);
+
+      const fromLookup = activeView === "violation-lookup";
+      if (!fromLookup) {
+        if (!lookupReturnContext) {
+          lookupReturnContext = captureLookupReturnContext();
+        }
+        pushLookupReturnCheckpoint(lookupReturnContext);
+        switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
+        setViolationLookupUrl(norm, false);
+      } else if (replaceUrl) {
+        switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
+        setViolationLookupUrl(norm, true);
+      } else {
+        switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
+        setViolationLookupUrl(norm, false);
+      }
       void searchViolationById(norm);
     }
 
@@ -2770,7 +2836,10 @@
     }
 
     async function openViolationLookupFromUrl(vid, image, ackToken) {
-      switchView("violation-lookup", true);
+      if (history.state && history.state.returnContext) {
+        lookupReturnContext = history.state.returnContext;
+      }
+      switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
       if (ackToken) {
         await processEmailAckToken(ackToken);
       }
@@ -2792,6 +2861,7 @@
         statusEl.textContent = "";
       }
       if (detailEl) detailEl.innerHTML = "";
+      updatePpeBreadcrumbs();
     }
 
     async function searchViolationById(rawId, options = {}) {
@@ -2846,7 +2916,11 @@
         const violation = await enrichViolationDetail(data.violation);
         violationLookupPage = 1;
         renderViolationLookupDetail(violation, data.related || []);
-        setViolationLookupUrl(vid, true);
+        const currentView = new URLSearchParams(window.location.search).get("view") || "";
+        if (activeView === "violation-lookup" && lookupViolationId === vid && currentView === "violation-lookup") {
+          setViolationLookupUrl(vid, true);
+        }
+        updatePpeBreadcrumbs();
       } catch (e) {
         console.error(e);
         if (statusEl) statusEl.textContent = "Could not load violation details.";
@@ -2892,7 +2966,7 @@
         const startIdx = (currentPage - 1) * VIOLATION_PAGE_SIZE;
         return relatedList.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE).map(r => `
         <tr>
-          <td>${violationIdCell(r)}</td>
+          <td>${violationIdCell(r, (lookupReturnContext && lookupReturnContext.cameraId) || (r.camera_id || ""))}</td>
           <td>${esc(r.datetime || "—")}</td>
           <td>${violationBadges(r)}</td>
           <td>${esc(r.process_category_label || r.process_category || "—")}</td>
@@ -3780,7 +3854,7 @@
 
       const rows = pageSlice.map(v => `
         <tr>
-          <td>${violationIdCell(v)}</td>
+          <td>${violationIdCell(v, currentCameraId)}</td>
           <td>${esc(v.datetime || "—")}</td>
           <td>${violationBadges(v)}</td>
           <td>${esc(violationCameraLabel(v))}</td>
@@ -3938,10 +4012,10 @@
         console.error(e);
       }
       await renderCameraDetailContent(camId);
+      updatePpeBreadcrumbs();
     }
 
-    function syncPpeViewUrl(key) {
-      if (key === "camera-detail") return;
+    function syncPpeViewUrl(key, replace) {
       const url = new URL(window.location.href);
       if (key === "dashboard-2") {
         url.searchParams.delete("view");
@@ -3954,12 +4028,72 @@
       } else if (key === "violation-lookup") {
         url.searchParams.set("view", "violation-lookup");
         url.searchParams.delete("camera");
+      } else if (key === "camera-detail") {
+        return;
       }
       const qs = url.searchParams.toString();
-      history.replaceState({ view: key }, "", url.pathname + (qs ? "?" + qs : ""));
+      const path = url.pathname + (qs ? "?" + qs : "");
+      const state = {
+        view: key,
+        cameraId: key === "camera-detail" ? (currentCameraId || "") : "",
+        violationId: key === "violation-lookup" ? (lookupViolationId || "") : "",
+        returnContext: key === "violation-lookup" ? lookupReturnContext : null,
+      };
+      if (replace || !appNavShouldPush()) history.replaceState(state, "", path);
+      else history.pushState(state, "", path);
     }
 
-    function switchView(key, keepMenuSelection) {
+    function updatePpeBreadcrumbs() {
+      const items = [{
+        label: "Dashboard",
+        onClick: activeView === "dashboard-2" ? undefined : () => switchView("dashboard-2", false, { replaceUrl: false }),
+        active: activeView === "dashboard-2",
+      }];
+      if (activeView === "all-cameras" || activeView === "camera-detail") {
+        items.push({
+          label: "All Cameras",
+          onClick: activeView === "camera-detail"
+            ? () => {
+              currentCameraId = "";
+              switchView("all-cameras", false, { replaceUrl: false });
+              refreshCamerasFromServer().then(() => {
+                renderLiveGrid();
+                renderCameraTable();
+              });
+            }
+            : undefined,
+          active: activeView === "all-cameras",
+        });
+      }
+      if (activeView === "violation-lookup") {
+        items.push({
+          label: "Violation lookup",
+          onClick: lookupViolationId
+            ? () => {
+              lookupViolationId = "";
+              const input = document.getElementById("violationIdSearchInput");
+              if (input) input.value = "";
+              const statusEl = document.getElementById("violationLookupStatus");
+              const detailEl = document.getElementById("violationLookupDetail");
+              if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
+              if (detailEl) detailEl.innerHTML = "";
+              setViolationLookupUrl("", true);
+              updatePpeBreadcrumbs();
+            }
+            : undefined,
+          active: !lookupViolationId,
+        });
+        if (lookupViolationId) items.push({ label: lookupViolationId, active: true });
+      }
+      if (activeView === "camera-detail" && currentCameraId) {
+        const cam = findRegisteredCamera(currentCameraId);
+        items.push({ label: (cam && (cam.name || cam.id)) || currentCameraId, active: true });
+      }
+      updateAppBreadcrumbs(items);
+    }
+
+    function switchView(key, keepMenuSelection, navOpts) {
+      navOpts = navOpts || {};
       const views = {
         "dashboard-2": "view-dashboard-2",
         "all-cameras": "view-all-cameras",
@@ -3990,12 +4124,19 @@
       }
 
       if (key === "dashboard-2" || key === "all-cameras" || key === "violation-lookup") {
-        syncPpeViewUrl(key);
+        if (!(key === "violation-lookup" && navOpts.skipUrlSync)) {
+          syncPpeViewUrl(key, !!navOpts.replaceUrl);
+        }
+      }
+
+      if (key !== "violation-lookup") {
+        lookupReturnContext = null;
       }
 
       if (typeof highlightPpeSidebarFromUrl === "function") {
         highlightPpeSidebarFromUrl(key);
       }
+      updatePpeBreadcrumbs();
     }
 
     async function loadUser() {
@@ -4052,12 +4193,15 @@
     function applyViewFromUrl() {
       const params = new URLSearchParams(window.location.search);
       const view = params.get("view");
-      if (!view || view === "dashboard-2") return;
+      if (!view || view === "dashboard-2") {
+        switchView("dashboard-2", false, { replaceUrl: true });
+        return;
+      }
       if (view === "camera-detail") {
         const camId = params.get("camera");
         if (camId) {
           currentCameraId = camId;
-          switchView("camera-detail", true);
+          switchView("camera-detail", true, { replaceUrl: true });
           void renderCameraDetailContent(camId);
         }
         return;
@@ -4072,7 +4216,7 @@
       }
       const allowed = ["all-cameras"];
       if (!allowed.includes(view)) return;
-      switchView(view);
+      switchView(view, false, { replaceUrl: true });
       if (view === "all-cameras") {
         refreshCamerasFromServer().then(() => {
           renderLiveGrid();
@@ -4113,6 +4257,7 @@
         if (typeof highlightPpeSidebarFromUrl === "function") {
           highlightPpeSidebarFromUrl(activeView);
         }
+        updatePpeBreadcrumbs();
       } catch (e) {
         console.error(e);
         document.getElementById("liveCameraGrid").innerHTML = '<div class="empty">Could not load camera data.</div>';
@@ -4141,7 +4286,7 @@
           highlightSidebarNav(navId);
         }
         const view = btn.getAttribute("data-view");
-        switchView(view);
+        switchView(view, false, { replaceUrl: false });
         if (view === "dashboard-2") {
           applyViolationDateFilter();
         } else if (view === "all-cameras") {
@@ -4315,6 +4460,10 @@
       const link = e.target.closest(".violation-id-link[data-violation-id]");
       if (!link) return;
       e.preventDefault();
+      const returnCam = (link.getAttribute("data-return-camera") || "").trim();
+      if (returnCam && activeView !== "violation-lookup") {
+        lookupReturnContext = { view: "camera-detail", cameraId: returnCam };
+      }
       openViolationLookup(link.getAttribute("data-violation-id") || "", false);
     });
 
@@ -4323,11 +4472,14 @@
       const view = params.get("view");
       if (view === "camera-detail" && params.get("camera")) {
         currentCameraId = params.get("camera");
-        switchView("camera-detail", true);
+        switchView("camera-detail", true, { replaceUrl: true });
         void renderCameraDetailContent(currentCameraId);
         return;
       }
       if (view === "violation-lookup") {
+        if (history.state && history.state.returnContext) {
+          lookupReturnContext = history.state.returnContext;
+        }
         void openViolationLookupFromUrl(
           params.get("id") || "",
           params.get("image") || "",
@@ -4336,7 +4488,7 @@
         return;
       }
       if (!view || view === "dashboard-2") {
-        switchView("dashboard-2");
+        switchView("dashboard-2", false, { replaceUrl: true });
         violations = getFilteredViolations();
         renderViolationTable();
         renderDashboardKpis();
@@ -4344,8 +4496,23 @@
         updateViolationDateHint();
         return;
       }
+      if (view === "all-cameras") {
+        switchView("all-cameras", false, { replaceUrl: true });
+        refreshCamerasFromServer().then(() => {
+          renderLiveGrid();
+          renderCameraTable();
+        });
+        return;
+      }
       applyViewFromUrl();
     });
+
+    const _ppeInitParams = new URLSearchParams(window.location.search);
+    history.replaceState({
+      view: _ppeInitParams.get("view") || "dashboard-2",
+      cameraId: _ppeInitParams.get("camera") || "",
+      violationId: _ppeInitParams.get("id") || "",
+    }, "", window.location.pathname + window.location.search);
 
     load();
     bindViolationMediaViewer();

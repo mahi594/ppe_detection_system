@@ -195,6 +195,7 @@ async function initAppSidebar(activeId) {
     .join("");
   decorateIconButtons(document);
   await initUserMenu(me);
+  ensureAppBreadcrumbNav();
 }
 
 function ppeViewToSidebarNavId(viewKey) {
@@ -251,6 +252,7 @@ async function initPpeSidebar() {
 
   highlightPpeSidebarFromUrl(window.__ppeActiveView);
   await initUserMenu(me);
+  ensureAppBreadcrumbNav();
 }
 
 function ensureSidebarAccountStyles() {
@@ -491,4 +493,137 @@ async function initUserMenu(me) {
   if (legacyTopMenu) legacyTopMenu.remove();
 
   return me;
+}
+
+/* ── App breadcrumbs + browser history (File Explorer style) ── */
+
+const APP_PAGE_CRUMBS = {
+  dashboard: { label: "Dashboard", href: "/dashboard-v2" },
+  "location-setup": { label: "Location & Zone Setup", href: "/location-setup" },
+  "camera-setup": { label: "Camera Setup", href: "/camera-setup" },
+  "user-management": { label: "User Assignment", href: "/user-management" },
+  "all-cameras": { label: "All Cameras", href: "/dashboard-v2?view=all-cameras" },
+  "violation-lookup": { label: "Violation lookup", href: "/dashboard-v2?view=violation-lookup" },
+};
+
+function ensureBreadcrumbStyles() {
+  if (document.getElementById("app-breadcrumb-styles")) return;
+  const style = document.createElement("style");
+  style.id = "app-breadcrumb-styles";
+  style.textContent = `
+    .app-breadcrumbs {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.35rem;
+      margin: 0.35rem 0 0.85rem; padding: 0.45rem 0.65rem;
+      border: 1px solid var(--border, #30363d); border-radius: 8px;
+      background: rgba(0, 0, 0, 0.18); font-size: 0.84rem; line-height: 1.4;
+    }
+    .app-breadcrumbs.hidden { display: none !important; }
+    .breadcrumb-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .breadcrumb-sep { color: var(--muted, #8b98a5); user-select: none; }
+    .breadcrumb-link {
+      background: none; border: none; padding: 0; margin: 0; font: inherit;
+      color: var(--accent, #00d4aa); cursor: pointer; text-decoration: none;
+    }
+    .breadcrumb-link:hover { text-decoration: underline; }
+    .breadcrumb-current { color: var(--text, #e6edf3); font-weight: 600; }
+  `;
+  document.head.appendChild(style);
+}
+
+function renderBreadcrumbs(container, items) {
+  ensureBreadcrumbStyles();
+  const el = typeof container === "string" ? document.getElementById(container) : container;
+  if (!el) return;
+  if (!items || !items.length) { el.innerHTML = ""; el.classList.add("hidden"); return; }
+  el.classList.remove("hidden");
+  el.innerHTML = items.map((item, i) => {
+    const isLast = i === items.length - 1;
+    const active = !!(item.active || (isLast && !item.onClick && !item.href));
+    let inner;
+    if (active) inner = `<span class="breadcrumb-current">${esc(item.label)}</span>`;
+    else if (item.href) inner = `<a class="breadcrumb-link" href="${esc(item.href)}">${esc(item.label)}</a>`;
+    else inner = `<button type="button" class="breadcrumb-link" data-bc-index="${i}">${esc(item.label)}</button>`;
+    const sep = isLast ? "" : `<span class="breadcrumb-sep" aria-hidden="true">›</span>`;
+    return `<span class="breadcrumb-item">${inner}${sep}</span>`;
+  }).join("");
+  el.querySelectorAll("button.breadcrumb-link").forEach(btn => {
+    const idx = parseInt(btn.getAttribute("data-bc-index"), 10);
+    const item = items[idx];
+    if (item && typeof item.onClick === "function") btn.addEventListener("click", item.onClick);
+  });
+}
+
+function ensureAppBreadcrumbNav() {
+  let nav = document.getElementById("appBreadcrumbs");
+  if (nav) return nav;
+  const topbar = document.querySelector(".main > .app-topbar, .main > .topbar");
+  if (!topbar) return null;
+  nav = document.createElement("nav");
+  nav.id = "appBreadcrumbs";
+  nav.className = "app-breadcrumbs";
+  nav.setAttribute("aria-label", "Breadcrumb");
+  topbar.insertAdjacentElement("afterend", nav);
+  return nav;
+}
+
+function updateAppBreadcrumbs(items) {
+  const nav = ensureAppBreadcrumbNav();
+  if (nav) renderBreadcrumbs(nav, items);
+}
+
+function appBreadcrumbDashboardLink() {
+  return { label: APP_PAGE_CRUMBS.dashboard.label, href: APP_PAGE_CRUMBS.dashboard.href };
+}
+
+/** Dashboard › Page › optional drill-down extras. */
+function buildStaticPageBreadcrumbs(pageKey, extras, pageOnClick) {
+  const page = APP_PAGE_CRUMBS[pageKey];
+  const items = [appBreadcrumbDashboardLink()];
+  const tail = extras || [];
+  if (pageKey === "dashboard") {
+    items[0].active = !tail.length;
+  } else if (page) {
+    const crumb = { label: page.label, active: !tail.length };
+    if (pageOnClick) crumb.onClick = pageOnClick;
+    else crumb.href = page.href;
+    items.push(crumb);
+  }
+  tail.forEach((ex, i) => {
+    items.push({ ...ex, active: ex.active !== undefined ? ex.active : i === tail.length - 1 });
+  });
+  return items;
+}
+
+function appNavPath(pathname, params) {
+  const url = new URL(pathname, window.location.origin);
+  const p = params || {};
+  Object.keys(p).forEach(k => {
+    const v = p[k];
+    if (v == null || v === "") url.searchParams.delete(k);
+    else url.searchParams.set(k, String(v));
+  });
+  const qs = url.searchParams.toString();
+  return url.pathname + (qs ? "?" + qs : "");
+}
+
+function appNavPush(pathname, params, state, replace) {
+  const path = typeof pathname === "string" && pathname.includes("?")
+    ? pathname
+    : appNavPath(pathname || window.location.pathname, params);
+  const st = state || {};
+  if (replace) history.replaceState(st, "", path);
+  else history.pushState(st, "", path);
+}
+
+function initAppNavPopstate(handler) {
+  if (window.__appNavPopstateBound) return;
+  window.__appNavPopstateBound = true;
+  window.addEventListener("popstate", () => {
+    window.__appNavFromPopstate = true;
+    try { handler(); } finally { window.__appNavFromPopstate = false; }
+  });
+}
+
+function appNavShouldPush() {
+  return !window.__appNavFromPopstate;
 }
