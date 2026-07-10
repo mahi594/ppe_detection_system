@@ -14,6 +14,11 @@
       --border: #30363d;
       --line: #2a3647;
       --text: #e6edf3;
+      --input-bg: #151b23;
+      --hover-bg: #172233;
+      --sidebar-link: #c5d3e6;
+      --sidebar-bg-start: #0c1320;
+      --sidebar-bg-end: #0f1623;
     }
     * { box-sizing: border-box; }
     body {
@@ -30,7 +35,7 @@
     }
     .sidebar {
       border-right: 1px solid var(--line);
-      background: linear-gradient(180deg, #0c1320 0%, #0f1623 100%);
+      background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-end) 100%);
       padding: 1rem 0.75rem;
       position: sticky;
       top: 0;
@@ -43,14 +48,14 @@
     .menu-link {
       display: block;
       text-decoration: none;
-      color: #c5d3e6;
+      color: var(--sidebar-link);
       border-radius: 10px;
       font-size: 0.9rem;
       padding: 0.58rem 0.75rem;
       margin-bottom: 0.3rem;
       border: 1px solid transparent;
     }
-    .menu-link:hover { background: #172233; color: #fff; }
+    .menu-link:hover { background: var(--hover-bg); color: var(--text); }
     .menu-link.active {
       background: rgba(59, 130, 246, 0.2);
       border-color: rgba(59, 130, 246, 0.3);
@@ -96,7 +101,7 @@
     .form-row label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
     .form-row input, .form-row select {
       width: 100%;
-      background: #151b23;
+      background: var(--input-bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 0.5rem 0.65rem;
@@ -109,7 +114,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 0.5rem 0.65rem;
-      background: #151b23;
+      background: var(--input-bg);
     }
     .scope-box label.scope-option {
       display: flex;
@@ -166,7 +171,7 @@
     }
     .scope-search input {
       width: 100%;
-      background: #151b23;
+      background: var(--input-bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 0.45rem 0.6rem 0.45rem 1.8rem;
@@ -179,9 +184,9 @@
     }
     .scope-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.35rem; }
     .scope-tool-btn {
-      background: #151b23;
+      background: var(--input-bg);
       border: 1px solid var(--border);
-      color: #c5d3e6;
+      color: var(--sidebar-link);
       border-radius: 7px;
       padding: 0.38rem 0.6rem;
       font-size: 0.78rem;
@@ -195,7 +200,7 @@
       color: var(--muted);
     }
     .scope-count strong { color: var(--accent); }
-    .scope-box.scope-tree { max-height: 340px; padding: 0.35rem 0.4rem; }
+    .scope-box.scope-tree { max-height: min(52vh, 520px); padding: 0.35rem 0.4rem; }
     .tree-node.is-hidden { display: none; }
     .tree-row {
       display: flex;
@@ -290,13 +295,72 @@
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 1.25rem;
-      max-width: 480px;
-      width: 92%;
-      max-height: 90vh;
-      overflow-y: auto;
+      padding: 1.25rem 1.35rem;
+      max-width: min(96vw, 1120px);
+      width: 96%;
+      max-height: 92vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
     }
-    .modal h3 { margin: 0 0 1rem; font-size: 1rem; }
+    .modal h3 { margin: 0 0 1rem; font-size: 1rem; flex-shrink: 0; }
+    .modal-body-landscape {
+      display: grid;
+      grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+      min-height: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .modal-body-landscape.is-admin {
+      grid-template-columns: 1fr;
+    }
+    .modal-col-details {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      min-width: 0;
+    }
+    .modal-col-scope {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      border-left: 1px solid var(--border);
+      padding-left: 1.25rem;
+    }
+    .modal-col-scope > label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    .modal-col-scope .scope-box.scope-tree {
+      flex: 1;
+      min-height: 280px;
+      max-height: min(58vh, 560px);
+    }
+    .modal-footer {
+      flex-shrink: 0;
+      margin-top: 1rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+    }
+    @media (max-width: 900px) {
+      .modal-body-landscape {
+        grid-template-columns: 1fr;
+        overflow-y: auto;
+      }
+      .modal-col-scope {
+        border-left: none;
+        padding-left: 0;
+        border-top: 1px solid var(--border);
+        padding-top: 1rem;
+      }
+    }
     .modal-close {
       float: right;
       background: none;
@@ -342,46 +406,47 @@
       <button type="button" class="modal-close" id="closeUserModal">&times;</button>
       <h3 id="userModalTitle">Add user</h3>
       <input type="hidden" id="editUserId" value="">
-      <div class="form-row">
-        <label for="userEmail">Email</label>
-        <input type="email" id="userEmail" placeholder="user@company.com" autocomplete="off">
-      </div>
-      <div class="form-row">
-        <label for="userName">Display name</label>
-        <input type="text" id="userName" placeholder="Full name">
-      </div>
-      <div class="form-row">
-        <label for="userUsername">Username <span id="usernameHint">(unique per email; reuse for same email)</span></label>
-        <input type="text" id="userUsername" placeholder="e.g. mahi.agrawal" autocomplete="off">
-      </div>
-      <div class="form-row">
-        <label for="userPassword">Password <span id="passwordHint">(required for new users)</span></label>
-        <input type="password" id="userPassword" autocomplete="new-password">
-      </div>
-      <div class="form-row">
-        <label for="userRole">Role</label>
-        <select id="userRole"></select>
-      </div>
-      <input type="hidden" id="userScopeType" value="camera">
-      <div class="form-row" id="scopeIdsRow">
-        <label id="scopeIdsLabel">Assigned scope</label>
-        <p class="scope-hint" id="scopeHint"></p>
-        <div class="scope-toolbar">
-          <div class="scope-search">
-            <span class="scope-search-icon">⌕</span>
-            <input type="text" id="scopeSearch" placeholder="Search locations, zones, cameras…" autocomplete="off" spellcheck="false">
+      <div class="modal-body-landscape" id="userModalBody">
+        <div class="modal-col-details">
+          <div class="form-row">
+            <label for="userEmail">Email</label>
+            <input type="email" id="userEmail" placeholder="user@company.com" autocomplete="off">
+            <p class="scope-hint" id="newUserEmailHint" style="display:none;margin-top:0.5rem;">
+              The user signs in with this email. A welcome email with a temporary password is sent automatically.
+            </p>
           </div>
-          <div class="scope-toolbar-btns">
-            <button type="button" class="scope-tool-btn" id="scopeExpandAll">Expand all</button>
-            <button type="button" class="scope-tool-btn" id="scopeCollapseAll">Collapse all</button>
-            <button type="button" class="scope-tool-btn" id="scopeSelectAll">Select all</button>
-            <button type="button" class="scope-tool-btn" id="scopeClear">Clear</button>
+          <div class="form-row">
+            <label for="userName">Display name</label>
+            <input type="text" id="userName" placeholder="Full name">
           </div>
+          <div class="form-row">
+            <label for="userRole">Role</label>
+            <select id="userRole"></select>
+          </div>
+          <input type="hidden" id="userScopeType" value="camera">
         </div>
-        <div class="scope-box scope-tree" id="scopeIdsBox"></div>
-        <p class="scope-count" id="scopeCount">0 selected</p>
+        <div class="modal-col-scope" id="scopeIdsRow">
+          <label id="scopeIdsLabel">Assigned scope</label>
+          <p class="scope-hint" id="scopeHint"></p>
+          <div class="scope-toolbar">
+            <div class="scope-search">
+              <span class="scope-search-icon">⌕</span>
+              <input type="text" id="scopeSearch" placeholder="Search locations, zones, cameras…" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="scope-toolbar-btns">
+              <button type="button" class="scope-tool-btn" id="scopeExpandAll">Expand all</button>
+              <button type="button" class="scope-tool-btn" id="scopeCollapseAll">Collapse all</button>
+              <button type="button" class="scope-tool-btn" id="scopeSelectAll">Select all</button>
+              <button type="button" class="scope-tool-btn" id="scopeClear">Clear</button>
+            </div>
+          </div>
+          <div class="scope-box scope-tree" id="scopeIdsBox"></div>
+          <p class="scope-count" id="scopeCount">0 selected</p>
+        </div>
       </div>
-      <button type="button" class="btn btn-primary with-icon" id="saveUserBtn" data-icon="save">Save</button>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary with-icon" id="saveUserBtn" data-icon="save">Save</button>
+      </div>
     </div>
   </div>
 
@@ -600,20 +665,20 @@
         return locMap.get(key);
       };
       const ensureZone = (loc, zid, zname) => {
-        if (!loc.zones.has(zid)) {
-          loc.zones.set(zid, { id: zid, name: zname || zid, cameras: [] });
+        const id = (zid || "").trim();
+        if (!id) return null;
+        if (!loc.zones.has(id)) {
+          loc.zones.set(id, { id, name: zname || id, cameras: [] });
         }
-        return loc.zones.get(zid);
+        return loc.zones.get(id);
       };
-      (scopeOptions.locations || []).forEach(l => ensureLoc(l.name || l.id));
-      (scopeOptions.zones || []).forEach(z => {
-        const loc = ensureLoc(z.location_name || "");
-        ensureZone(loc, z.id, z.name);
-      });
+      // Build hierarchy only from cameras — hide empty locations/zones.
       (scopeOptions.cameras || []).forEach(c => {
+        const zid = (c.zone_id || "").trim();
+        if (!zid) return;
         const loc = ensureLoc(c.location_name || "");
-        const zone = ensureZone(loc, c.zone_id || "", c.zone_name);
-        zone.cameras.push(c);
+        const zone = ensureZone(loc, zid, c.zone_name);
+        if (zone) zone.cameras.push(c);
       });
       return locMap;
     }
@@ -628,9 +693,18 @@
     function renderScopeTree(role) {
       const tree = buildScopeTree();
       if (!tree.size) {
-        return '<div class="empty">No options available. Add locations/zones/cameras first.</div>';
+        return '<div class="empty">No zone-assigned cameras yet. Assign cameras to zones in Camera Setup first.</div>';
       }
-      const locations = [...tree.values()].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      const locations = [...tree.values()]
+        .map(loc => ({
+          ...loc,
+          zones: [...loc.zones.values()].filter(z => (z.cameras || []).length > 0),
+        }))
+        .filter(loc => loc.zones.length > 0)
+        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      if (!locations.length) {
+        return '<div class="empty">No zone-assigned cameras yet. Assign cameras to zones in Camera Setup first.</div>';
+      }
       let html = "";
       locations.forEach(loc => {
         const locData = { location: loc.name, "scope-kind": "location" };
@@ -640,7 +714,7 @@
         } else {
           locInput = checkboxHtml("tree-group", "", { "group-type": "location", location: loc.name }, false);
         }
-        const zones = [...loc.zones.values()].sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+        const zones = loc.zones.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
         let zonesHtml = "";
         zones.forEach(zone => {
           const zoneData = { location: loc.name, zone: zone.id, "scope-kind": "zone" };
@@ -889,8 +963,10 @@
       document.getElementById("userScopeType").value = scopeType;
 
       const scopeIdsRow = document.getElementById("scopeIdsRow");
+      const modalBody = document.getElementById("userModalBody");
       const isAdmin = role === "system_admin";
       scopeIdsRow.style.display = isAdmin ? "none" : "";
+      if (modalBody) modalBody.classList.toggle("is-admin", isAdmin);
 
       const prevSelected = preserveSelection
         ? new Set(Array.from(document.querySelectorAll(".scope-check:checked")).map(cb => {
@@ -969,9 +1045,7 @@
       document.getElementById("editUserId").value = user ? user.id : "";
       document.getElementById("userEmail").value = user ? user.email : "";
       document.getElementById("userName").value = user ? user.name : "";
-      document.getElementById("userUsername").value = user ? user.username : "";
-      document.getElementById("userPassword").value = "";
-      document.getElementById("passwordHint").textContent = user ? "(leave blank to keep current)" : "(required for new users)";
+      document.getElementById("newUserEmailHint").style.display = user ? "none" : "block";
       document.getElementById("userRole").value = user ? user.role : "camera_operator";
       document.getElementById("userScopeType").value = user
         ? scopeTypeForRole(user.role)
@@ -1024,7 +1098,6 @@
       const payload = {
         email: document.getElementById("userEmail").value.trim(),
         name: document.getElementById("userName").value.trim(),
-        username: document.getElementById("userUsername").value.trim(),
         role,
         scope_type: scopePayload.scope_type,
         scope_ids: scopePayload.scope_ids,
@@ -1034,10 +1107,7 @@
         payload.scope_type = "system";
         payload.scope_ids = [];
       }
-      const password = document.getElementById("userPassword").value;
-      if (password) payload.password = password;
       if (!payload.email) { alert("Email is required."); return; }
-      if (!userId && !password) { alert("Password is required for new users."); return; }
 
       const url = userId ? API + "/api/users/" + encodeURIComponent(userId) : API + "/api/users";
       const method = userId ? "PUT" : "POST";
@@ -1051,6 +1121,17 @@
       if (!res.ok) {
         alert(data.error || "Could not save user.");
         return;
+      }
+      if (!userId) {
+        const sent = data.welcome_email_sent;
+        const err = (data.welcome_email_error || "").trim();
+        alert(
+          sent
+            ? "User created. A welcome email with the temporary password was sent to " + payload.email + "."
+            : "User created, but the welcome email was NOT sent."
+              + (err ? "\n\nReason: " + err : "\n\nRestart the server after editing .env, then try again.")
+              + "\n\nAlso check spam/junk folder if you already received it."
+        );
       }
       closeUserModal();
       await loadAll();

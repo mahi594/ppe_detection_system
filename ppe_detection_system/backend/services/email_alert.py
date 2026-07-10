@@ -365,3 +365,47 @@ def send_email_alert(
         if not ok:
             print(f"SMTP check: {detail}")
         return False
+
+
+def is_email_configured():
+    """True when SMTP sender credentials are present in .env."""
+    _load_env()
+    sender = (os.getenv("SENDER_EMAIL") or "").strip()
+    password = (os.getenv("EMAIL_PASSWORD") or "").strip()
+    return bool(sender and password)
+
+
+def send_html_email(receiver, subject, html_body, text_body=None):
+    """Send a plain HTML email (no violation attachment). Returns (ok, error_message)."""
+    _load_env()
+    sender = (os.getenv("SENDER_EMAIL") or "").strip()
+    if not sender:
+        msg = "SENDER_EMAIL not set in .env"
+        print(f"WARNING: {msg}")
+        return False, msg
+    receiver = (receiver or "").strip()
+    if not receiver:
+        return False, "Recipient email is empty"
+    message = MIMEMultipart("alternative")
+    message["From"] = sender
+    message["To"] = receiver
+    message["Subject"] = subject or "PPE Detection"
+    plain = text_body or "Please view this message in an HTML-capable email client."
+    message.attach(MIMEText(plain, "plain", "utf-8"))
+    message.attach(MIMEText(html_body or "", "html", "utf-8"))
+    host, port = _smtp_settings()
+    try:
+        with smtplib.SMTP(host, port, timeout=30) as server:
+            server.ehlo()
+            server.starttls()
+            server.ehlo()
+            err = _smtp_login(server, sender, _password_candidates())
+            if err:
+                raise err
+            server.sendmail(sender, receiver, message.as_string())
+        print(f"Email sent to {receiver}: {subject}")
+        return True, ""
+    except Exception as e:
+        msg = f"Failed to send email via {host}:{port}: {e}"
+        print(msg)
+        return False, str(e)

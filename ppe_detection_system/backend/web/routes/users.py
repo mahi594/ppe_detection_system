@@ -15,30 +15,43 @@ def _scope_options():
     locations = []
     zones = []
     cameras = []
+    loc_names_with_cams = set()
     for loc in tree:
         loc_name = (loc.get("name") or "").strip()
-        if loc_name:
-            locations.append({"id": loc_name, "name": loc_name})
         for zone in loc.get("zones") or []:
             zid = (zone.get("id") or "").strip()
             zname = (zone.get("name") or "").strip() or zid
-            if zid:
-                zones.append({
-                    "id": zid,
-                    "name": zname,
-                    "location_name": loc_name,
-                })
+            # Only zone-assigned cameras belong in user assignment.
+            if not zid or zname.casefold() == "unassigned":
+                continue
+            zone_cams = []
             for cam in zone.get("cameras") or []:
                 cid = (cam.get("id") or "").strip()
                 cname = (cam.get("name") or "").strip() or cid
-                if cid:
-                    cameras.append({
-                        "id": cid,
-                        "name": cname,
-                        "zone_id": zid,
-                        "zone_name": zname,
-                        "location_name": loc_name,
-                    })
+                if not cid:
+                    continue
+                entry = {
+                    "id": cid,
+                    "name": cname,
+                    "zone_id": zid,
+                    "zone_name": zname,
+                    "location_name": loc_name,
+                }
+                zone_cams.append(entry)
+                cameras.append(entry)
+            if not zone_cams:
+                continue
+            zones.append({
+                "id": zid,
+                "name": zname,
+                "location_name": loc_name,
+            })
+            if loc_name:
+                loc_names_with_cams.add(loc_name)
+    locations = [
+        {"id": name, "name": name}
+        for name in sorted(loc_names_with_cams)
+    ]
     return {"locations": locations, "zones": zones, "cameras": cameras}
 
 
@@ -87,7 +100,12 @@ async def api_create_user(request: Request):
         )
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-    return {"ok": True, "user": user}
+    return {
+        "ok": True,
+        "user": user,
+        "welcome_email_sent": bool(user.get("welcome_email_sent")),
+        "welcome_email_error": user.get("welcome_email_error") or "",
+    }
 
 
 @router.put("/api/users/{user_id}")

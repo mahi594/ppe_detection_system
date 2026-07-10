@@ -15,6 +15,7 @@ CREATE TABLE users (
     scope_type      TEXT NOT NULL DEFAULT 'camera',
     scope_ids       JSONB NOT NULL DEFAULT '[]'::jsonb,
     active          BOOLEAN NOT NULL DEFAULT TRUE,
+    must_reset_password BOOLEAN NOT NULL DEFAULT FALSE,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

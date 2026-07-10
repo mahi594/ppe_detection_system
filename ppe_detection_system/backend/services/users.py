@@ -7,6 +7,9 @@ Scope: system | location | zone | camera (see user_scope.py)
 import hashlib
 import json
 import os
+import re
+import secrets
+import string
 import uuid
 from threading import Lock
 
@@ -25,9 +28,48 @@ from services.user_scope import (
 USERS_JSON = os.path.join(DATA_DIR, "users.json")
 _lock = Lock()
 
+STRONG_PASSWORD_HINT = (
+    "Password must be at least 8 characters and include an uppercase letter, "
+    "a lowercase letter, a number, and a special character (!@#$%^&* etc.)."
+)
+_SPECIAL_CHAR_RE = re.compile(r"[!@#$%^&*(),.?\":{}|<>_\-+=\[\]\\;/'`~]")
+
 
 def _hash_password(password):
     return hashlib.sha256((password or "").encode("utf-8")).hexdigest()
+
+
+def generate_temporary_password(length=16):
+    lowers = string.ascii_lowercase
+    uppers = string.ascii_uppercase
+    digits = string.digits
+    specials = "!@#$%^&*"
+    parts = [
+        secrets.choice(lowers),
+        secrets.choice(uppers),
+        secrets.choice(digits),
+        secrets.choice(specials),
+    ]
+    pool = lowers + uppers + digits + specials
+    parts.extend(secrets.choice(pool) for _ in range(max(length, 8) - 4))
+    secrets.SystemRandom().shuffle(parts)
+    return "".join(parts)
+
+
+def validate_strong_password(password):
+    """Raise ValueError when password does not meet site policy."""
+    pwd = (password or "").strip()
+    if len(pwd) < 8:
+        raise ValueError(STRONG_PASSWORD_HINT)
+    if not re.search(r"[A-Z]", pwd):
+        raise ValueError(STRONG_PASSWORD_HINT)
+    if not re.search(r"[a-z]", pwd):
+        raise ValueError(STRONG_PASSWORD_HINT)
+    if not re.search(r"\d", pwd):
+        raise ValueError(STRONG_PASSWORD_HINT)
+    if not _SPECIAL_CHAR_RE.search(pwd):
+        raise ValueError(STRONG_PASSWORD_HINT)
+    return pwd
 
 
 def _default_users():
@@ -44,6 +86,7 @@ def _default_users():
                 "scope_type": "system",
                 "scope_ids": [],
                 "active": True,
+                "must_reset_password": False,
             },
         ]
     }
@@ -68,6 +111,9 @@ def _migrate_user_record(u):
         changed = True
     if "active" not in u:
         u["active"] = True
+        changed = True
+    if "must_reset_password" not in u:
+        u["must_reset_password"] = False
         changed = True
     if not u.get("email") and u.get("username"):
         u["email"] = f"{u['username']}@local"
@@ -163,8 +209,25 @@ def _username_belongs_to_other_email(users, username, email, exclude_user_id=Non
     return False
 
 
-def _resolve_username(username, email):
-    return (username or "").strip() or (email or "").split("@")[0].strip()
+def _resolve_username(username, email, role=None):
+    explicit = (username or "").strip()
+    if explicit:
+        return explicit
+    email = (email or "").strip()
+    if not email:
+        return ""
+    if normalize_role(role) == ROLE_SYSTEM_ADMIN:
+        return email.split("@")[0] or "admin"
+    return email
+
+
+def _sync_password_for_email(data, email_key, password_hash, *, must_reset_password=None):
+    """Keep password (and optional reset flag) in sync for all rows sharing an email."""
+    for i, u in enumerate(data.get("users") or []):
+        if _norm_email_key(u.get("email")) == email_key:
+            data["users"][i]["password_hash"] = password_hash
+            if must_reset_password is not None:
+                data["users"][i]["must_reset_password"] = bool(must_reset_password)
 
 
 def _public_user(u):
@@ -207,7 +270,33 @@ def authenticate(login_id, password):
     if not matches:
         return None
     accesses = [resolve_user_access(u) for u in matches]
-    return merge_user_accesses(accesses)
+    access = merge_user_accesses(accesses)
+    access["must_reset_password"] = any(u.get("must_reset_password") for u in matches)
+    return access
+
+
+def change_password(login_id, current_password, new_password, confirm_password):
+    """Verify current password and set a new one for all rows with the same email."""
+    current = (current_password or "").strip()
+    new = (new_password or "").strip()
+    confirm = (confirm_password or "").strip()
+    if not current or not new:
+        raise ValueError("Current and new password are required")
+    if new != confirm:
+        raise ValueError("New password and confirmation do not match")
+    validate_strong_password(new)
+    access = authenticate(login_id, current)
+    if not access:
+        raise ValueError("Current password is incorrect")
+    email_key = _norm_email_key(access.get("email"))
+    if not email_key:
+        raise ValueError("Invalid account")
+    data = _read_data()
+    ph = _hash_password(new)
+    _sync_password_for_email(data, email_key, ph, must_reset_password=False)
+    _write_data(data)
+    access = authenticate(login_id, new)
+    return access
 
 
 def create_user(
@@ -218,10 +307,13 @@ def create_user(
     scope_type="camera",
     scope_ids=None,
     username="",
+    send_welcome_email=True,
 ):
     email = (email or "").strip()
     if not email:
         raise ValueError("Email is required")
+    plain_password = generate_temporary_password()
+    must_reset = True
     role = normalize_role(role)
     scope_type = (scope_type or "camera").strip().lower()
     scope_ids = [str(x).strip() for x in (scope_ids or []) if str(x).strip()]
@@ -231,12 +323,9 @@ def create_user(
     data = _read_data()
     users = data.get("users", [])
     existing_un = _existing_username_for_email(users, email)
-    if existing_un and not (username or "").strip():
-        final_username = existing_un
-    else:
-        final_username = _resolve_username(username, email)
+    final_username = existing_un or _resolve_username(username, email, role)
     if not final_username:
-        raise ValueError("Username is required")
+        raise ValueError("Could not derive login id from email")
     if _username_belongs_to_other_email(users, final_username, email):
         raise ValueError(
             "Username already taken by another email. Please choose a different username."
@@ -246,15 +335,28 @@ def create_user(
         "email": email,
         "name": (name or "").strip() or email.split("@")[0],
         "username": final_username,
-        "password_hash": _hash_password(password),
+        "password_hash": _hash_password(plain_password),
         "role": role,
         "scope_type": scope_type,
         "scope_ids": scope_ids,
         "active": True,
+        "must_reset_password": must_reset,
     }
     data.setdefault("users", []).append(entry)
     _write_data(data)
-    return _public_user(entry)
+    public = _public_user(entry)
+    welcome_email_sent = False
+    welcome_email_error = ""
+    if must_reset and send_welcome_email:
+        from services import user_assignment_email
+
+        access = resolve_user_access(entry)
+        welcome_email_sent, welcome_email_error = user_assignment_email.send_user_assignment_email(
+            access, plain_password
+        )
+    public["welcome_email_sent"] = welcome_email_sent
+    public["welcome_email_error"] = welcome_email_error
+    return public
 
 
 def update_user(user_id, fields):
@@ -269,6 +371,12 @@ def update_user(user_id, fields):
         entry = dict(u)
         if "email" in fields:
             entry["email"] = (fields.get("email") or "").strip()
+            preserved_admin = (
+                normalize_role(entry.get("role")) == ROLE_SYSTEM_ADMIN
+                and (u.get("username") or "").strip().casefold() == "admin"
+            )
+            if not preserved_admin and "username" not in fields:
+                entry["username"] = _resolve_username("", entry.get("email"), entry.get("role"))
         if "name" in fields:
             entry["name"] = (fields.get("name") or "").strip()
         if "username" in fields:
@@ -284,19 +392,21 @@ def update_user(user_id, fields):
         if "active" in fields:
             entry["active"] = bool(fields.get("active"))
         if fields.get("password"):
-            new_hash = _hash_password(fields.get("password"))
+            pwd = validate_strong_password(fields.get("password"))
+            new_hash = _hash_password(pwd)
             entry["password_hash"] = new_hash
-            email_key = (entry.get("email") or "").strip().casefold()
+            entry["must_reset_password"] = False
+            email_key = _norm_email_key(entry.get("email"))
             if email_key:
-                for j, other in enumerate(data.get("users", [])):
-                    if (other.get("email") or "").strip().casefold() == email_key:
-                        data["users"][j]["password_hash"] = new_hash
+                _sync_password_for_email(
+                    data, email_key, new_hash, must_reset_password=False
+                )
         if normalize_role(entry.get("role")) == ROLE_SYSTEM_ADMIN:
             entry["scope_type"] = "system"
             entry["scope_ids"] = []
-        final_username = _resolve_username(entry.get("username"), entry.get("email"))
+        final_username = _resolve_username(entry.get("username"), entry.get("email"), entry.get("role"))
         if not final_username:
-            raise ValueError("Username is required")
+            raise ValueError("Could not derive login id from email")
         if _username_belongs_to_other_email(
             data.get("users", []), final_username, entry.get("email"), exclude_user_id=uid
         ):

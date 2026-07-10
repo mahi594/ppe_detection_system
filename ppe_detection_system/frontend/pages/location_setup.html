@@ -14,6 +14,11 @@
       --border: #30363d;
       --line: #2a3647;
       --text: #e6edf3;
+      --input-bg: #151b23;
+      --hover-bg: #172233;
+      --sidebar-link: #c5d3e6;
+      --sidebar-bg-start: #0c1320;
+      --sidebar-bg-end: #0f1623;
     }
     * { box-sizing: border-box; }
     body {
@@ -30,7 +35,7 @@
     }
     .sidebar {
       border-right: 1px solid var(--line);
-      background: linear-gradient(180deg, #0c1320 0%, #0f1623 100%);
+      background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-end) 100%);
       padding: 1rem 0.75rem;
       position: sticky;
       top: 0;
@@ -43,14 +48,14 @@
     .menu-link {
       display: block;
       text-decoration: none;
-      color: #c5d3e6;
+      color: var(--sidebar-link);
       border-radius: 10px;
       font-size: 0.9rem;
       padding: 0.58rem 0.75rem;
       margin-bottom: 0.3rem;
       border: 1px solid transparent;
     }
-    .menu-link:hover { background: #172233; color: #fff; }
+    .menu-link:hover { background: var(--hover-bg); color: var(--text); }
     .menu-link.active {
       background: rgba(59, 130, 246, 0.2);
       border-color: rgba(59, 130, 246, 0.3);
@@ -96,7 +101,7 @@
     .form-row input, .form-row select {
       width: 100%;
       max-width: 320px;
-      background: #151b23;
+      background: var(--input-bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 0.5rem 0.65rem;

@@ -9,7 +9,7 @@ from threading import Lock
 
 from services import camera_policies as cam_policies
 
-from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+from paths import DATA_DIR
 
 LOCATIONS_JSON = os.path.join(DATA_DIR, "locations.json")
 _lock = Lock()

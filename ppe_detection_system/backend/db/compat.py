@@ -92,7 +92,7 @@ class CompatConnection:
     def __enter__(self):
         return self
 
-    def __exit__(self, exc_type, exc, tb):
+    def __exit__(self, exc_type, exc, _tb):
         if exc_type:
             self._conn.rollback()
         else:

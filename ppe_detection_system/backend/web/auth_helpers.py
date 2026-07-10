@@ -23,14 +23,30 @@ def get_user_access(request: Request):
     return access
 
 
-def user_can_access_camera(request: Request, camera_id):
-    return camera_allowed(get_user_access(request), camera_id)
+def password_reset_required(access):
+    return bool(access and access.get("must_reset_password"))
 
 
 def require_login(request: Request):
     if not request.session.get("user"):
         return JSONResponse({"error": "Not logged in"}, status_code=401)
+    access = get_user_access(request)
+    if password_reset_required(access):
+        return JSONResponse(
+            {"error": "Password reset required", "must_reset_password": True},
+            status_code=403,
+        )
     return None
+
+
+def require_login_allow_password_reset(request: Request):
+    if not request.session.get("user"):
+        return JSONResponse({"error": "Not logged in"}, status_code=401)
+    return None
+
+
+def user_can_access_camera(request: Request, camera_id):
+    return camera_allowed(get_user_access(request), camera_id)
 
 
 def require_system_admin(request: Request):
@@ -90,6 +106,19 @@ def _login_redirect_url(request: Request) -> str:
 def require_login_page(request: Request):
     if not request.session.get("user"):
         return RedirectResponse(_login_redirect_url(request), status_code=302)
+    access = get_user_access(request)
+    path = (request.url.path or "").rstrip("/") or "/"
+    if password_reset_required(access) and path != "/set-password":
+        return RedirectResponse("/set-password", status_code=302)
+    return None
+
+
+def require_set_password_page(request: Request):
+    if not request.session.get("user"):
+        return RedirectResponse("/login", status_code=302)
+    access = get_user_access(request)
+    if not password_reset_required(access):
+        return RedirectResponse("/dashboard-v2", status_code=302)
     return None
 
 

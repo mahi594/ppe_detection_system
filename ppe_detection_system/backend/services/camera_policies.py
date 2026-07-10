@@ -15,13 +15,12 @@ from bounds import normalize_bounds
 from detection_areas import (
     assignment_from_storage,
     infer_zones_saved,
-    is_full_frame_areas,
     normalize_detection_areas,
     runtime_detection_areas,
     stored_detection_areas,
     union_bounds_normalized,
 )
-from paths import PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, ENV_PATH
+from paths import DATA_DIR
 from services import camera_detail_prefs as detail_prefs
 
 POLICIES_JSON = os.path.join(DATA_DIR, "camera_policies.json")
@@ -104,8 +103,13 @@ def _load():
 
 
 def _save(data):
+    global _sources_normalized_once
     with _lock:
         _persist(data)
+        _sources_normalized_once = False
+
+
+_sources_normalized_once = False
 
 
 def _validate_camera_zone_location(data, cid, lid):
@@ -272,8 +276,14 @@ def _normalize_camera_sources(data):
 
 
 def _load_normalized():
-    """Load policies JSON and persist any corrected video paths."""
-    return _normalize_camera_sources(_load())
+    """Load policies JSON and persist any corrected video paths (once per process)."""
+    global _sources_normalized_once
+    data = _load()
+    if _sources_normalized_once:
+        return data
+    data = _normalize_camera_sources(data)
+    _sources_normalized_once = True
+    return data
 
 
 def _resolve_camera_source(cam):
@@ -301,21 +311,36 @@ def _build_camera_zone_lookup(data=None):
     if data is None:
         data = _load()
     lookup = {}
+    try:
+        from services import location_policies as loc_policies
+
+        loc_data = loc_policies._load()
+        areas_by_id = {
+            (a.get("id") or "").strip(): a
+            for a in (loc_data.get("location_areas") or [])
+            if (a.get("id") or "").strip()
+        }
+        locs_by_id = {
+            (loc.get("id") or "").strip(): loc
+            for loc in (loc_data.get("locations") or [])
+            if (loc.get("id") or "").strip()
+        }
+    except Exception:
+        areas_by_id = {}
+        locs_by_id = {}
+
     for zc in data.get("zone_configs", []):
         lid = (zc.get("location_area_id") or "").strip()
         if not lid:
             continue
-        zone_name = _zone_name(lid) or lid
+        area_tpl = areas_by_id.get(lid)
+        zone_name = ((area_tpl.get("name") or "").strip() if area_tpl else "") or (
+            "" if lid.startswith("legacy_") else lid
+        )
         zone_rule = (zc.get("rule") or "ppe").strip()
-        try:
-            from services import location_policies as loc_policies
-            area_tpl = loc_policies.get_location_area(lid)
-            location_id = (area_tpl.get("location_id") or "").strip() if area_tpl else ""
-            loc = loc_policies.get_location(location_id) if location_id else None
-            location_name = (loc.get("name") or "").strip() if loc else ""
-        except Exception:
-            location_id = ""
-            location_name = ""
+        location_id = (area_tpl.get("location_id") or "").strip() if area_tpl else ""
+        loc = locs_by_id.get(location_id) if location_id else None
+        location_name = (loc.get("name") or "").strip() if loc else ""
         for assign in zc.get("cameras") or []:
             cid = (assign.get("camera_id") or "").strip()
             if not cid:
@@ -671,8 +696,6 @@ def get_camera_detail_violations(camera_id, violations=None):
     cam = _enrich_camera(cam_raw)
     cam_id = (cam.get("id") or "").strip()
     loc = (cam.get("location_name") or "").strip()
-    if violations is None:
-        violations = vlog.get_all_violations(None)
 
     # Count cameras sharing this location to avoid cross-camera mixing on legacy rows.
     same_location_cams = [
@@ -681,18 +704,26 @@ def get_camera_detail_violations(camera_id, violations=None):
     ]
     location_is_unique = len(same_location_cams) <= 1
 
-    rows = []
-    for v in violations:
-        v_cam_id = (v.get("camera_id") or "").strip()
-        if v_cam_id and cam_id:
-            if v_cam_id == cam_id:
+    if violations is None:
+        # Camera-scoped SQL — do not load the full violations table.
+        rows = vlog.get_violations_for_camera_detail(
+            cam_id,
+            location_name=loc,
+            include_legacy_location=location_is_unique,
+        )
+    else:
+        rows = []
+        for v in violations:
+            v_cam_id = (v.get("camera_id") or "").strip()
+            if v_cam_id and cam_id:
+                if v_cam_id == cam_id:
+                    rows.append(v)
+                continue
+            # Legacy rows without camera_id: fallback by location only when location is unique.
+            if not location_is_unique:
+                continue
+            if (v.get("location") or "").strip() == loc:
                 rows.append(v)
-            continue
-        # Legacy rows without camera_id: fallback by location only when location is unique.
-        if not location_is_unique:
-            continue
-        if (v.get("location") or "").strip() == loc:
-            rows.append(v)
 
     cam_since = (cam.get("violations_since") or "").strip()
     if cam_since:

@@ -234,10 +234,10 @@ async function initPpeSidebar() {
   ensureAppIconStyles();
   initSidebarBrand();
   const nav = document.getElementById("appSidebarNav");
-  if (!nav) return;
+  if (!nav) return null;
 
   const me = await fetchSessionUser();
-  if (!me) return;
+  if (!me) return null;
   const role = (me.role || "").toLowerCase();
   const isSystemAdmin = me.full_access === true || role === "system_admin";
 
@@ -253,6 +253,7 @@ async function initPpeSidebar() {
   highlightPpeSidebarFromUrl(window.__ppeActiveView);
   await initUserMenu(me);
   ensureAppBreadcrumbNav();
+  return me;
 }
 
 function ensureSidebarAccountStyles() {
@@ -298,15 +299,15 @@ function ensureSidebarAccountStyles() {
       border: 1px solid transparent;
       border-radius: 10px;
       background: transparent;
-      color: #e6edf3;
+      color: var(--text, #e6edf3);
       cursor: pointer;
       text-align: left;
       font: inherit;
     }
     .sidebar-profile-btn:hover,
     .sidebar-profile-btn[aria-expanded="true"] {
-      background: #172233;
-      border-color: rgba(255, 255, 255, 0.06);
+      background: var(--hover-bg, #172233);
+      border-color: var(--border, rgba(255, 255, 255, 0.06));
     }
     .sidebar-profile-avatar {
       display: inline-flex;
@@ -315,16 +316,16 @@ function ensureSidebarAccountStyles() {
       width: 2.1rem;
       height: 2.1rem;
       border-radius: 50%;
-      border: 1px solid #2a3647;
-      background: #151f2e;
-      color: #c5d3e6;
+      border: 1px solid var(--line, #2a3647);
+      background: var(--input-bg, #151f2e);
+      color: var(--sidebar-link, #c5d3e6);
       flex-shrink: 0;
     }
     .sidebar-profile-avatar svg { width: 1.1rem; height: 1.1rem; }
     .sidebar-profile-name {
       font-size: 0.9rem;
       font-weight: 600;
-      color: #e6edf3;
+      color: var(--text, #e6edf3);
       min-width: 0;
       flex: 1;
       word-break: break-word;
@@ -334,8 +335,8 @@ function ensureSidebarAccountStyles() {
       left: 0.35rem;
       right: 0.35rem;
       bottom: calc(100% + 0.35rem);
-      background: #1a2332;
-      border: 1px solid #30363d;
+      background: var(--card, #1a2332);
+      border: 1px solid var(--border, #30363d);
       border-radius: 10px;
       box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
       padding: 0.65rem 0.75rem;
@@ -344,7 +345,7 @@ function ensureSidebarAccountStyles() {
     .sidebar-profile-panel.is-hidden { display: none; }
     .sidebar-profile-field {
       font-size: 0.78rem;
-      color: #c5d3e6;
+      color: var(--text, #c5d3e6);
       line-height: 1.35;
       margin-bottom: 0.35rem;
       word-break: break-word;
@@ -355,15 +356,15 @@ function ensureSidebarAccountStyles() {
       font-size: 0.64rem;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      color: #8b98a5;
+      color: var(--muted, #8b98a5);
       margin-bottom: 0.1rem;
     }
     .sidebar-profile-meta {
       font-size: 0.74rem;
-      color: #8b98a5;
+      color: var(--muted, #8b98a5);
       margin-top: 0.45rem;
       padding-top: 0.45rem;
-      border-top: 1px solid #2a3647;
+      border-top: 1px solid var(--line, #2a3647);
       line-height: 1.35;
     }
     .sidebar-logout-link {

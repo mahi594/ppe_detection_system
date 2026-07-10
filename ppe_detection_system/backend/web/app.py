@@ -7,6 +7,7 @@ Then open http://127.0.0.1:5000
 import os
 from contextlib import asynccontextmanager
 
+from paths import ENV_PATH
 from fastapi import FastAPI
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -21,16 +22,37 @@ from web.routes.violations import router as violations_router
 
 
 def _startup_sync():
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(ENV_PATH)
+    except ImportError:
+        pass
+    try:
+        from services import email_alert
+
+        smtp_ok, smtp_msg = email_alert.verify_smtp_connection()
+        if smtp_ok:
+            print(f"Welcome/assignment emails enabled: {smtp_msg}")
+        else:
+            print(f"WARNING: Welcome/assignment emails disabled — {smtp_msg}")
+    except Exception as exc:
+        print(f"WARNING: Could not verify SMTP for welcome emails: {exc}")
     cam_policies.sync_demo_cameras_from_config()
-    sync_result = vlog.sync_violations_from_disk()
-    if sync_result.get("imported") or sync_result.get("updated"):
+    result = vlog.run_startup_maintenance()
+    if result.get("imported") or result.get("updated"):
         print(
-            f"Synced violations from disk: imported={sync_result.get('imported', 0)}, "
-            f"clips_updated={sync_result.get('updated', 0)}"
+            f"Synced violations from disk: imported={result.get('imported', 0)}, "
+            f"clips_updated={result.get('updated', 0)}"
         )
-    filled = vlog.backfill_violation_metadata()
+    filled = result.get("metadata_filled") or 0
     if filled:
         print(f"Updated violation labels for {filled} record(s).")
+    cam_filled = result.get("camera_ids_filled") or 0
+    if cam_filled:
+        print(f"Backfilled camera_id for {cam_filled} record(s).")
+    zone_filled = result.get("zone_filled") or 0
+    if zone_filled:
+        print(f"Backfilled zone metadata for {zone_filled} record(s).")
 
 
 @asynccontextmanager
@@ -49,7 +71,8 @@ def create_app():
     """Create and configure the FastAPI dashboard application."""
     application = FastAPI(title="PPE Violations Dashboard", lifespan=lifespan)
     secret = os.environ.get("FLASK_SECRET_KEY", "ppe-dashboard-secret-change-in-production")
-    application.add_middleware(SessionMiddleware, secret_key=secret, max_age=86400 * 7)
+    # Session cookie expires when the browser is closed (not persisted for days).
+    application.add_middleware(SessionMiddleware, secret_key=secret, max_age=None)
 
     application.include_router(auth_router)
     application.include_router(pages_router)

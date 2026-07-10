@@ -62,5 +62,3 @@ def patch_ultralytics_loader():
 
 # Apply patch before importing YOLO
 patch_ultralytics_loader()
-
-from ultralytics import YOLO

@@ -16,6 +16,11 @@
       --success: #22c55e;
       --danger: #ef4444;
       --warn: #f59e0b;
+      --input-bg: #0a1018;
+      --hover-bg: #1b2737;
+      --sidebar-link: #c5d3e6;
+      --sidebar-bg-start: #0c1320;
+      --sidebar-bg-end: #0f1623;
     }
     * { box-sizing: border-box; }
     html {
@@ -41,7 +46,7 @@
     }
     .sidebar {
       border-right: 1px solid var(--line);
-      background: linear-gradient(180deg, #0c1320 0%, #0f1623 100%);
+      background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-end) 100%);
       padding: 1rem 0.75rem;
       position: sticky;
       top: 0;
@@ -62,18 +67,18 @@
       text-align: left;
       background: transparent;
       border: 1px solid transparent;
-      color: #c5d3e6;
+      color: var(--sidebar-link);
       border-radius: 10px;
       font-size: 0.9rem;
       padding: 0.58rem 0.75rem;
       margin-bottom: 0.3rem;
       cursor: pointer;
     }
-    .menu-btn:hover { background: #172233; }
+    .menu-btn:hover { background: var(--hover-bg); }
     .menu-btn.active {
       background: rgba(59, 130, 246, 0.2);
       border-color: rgba(59, 130, 246, 0.3);
-      color: #fff;
+      color: var(--text);
     }
     .menu-link {
       width: 100%;
@@ -82,20 +87,20 @@
       text-align: left;
       background: transparent;
       border: 1px solid transparent;
-      color: #c5d3e6;
+      color: var(--sidebar-link);
       border-radius: 10px;
       font-size: 0.9rem;
       padding: 0.58rem 0.75rem;
       margin-bottom: 0.3rem;
     }
     .menu-link:hover {
-      background: #172233;
-      color: #fff;
+      background: var(--hover-bg);
+      color: var(--text);
     }
     .menu-link.active {
       background: rgba(59, 130, 246, 0.2);
       border-color: rgba(59, 130, 246, 0.3);
-      color: #fff;
+      color: var(--text);
     }
     .main {
       padding: 1.2rem 1.35rem;
@@ -122,7 +127,7 @@
       font-size: 0.84rem;
       cursor: pointer;
     }
-    .btn:hover { background: #1b2737; }
+    .btn:hover { background: var(--hover-bg); }
     .violation-filter-status[hidden] { display: none !important; }
     .violation-table-head {
       margin-bottom: 0.85rem;
@@ -147,7 +152,7 @@
       display: none;
     }
     .violation-filter-panel {
-      background: linear-gradient(180deg, rgba(15, 22, 35, 0.95) 0%, rgba(12, 18, 28, 0.98) 100%);
+      background: var(--bg-panel);
       border: 1px solid var(--line);
       border-radius: 10px;
       padding: 1rem 1.1rem;
@@ -158,7 +163,7 @@
       font-weight: 600;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: #8ba3c0;
+      color: var(--muted);
       margin-bottom: 0.85rem;
     }
     .violation-filter-grid {
@@ -191,7 +196,7 @@
       width: 100%;
       min-width: 0;
       border: 1px solid var(--line);
-      background: #0a1018;
+      background: var(--input-bg);
       color: var(--text);
       border-radius: 8px;
       padding: 0.48rem 0.6rem;
@@ -210,7 +215,7 @@
       width: 100%;
       min-width: 0;
       border: 1px solid var(--line);
-      background: #0a1018;
+      background: var(--input-bg);
       color: var(--text);
       border-radius: 8px;
       padding: 0.48rem 0.6rem;
@@ -223,7 +228,7 @@
       gap: 1rem 1.5rem;
       margin-bottom: 1rem;
       padding-bottom: 0.85rem;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      border-bottom: 1px solid var(--line);
     }
     .filter-mode-option {
       display: inline-flex;
@@ -263,7 +268,7 @@
       font-weight: 600;
       letter-spacing: 0.05em;
       text-transform: uppercase;
-      color: #8ba3c0;
+      color: var(--muted);
       margin-bottom: 0.55rem;
     }
     .saved-filter-preview-body {
@@ -294,7 +299,7 @@
       width: 100%;
       max-width: 28rem;
       border: 1px solid var(--line);
-      background: #0a1018;
+      background: var(--input-bg);
       color: var(--text);
       border-radius: 8px;
       padding: 0.48rem 0.6rem;
@@ -335,7 +340,7 @@
     }
     .scope-search input {
       width: 100%;
-      background: #0a1018;
+      background: var(--input-bg);
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 0.45rem 0.6rem 0.45rem 1.8rem;
@@ -350,9 +355,9 @@
     }
     .scope-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.35rem; }
     .scope-tool-btn {
-      background: #0a1018;
+      background: var(--input-bg);
       border: 1px solid var(--line);
-      color: #c5d3e6;
+      color: var(--sidebar-link);
       border-radius: 7px;
       padding: 0.38rem 0.6rem;
       font-size: 0.78rem;
@@ -362,21 +367,21 @@
     .scope-tool-btn:hover {
       background: rgba(59, 130, 246, 0.12);
       border-color: rgba(59, 130, 246, 0.55);
-      color: #fff;
+      color: var(--text);
     }
     .scope-count {
       margin: 0.4rem 0 0;
       font-size: 0.8rem;
       color: var(--muted);
     }
-    .scope-count strong { color: #93c5fd; }
+    .scope-count strong { color: var(--accent); }
     .scope-box.scope-tree {
       max-height: 340px;
       overflow-y: auto;
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 0.35rem 0.4rem;
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .tree-node.is-hidden { display: none; }
     .tree-row {
@@ -445,7 +450,7 @@
     }
     .quick-range-chip {
       border: 1px solid var(--line);
-      background: #0a1018;
+      background: var(--input-bg);
       color: var(--text);
       border-radius: 999px;
       padding: 0.4rem 0.9rem;
@@ -466,7 +471,7 @@
     .custom-filter-fields.is-hidden { display: none; }
     .filter-range-sep {
       align-self: center;
-      color: #4b6178;
+      color: var(--muted);
       font-size: 1.1rem;
       padding-top: 1.5rem;
     }
@@ -485,14 +490,14 @@
     }
     .btn-primary:hover {
       background: rgba(37, 99, 235, 0.38);
-      color: #fff;
+      color: var(--text);
     }
     .btn-secondary {
       background: transparent;
       color: var(--muted);
     }
     .btn-secondary:hover {
-      background: #1b2737;
+      background: var(--hover-bg);
       color: var(--text);
     }
     .violation-filter-status {
@@ -504,7 +509,7 @@
       background: rgba(59, 130, 246, 0.08);
       border: 1px solid rgba(59, 130, 246, 0.2);
       border-radius: 8px;
-      color: #b8c9de;
+      color: var(--muted);
       font-size: 0.8rem;
       line-height: 1.4;
     }
@@ -523,7 +528,7 @@
     }
     .btn-danger:hover {
       background: rgba(127, 29, 29, 0.35);
-      color: #fff;
+      color: var(--text);
     }
     .btn-delete-row {
       border: 1px solid rgba(239, 68, 68, 0.35);
@@ -536,7 +541,7 @@
     }
     .btn-delete-row:hover {
       background: rgba(127, 29, 29, 0.35);
-      color: #fff;
+      color: var(--text);
     }
     .section-head {
       display: flex;
@@ -611,7 +616,7 @@
       padding: 0.45rem 0.6rem;
       border-radius: 8px;
       border: 1px solid var(--line);
-      background: #0f1623;
+      background: var(--bg-panel-2);
       color: var(--text);
       font: inherit;
     }
@@ -674,7 +679,7 @@
       aspect-ratio: 16 / 9;
       object-fit: cover;
       display: block;
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .camera-video {
       width: 100%;
@@ -684,14 +689,14 @@
       aspect-ratio: 16 / 9;
       object-fit: cover;
       display: block;
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .camera-media-wrap {
       position: relative;
       min-height: 140px;
       max-height: 200px;
       aspect-ratio: 16 / 9;
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .camera-media-wrap.camera-roi-crop {
       overflow: hidden;
@@ -715,7 +720,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0a1018;
+      background: var(--input-bg);
       color: #95a4b7;
       font-size: 0.88rem;
       text-align: center;
@@ -752,7 +757,7 @@
       text-transform: uppercase;
     }
     .click-id {
-      color: #93c5fd;
+      color: var(--accent);
       cursor: pointer;
       text-decoration: underline;
     }
@@ -791,7 +796,7 @@
       padding: 0.2rem 0.45rem;
       border: none;
       background: transparent;
-      color: #93c5fd;
+      color: var(--accent);
       cursor: pointer;
       border-radius: 4px;
       font: inherit;
@@ -843,7 +848,7 @@
       margin-right: 0.4rem;
     }
     #chartTypeSelect {
-      background: #0f1722;
+      background: var(--bg-panel-2);
       color: var(--text);
       border: 1px solid var(--line);
       border-radius: 8px;
@@ -891,7 +896,7 @@
       aspect-ratio: 16 / 9;
       overflow: hidden;
       display: block;
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .snapshot-roi-crop img {
       position: absolute;
@@ -998,7 +1003,7 @@
       max-width: 100%;
       max-height: calc(92vh - 5rem);
       border-radius: 8px;
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .snapshot video {
       width: 100%;
@@ -1008,7 +1013,7 @@
       aspect-ratio: 16 / 9;
       object-fit: cover;
       display: block;
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .snapshot .snapshot-label {
       font-size: 0.72rem;
@@ -1042,7 +1047,7 @@
       border-color: var(--muted);
     }
     .violation-id-link {
-      color: #93c5fd;
+      color: var(--accent);
       font-weight: 600;
       text-decoration: none;
       font-family: ui-monospace, Consolas, monospace;
@@ -1066,7 +1071,7 @@
       padding: 0.55rem 0.7rem;
       border-radius: 8px;
       border: 1px solid var(--line);
-      background: #0a1018;
+      background: var(--input-bg);
       color: var(--text);
       font-family: ui-monospace, Consolas, monospace;
     }
@@ -1096,7 +1101,7 @@
       width: 100%;
       border-radius: 10px;
       border: 1px solid var(--line);
-      background: #0a1018;
+      background: var(--input-bg);
     }
     .related-violations-table { margin-top: 0.5rem; }
     .violation-lookup-actions {
@@ -1563,6 +1568,7 @@
     let cameras = [];
     let allRegisteredCameras = [];
     let allViolations = [];
+    let violationsByCameraId = null;
     let activeLocationNames = [];
     let canDeleteViolations = false;
     let canHideViolations = false;
@@ -2012,6 +2018,33 @@
       const start = `${startDate} ${startTime.length === 5 ? startTime + ":00" : startTime}`;
       const end = `${endDate} ${endTime.length === 5 ? endTime + ":59" : endTime}`;
       return { start, end };
+    }
+
+    function setAllViolations(list) {
+      allViolations = Array.isArray(list) ? list : [];
+      violationsByCameraId = null;
+    }
+
+    function ensureViolationsByCameraIndex() {
+      if (violationsByCameraId) return violationsByCameraId;
+      const map = new Map();
+      const legacy = [];
+      for (const v of allViolations) {
+        const cid = (v.camera_id || "").trim();
+        if (cid) {
+          let bucket = map.get(cid);
+          if (!bucket) {
+            bucket = [];
+            map.set(cid, bucket);
+          }
+          bucket.push(v);
+        } else {
+          legacy.push(v);
+        }
+      }
+      map.set("__legacy__", legacy);
+      violationsByCameraId = map;
+      return map;
     }
 
     function activeLocationNameSet() {
@@ -3129,11 +3162,15 @@
 
     function byCamera(camera) {
       const since = (camera.violations_since || "").trim();
-      return allViolations.filter(v => {
-        if (!violationMatchesCamera(v, camera)) return false;
-        if (since && !violationOnOrAfter(v, since)) return false;
-        return true;
-      });
+      const camId = (camera.id || "").trim();
+      const index = ensureViolationsByCameraIndex();
+      const matched = camId && index.has(camId) ? index.get(camId).slice() : [];
+      const legacy = index.get("__legacy__") || [];
+      for (const v of legacy) {
+        if (violationMatchesCamera(v, camera)) matched.push(v);
+      }
+      if (!since) return matched;
+      return matched.filter(v => violationOnOrAfter(v, since));
     }
 
     /** Same as byCamera but hides older rows / per-snapshot hides for camera detail only. */
@@ -3906,7 +3943,7 @@
 
     async function refreshViolationsFromServer() {
       const vioRes = await fetch(API + "/api/violations", { credentials: "same-origin" });
-      allViolations = vioRes.ok ? await vioRes.json() : [];
+      setAllViolations(vioRes.ok ? await vioRes.json() : []);
       violations = getFilteredViolations();
     }
 
@@ -4007,7 +4044,8 @@
       if (snaps) snaps.innerHTML = '<div class="empty">Loading snapshots…</div>';
       if (vioWrap) vioWrap.innerHTML = '<div class="empty">Loading violations…</div>';
       try {
-        await Promise.all([refreshCamerasFromServer(), refreshViolationsFromServer()]);
+        // Detail endpoint is camera-scoped; avoid reloading the full violations table.
+        await refreshCamerasFromServer();
       } catch (e) {
         console.error(e);
       }
@@ -4139,16 +4177,22 @@
       updatePpeBreadcrumbs();
     }
 
-    async function loadUser() {
-      const res = await fetch(API + "/api/me", { credentials: "same-origin" });
-      if (res.status === 401) {
-        window.location.href = "/login";
+    async function loadUser(existingUser) {
+      const user = existingUser || await (async () => {
+        const res = await fetch(API + "/api/me", { credentials: "same-origin" });
+        if (res.status === 401) {
+          window.location.href = "/login";
+          return null;
+        }
+        return res.ok ? await res.json() : null;
+      })();
+      if (!user) {
+        if (!existingUser) window.location.href = "/login";
         return null;
       }
-      const user = await res.json();
       canDeleteViolations = !!user.can_delete_violations;
       canHideViolations = !!user.can_hide_violations;
-      if (typeof initUserMenu === "function") {
+      if (typeof initUserMenu === "function" && !existingUser) {
         await initUserMenu(user);
       }
       return user;
@@ -4160,7 +4204,7 @@
         fetch(API + "/api/violations", { credentials: "same-origin" }),
         fetch(API + "/api/locations", { credentials: "same-origin" }),
       ]);
-      allViolations = vioRes.ok ? await vioRes.json() : [];
+      setAllViolations(vioRes.ok ? await vioRes.json() : []);
       if (locRes.ok) {
         const list = await locRes.json();
         activeLocationNames = (Array.isArray(list) ? list : [])
@@ -4231,7 +4275,17 @@
       if (activeView === "violation-lookup" || activeView === "camera-detail") return;
       dataRefreshInFlight = true;
       try {
-        await loadData();
+        // Background poll: violations only (cameras/locations rarely change).
+        await refreshViolationsFromServer();
+        if (activeView === "dashboard-2") {
+          renderViolationTable();
+          renderDashboardKpis();
+          buildViolationChart();
+          updateViolationDateHint();
+        } else if (activeView === "all-cameras") {
+          renderLiveGrid();
+          renderCameraTable();
+        }
       } finally {
         dataRefreshInFlight = false;
       }
@@ -4241,14 +4295,13 @@
       if (dataRefreshInFlight) return;
       dataRefreshInFlight = true;
       try {
-        await initPpeSidebar();
+        const sidebarUser = await initPpeSidebar();
         bindPpeMenuClicks();
-        const user = await loadUser();
+        const user = await loadUser(sidebarUser || undefined);
         if (!user) return;
         const dateHint = document.getElementById("violationDateHint");
         if (dateHint) dateHint.textContent = "Loading violations…";
-        await loadData();
-        await loadSavedDashboardFilters();
+        await Promise.all([loadData(), loadSavedDashboardFilters()]);
         if (activeView !== "camera-detail") {
           applyViewFromUrl();
         } else if (currentCameraId) {

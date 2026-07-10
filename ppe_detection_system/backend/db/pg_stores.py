@@ -12,12 +12,22 @@ def _jb(value):
     return Jsonb(value if value is not None else [])
 
 
+def _ensure_users_columns(conn):
+    conn.execute(
+        """
+        ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS must_reset_password BOOLEAN NOT NULL DEFAULT FALSE
+        """
+    )
+
+
 def read_users() -> dict:
     with get_connection() as conn:
+        _ensure_users_columns(conn)
         rows = conn.execute(
             """
             SELECT id, email, username, name, password_hash, role,
-                   scope_type, scope_ids, active
+                   scope_type, scope_ids, active, must_reset_password
             FROM users
             ORDER BY email, role
             """
@@ -38,6 +48,7 @@ def read_users() -> dict:
                 "scope_type": row["scope_type"] or "camera",
                 "scope_ids": list(scope_ids or []),
                 "active": bool(row["active"]),
+                "must_reset_password": bool(row.get("must_reset_password")),
             }
         )
     return {"users": users}
@@ -46,6 +57,7 @@ def read_users() -> dict:
 def write_users(data: dict) -> None:
     users = list(data.get("users") or [])
     with get_connection() as conn:
+        _ensure_users_columns(conn)
         existing = {
             row["id"]
             for row in conn.execute("SELECT id FROM users").fetchall()
@@ -61,8 +73,8 @@ def write_users(data: dict) -> None:
                 """
                 INSERT INTO users (
                     id, email, username, name, password_hash, role,
-                    scope_type, scope_ids, active, updated_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                    scope_type, scope_ids, active, must_reset_password, updated_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())
                 ON CONFLICT (id) DO UPDATE SET
                     email = EXCLUDED.email,
                     username = EXCLUDED.username,
@@ -72,6 +84,7 @@ def write_users(data: dict) -> None:
                     scope_type = EXCLUDED.scope_type,
                     scope_ids = EXCLUDED.scope_ids,
                     active = EXCLUDED.active,
+                    must_reset_password = EXCLUDED.must_reset_password,
                     updated_at = NOW()
                 """,
                 (
@@ -84,6 +97,7 @@ def write_users(data: dict) -> None:
                     u.get("scope_type") or "camera",
                     _jb(u.get("scope_ids") or []),
                     bool(u.get("active", True)),
+                    bool(u.get("must_reset_password", False)),
                 ),
             )
 

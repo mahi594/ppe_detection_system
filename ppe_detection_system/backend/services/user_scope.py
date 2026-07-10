@@ -137,6 +137,7 @@ def resolve_user_access(raw_user):
             "allowed_camera_ids": None,
             "allowed_location_names": None,
             "allowed_zone_ids": None,
+            "must_reset_password": bool(raw_user.get("must_reset_password")),
             **perms,
         }
         return access
@@ -180,6 +181,7 @@ def resolve_user_access(raw_user):
         "allowed_camera_ids": sorted(allowed_camera_ids),
         "allowed_location_names": sorted(allowed_location_names),
         "allowed_zone_ids": sorted(allowed_zone_ids),
+        "must_reset_password": bool(raw_user.get("must_reset_password")),
         **perms,
     }
     return access
@@ -193,9 +195,12 @@ def merge_user_accesses(access_list):
     if len(items) == 1:
         return dict(items[0])
 
+    must_reset = any(a.get("must_reset_password") for a in items)
     for access in items:
         if access.get("full_access"):
-            return dict(access)
+            out = dict(access)
+            out["must_reset_password"] = must_reset
+            return out
 
     role = max(items, key=lambda a: _ROLE_RANK.get(a.get("role"), 0)).get("role")
     perms = _permissions_for_role(role)
@@ -244,6 +249,7 @@ def merge_user_accesses(access_list):
         "allowed_location_names": sorted(allowed_location_names),
         "allowed_zone_ids": sorted(allowed_zone_ids),
         "linked_user_ids": [a.get("id") for a in items if a.get("id")],
+        "must_reset_password": must_reset,
         **perms,
     }
     return merged

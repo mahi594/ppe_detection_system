@@ -6,7 +6,6 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 
 from detection.video_source import open_ip_camera
 from services import camera_policies as cam_policies
-from services import violations_log as vlog
 from services.user_scope import filter_cameras
 from web.auth_helpers import (
     get_user_access,
@@ -228,10 +227,9 @@ def api_camera_detail_violations(request: Request, camera_id: str):
         return err
     if not user_can_access_camera(request, camera_id):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
-    violations = vlog.get_all_violations(access=get_user_access(request))
     cam = cam_policies.get_camera(camera_id or "")
     return {
-        "violations": cam_policies.get_camera_detail_violations(camera_id or "", violations),
+        "violations": cam_policies.get_camera_detail_violations(camera_id or ""),
         "camera_id": camera_id,
         "location": (cam or {}).get("location_name") or "",
         "hidden_count": len((cam or {}).get("hidden_violation_images") or []),

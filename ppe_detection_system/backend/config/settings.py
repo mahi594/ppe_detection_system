@@ -86,8 +86,6 @@ EMAIL_ALERT_CAMERAS = []
 SAME_PERSON_THRESHOLD = 0.50
 # After a violation snapshot, treat detections within this distance as the same person.
 VIOLATION_LOCK_DISTANCE_FRAC = 0.55
-# Tight radius for merging duplicate YOLO boxes on one body (not for separating people).
-PERSON_DUPLICATE_CLUSTER_FRAC = 0.22
 # Live stream: no one visible this many seconds before any person can be reported again.
 PERSON_LEFT_FRAME_SEC = 25
 # Recorded .mp4: no person visible this many seconds of video before the next snapshot is allowed.

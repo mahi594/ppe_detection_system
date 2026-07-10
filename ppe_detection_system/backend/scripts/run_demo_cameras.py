@@ -52,7 +52,7 @@ def _stop_all_children(force=False):
     return not still_alive
 
 
-def _sigint_handler(signum, frame):
+def _sigint_handler(_signum, _frame):
     """Ctrl+C (or Ctrl+Break on Windows): stop workers; second press forces exit."""
     global _stop_count
     _stop_count += 1

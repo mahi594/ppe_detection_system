@@ -3,11 +3,9 @@ import detection.model_loader  # noqa: F401 — ultralytics compat before YOLO l
 import os
 import queue
 import signal
-import sys
 import threading
 import time
 from collections import deque
-from datetime import datetime
 
 import cv2
 from ultralytics import YOLO
@@ -34,7 +32,6 @@ from config.settings import (
     PERSON_LEFT_FRAME_SEC,
     PERSON_LEFT_FRAME_SEC_FILE,
     ONE_PPE_SNAPSHOT_PER_VIDEO_FILE,
-    REPORTED_PERSON_IOU_THRESHOLD,
     NEW_PERSON_MIN_DISTANCE_FRAC,
     PERSON_SCENE_COOLDOWN_SEC,
     PER_PERSON_VIOLATION_TRACKING,
@@ -326,7 +323,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
     fps_frame_count = 0
     run_control = {"stop": False}
 
-    def _on_sigint(signum, frame):
+    def _on_sigint(_signum, _frame):
         run_control["stop"] = True
 
     signal.signal(signal.SIGINT, _on_sigint)
@@ -417,7 +414,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     else False
                 )
 
-            persons_for_zone = get_person_detections(results) if has_boxes else []
             # Reset per-person memory only when nobody is visible in the frame (true "left").
             if has_person:
                 monitored_zone_empty_since = None
@@ -569,7 +565,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
 
             person_detected = False
             vehicle_detected = False
-            zone_violators = []
             vehicle_only = (
                 "vehicle_detected" in enabled_rules
                 and "ppe" not in enabled_rules
@@ -605,7 +600,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                         roi_persons, camera_areas, zone_w, zone_h, "ppe"
                     )
                     zone_persons = list(ppe_persons)
-                    no_helmet, no_vest, no_glasses, no_mask, zone_violators, _ = (
+                    no_helmet, no_vest, no_glasses, no_mask, _, _ = (
                         get_zone_ppe_violations(zone_persons, frame_detections, detect_frame)
                     )
                     helmet_history.append(no_helmet)

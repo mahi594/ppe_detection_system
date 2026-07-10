@@ -1,8 +1,4 @@
-"""
-SQLite-backed violations store.
-The dashboard reads violation metadata from the database and serves images from
-image blobs stored in the same database.
-"""
+"""Violations store (SQLite or PostgreSQL via DATABASE_URL)."""
 import json
 import mimetypes
 import os
@@ -92,6 +88,7 @@ def _init_db(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS idx_violations_datetime ON violations(datetime DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_violations_location ON violations(location)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_violations_process_category ON violations(process_category)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_violations_camera_id ON violations(camera_id)")
     conn.commit()
 
 
@@ -716,8 +713,20 @@ def _next_id(conn):
     return f"VID{next_num:03d}"
 
 
+_clip_names_cache = None
+_clip_names_cache_at = 0.0
+_CLIP_NAMES_CACHE_TTL_SEC = 10.0
+_enrichment_cache = None
+_enrichment_cache_at = 0.0
+_ENRICHMENT_CACHE_TTL_SEC = 10.0
+
+
 def _clip_names_on_disk():
     """Set of clip basenames in violations/ (one listdir per bulk load)."""
+    global _clip_names_cache, _clip_names_cache_at
+    now = time.time()
+    if _clip_names_cache is not None and (now - _clip_names_cache_at) < _CLIP_NAMES_CACHE_TTL_SEC:
+        return _clip_names_cache
     names = set()
     try:
         for name in os.listdir(VIOLATIONS_DIR):
@@ -726,6 +735,8 @@ def _clip_names_on_disk():
                 names.add(name)
     except OSError:
         pass
+    _clip_names_cache = names
+    _clip_names_cache_at = now
     return names
 
 
@@ -741,20 +752,28 @@ def _clip_file_on_disk(clip_basename, clip_names=None):
 
 def _build_enrichment_cache():
     """Load camera + zone data once for a violations list response."""
+    global _enrichment_cache, _enrichment_cache_at
+    now = time.time()
+    if _enrichment_cache is not None and (now - _enrichment_cache_at) < _ENRICHMENT_CACHE_TTL_SEC:
+        return _enrichment_cache
     try:
         from services import camera_policies as cam_policies
 
+        data = cam_policies._load()
+        zone_lookup = cam_policies._build_camera_zone_lookup(data)
         cameras = {}
         detection_areas = {}
-        for cam in cam_policies.get_cameras() or []:
+        for cam in data.get("cameras") or []:
             cid = (cam.get("id") or "").strip()
             if not cid:
                 continue
-            cameras[cid] = cam
-            areas = cam_policies.get_detection_areas(cid)
+            cameras[cid] = cam_policies._enrich_camera(cam, zone_lookup=zone_lookup)
+            areas = cam_policies._detection_areas_from_data(data, cid)
             if areas:
                 detection_areas[cid] = areas[0]
-        return cameras, detection_areas
+        _enrichment_cache = (cameras, detection_areas)
+        _enrichment_cache_at = now
+        return _enrichment_cache
     except Exception:
         return {}, {}
 
@@ -909,6 +928,8 @@ def violation_access_allowed(item, access=None, locations=None):
 
 def backfill_violation_zone_metadata():
     """Fill empty zone_name / area_rule from each camera's active detection zone."""
+    enrich_cache = _build_enrichment_cache()
+    _, detection_areas = enrich_cache
     with _lock:
         _ensure_db()
         updated = 0
@@ -930,7 +951,7 @@ def backfill_violation_zone_metadata():
                 cid = (row["camera_id"] or "").strip()
                 zone = (row["zone_name"] or "").strip()
                 rule = (row["area_rule"] or "").strip().lower()
-                area = _active_detection_area_for_camera(cid)
+                area = detection_areas.get(cid) if cid else None
                 if area:
                     if not zone:
                         zone = (area.get("name") or "").strip()
@@ -964,8 +985,14 @@ def backfill_violation_zone_metadata():
         return updated
 
 
+_ids_backfill_complete = False
+
+
 def backfill_violation_ids():
     """Assign VID### ids to legacy rows that have no id."""
+    global _ids_backfill_complete
+    if _ids_backfill_complete:
+        return
     with _lock:
         _ensure_db()
         with _get_connection() as conn:
@@ -980,6 +1007,7 @@ def backfill_violation_ids():
                     (vid, row["image"]),
                 )
             conn.commit()
+    _ids_backfill_complete = True
 
 
 def _normalize_violation_id_query(raw):
@@ -1241,15 +1269,38 @@ def update_violation_clip(image_basename, clip_basename):
             conn.commit()
 
 
-def _get_all_raw():
-    """Return list of violation records (newest first), no filter."""
+def _get_all_raw(camera_ids=None, location_names=None):
+    """Return list of violation records (newest first), optionally scoped."""
     backfill_violation_ids()
+    params = []
+    where_parts = []
+    if camera_ids is not None:
+        ids = [str(cid).strip() for cid in camera_ids if str(cid).strip()]
+        if not ids and not location_names:
+            return []
+        if ids:
+            placeholders = ",".join("?" for _ in ids)
+            where_parts.append(f"camera_id IN ({placeholders})")
+            params.extend(ids)
+        # Keep legacy rows (empty camera_id) that still match allowed locations.
+        if location_names:
+            locs = [str(loc).strip() for loc in location_names if str(loc).strip()]
+            if locs:
+                loc_ph = ",".join("?" for _ in locs)
+                where_parts.append(
+                    f"((camera_id IS NULL OR TRIM(camera_id) = '') AND location IN ({loc_ph}))"
+                )
+                params.extend(locs)
+            else:
+                where_parts.append("(camera_id IS NULL OR TRIM(camera_id) = '')")
+        clause = " OR ".join(where_parts) if where_parts else "1=0"
+        sql = _violation_select_sql() + f" WHERE ({clause}) ORDER BY datetime DESC, id DESC"
+    else:
+        sql = _violation_select_sql() + " ORDER BY datetime DESC, id DESC"
     with _lock:
         _ensure_db()
         with _get_connection() as conn:
-            rows = conn.execute(
-                _violation_select_sql() + " ORDER BY datetime DESC, id DESC"
-            ).fetchall()
+            rows = conn.execute(sql, params).fetchall() if params else conn.execute(sql).fetchall()
     clip_names = _clip_names_on_disk()
     enrich_cache = _build_enrichment_cache()
     return [_row_to_violation(row, clip_names, enrich_cache) for row in rows]
@@ -1288,7 +1339,9 @@ def get_violations_for_camera(camera_id, locations=None, exclude_id=None, limit=
                 + " WHERE camera_id = ? ORDER BY datetime DESC, id DESC LIMIT ?",
                 (cid, max(1, int(limit))),
             ).fetchall()
-    items = [_row_to_violation(row) for row in rows]
+    clip_names = _clip_names_on_disk()
+    enrich_cache = _build_enrichment_cache()
+    items = [_row_to_violation(row, clip_names, enrich_cache) for row in rows]
     ex = _normalize_violation_id_query(exclude_id)
     filtered = []
     for item in items:
@@ -1300,29 +1353,89 @@ def get_violations_for_camera(camera_id, locations=None, exclude_id=None, limit=
     return filtered
 
 
-def get_all_violations(locations=None, access=None):
-    """Return list of violation records (newest first)."""
+def get_violations_for_camera_detail(camera_id, location_name="", include_legacy_location=False, limit=5000):
+    """Camera-scoped violations for detail page (avoids full-table scan)."""
+    cid = (camera_id or "").strip()
+    if not cid:
+        return []
+    backfill_violation_ids()
+    loc = (location_name or "").strip()
+    params = [cid]
+    where = "camera_id = ?"
+    if include_legacy_location and loc:
+        where = (
+            "camera_id = ? OR ("
+            "(camera_id IS NULL OR TRIM(camera_id) = '') AND location = ?"
+            ")"
+        )
+        params.append(loc)
+    lim = max(1, int(limit))
+    params.append(lim)
+    with _lock:
+        _ensure_db()
+        with _get_connection() as conn:
+            rows = conn.execute(
+                _violation_select_sql()
+                + f" WHERE ({where}) ORDER BY datetime DESC, id DESC LIMIT ?",
+                params,
+            ).fetchall()
+    clip_names = _clip_names_on_disk()
+    enrich_cache = _build_enrichment_cache()
+    return [_row_to_violation(row, clip_names, enrich_cache) for row in rows]
+
+
+def get_all_violations(locations=None, access=None, sync_disk=False):
+    """Return list of violation records (newest first).
+
+    Hot path for the dashboard: no disk/YOLO sync and no backfills.
+    Startup maintenance (app lifespan) handles sync + backfills once.
+    Pass sync_disk=True only for explicit repair jobs.
+    """
     global _metadata_backfill_complete, _camera_id_backfill_complete, _zone_metadata_backfill_complete, _last_disk_sync_at
-    now = time.time()
-    sync_result = {"imported": 0, "updated": 0}
-    if now - _last_disk_sync_at >= DISK_SYNC_INTERVAL_SEC:
-        sync_result = sync_violations_from_disk()
-        _last_disk_sync_at = now
-    if not _metadata_backfill_complete or sync_result.get("imported"):
-        backfill_violation_metadata()
-        _metadata_backfill_complete = True
-    if not _camera_id_backfill_complete or sync_result.get("imported"):
-        backfill_camera_ids()
-        _camera_id_backfill_complete = True
-    if not _zone_metadata_backfill_complete or sync_result.get("imported"):
-        backfill_violation_zone_metadata()
-        _zone_metadata_backfill_complete = True
-    items = _get_all_raw()
-    if access is not None:
+    if sync_disk:
+        now = time.time()
+        if now - _last_disk_sync_at >= DISK_SYNC_INTERVAL_SEC:
+            sync_result = sync_violations_from_disk()
+            _last_disk_sync_at = now
+            if sync_result.get("imported"):
+                backfill_violation_metadata()
+                backfill_camera_ids()
+                backfill_violation_zone_metadata()
+                _metadata_backfill_complete = True
+                _camera_id_backfill_complete = True
+                _zone_metadata_backfill_complete = True
+
+    camera_ids = None
+    location_names = None
+    if access is not None and not access.get("full_access"):
+        camera_ids = list(access.get("allowed_camera_ids") or [])
+        location_names = list(access.get("allowed_location_names") or [])
+        items = _get_all_raw(camera_ids=camera_ids, location_names=location_names)
         return [item for item in items if _access_allowed(item, access)]
+    items = _get_all_raw()
     if locations is None:
         return items
     return [item for item in items if _location_allowed(item, locations)]
+
+
+def run_startup_maintenance():
+    """One-time sync + backfills at process start (keeps dashboard reads fast)."""
+    global _metadata_backfill_complete, _camera_id_backfill_complete, _zone_metadata_backfill_complete, _last_disk_sync_at
+    sync_result = sync_violations_from_disk()
+    _last_disk_sync_at = time.time()
+    filled = backfill_violation_metadata()
+    cam_filled = backfill_camera_ids()
+    zone_filled = backfill_violation_zone_metadata()
+    _metadata_backfill_complete = True
+    _camera_id_backfill_complete = True
+    _zone_metadata_backfill_complete = True
+    return {
+        "imported": sync_result.get("imported", 0),
+        "updated": sync_result.get("updated", 0),
+        "metadata_filled": filled or 0,
+        "camera_ids_filled": cam_filled or 0,
+        "zone_filled": zone_filled or 0,
+    }
 
 
 def get_kpis(locations=None, access=None):
