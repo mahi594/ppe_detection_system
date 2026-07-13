@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — PPE Violations</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --accent: #00d4aa;
+      --muted: #8b98a5;
+      --danger: #f85149;
+      --border: #30363d;
+      --text: #e6edf3;
+      --input-bg: #151b23;
+      --hover-bg: #172233;
+    }
+    * { box-sizing: border-box; }
+    html { overflow-x: hidden; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      overflow-x: hidden;
+    }
+    .login-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem;
+      width: 100%;
+      max-width: 380px;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+    }
+    .login-card h1 {
+      margin: 0 0 0.25rem 0;
+      font-size: 1.5rem;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+    .login-brand-icon {
+      display: inline-flex;
+      width: 1.5rem;
+      height: 1.5rem;
+      color: var(--accent);
+    }
+    .login-brand-icon svg { width: 100%; height: 100%; }
+    .btn.with-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+    }
+    .login-card .sub {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 1.75rem;
+    }
+    .form-group {
+      margin-bottom: 1.25rem;
+    }
+    .form-group label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.4rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .form-group input {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.9rem;
+      color: var(--text);
+      font-size: 1rem;
+    }
+    .form-group input:focus {
+      outline: 1px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .btn {
+      width: 100%;
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 0.5rem;
+    }
+    .btn:hover {
+      filter: brightness(1.1);
+    }
+    .error {
+      background: rgba(248, 81, 73, 0.15);
+      color: var(--danger);
+      padding: 0.6rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+    .info {
+      background: rgba(0, 212, 170, 0.12);
+      color: var(--accent);
+      padding: 0.6rem 0.9rem;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 1rem;
+      line-height: 1.45;
+    }
+    .info a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <h1><span class="login-brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 9-8 9s-8-4-8-9V6l8-3z"></path></svg></span>SafeBuild</h1>
+    <p class="sub">Sign in with your assigned email. System admin may use username <code style="color:var(--accent);">admin</code>.</p>
+    <div id="signedInBox" class="info" style="display: none;"></div>
+    <div id="errorBox" class="error" style="display: none;"></div>
+    <form method="post" action="/login">
+      <input type="hidden" name="next" id="nextUrl" value="">
+      <div class="form-group">
+        <label for="email">Email</label>
+        <input type="text" id="email" name="email" required autocomplete="username" autofocus
+               placeholder="user@company.com">
+      </div>
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" required autocomplete="current-password">
+      </div>
+      <button type="submit" class="btn with-icon" data-icon="user">Sign in</button>
+    </form>
+  </div>
+  <script src="/common.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const next = params.get("next");
+    if (next) document.getElementById("nextUrl").value = next;
+    if (params.get("error") === "invalid") {
+      const box = document.getElementById("errorBox");
+      box.textContent = "Invalid email or password.";
+      box.style.display = "block";
+    }
+    if (params.get("reason") === "session") {
+      const box = document.getElementById("errorBox");
+      box.textContent = "Your session ended. Please sign in again.";
+      box.style.display = "block";
+    }
+    fetch("/api/me", { credentials: "same-origin" })
+      .then(r => r.ok ? r.json() : null)
+      .then(me => {
+        if (!me || !me.email) return;
+        const box = document.getElementById("signedInBox");
+        const who = me.name || me.email;
+        box.innerHTML =
+          "You are already signed in as <strong>" + who.replace(/</g, "&lt;") + "</strong>. "
+          + "<a href=\"/dashboard\">Continue to dashboard</a> or "
+          + "<a href=\"/logout\">sign out</a> to use a different account.";
+        box.style.display = "block";
+      })
+      .catch(() => {});
+    ensureAppIconStyles();
+    decorateIconButtons(document.querySelector(".login-card"));
+  </script>
+</body>
+</html>

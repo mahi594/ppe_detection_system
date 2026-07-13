@@ -1,0 +1,1343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>User Management — PPE Monitoring</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --accent: #00d4aa;
+      --muted: #8b98a5;
+      --danger: #f85149;
+      --border: #30363d;
+      --line: #2a3647;
+      --text: #e6edf3;
+      --input-bg: #151b23;
+      --hover-bg: #172233;
+      --sidebar-link: #c5d3e6;
+      --sidebar-bg-start: #0c1320;
+      --sidebar-bg-end: #0f1623;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+    }
+    .sidebar {
+      border-right: 1px solid var(--line);
+      background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-end) 100%);
+      padding: 1rem 0.75rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand { padding: 0.6rem 0.8rem 1rem; border-bottom: 1px solid var(--line); margin-bottom: 0.8rem; }
+    .brand h1 { margin: 0; font-size: 1.08rem; }
+    .brand p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8rem; }
+    .menu-link {
+      display: block;
+      text-decoration: none;
+      color: var(--sidebar-link);
+      border-radius: 10px;
+      font-size: 0.9rem;
+      padding: 0.58rem 0.75rem;
+      margin-bottom: 0.3rem;
+      border: 1px solid transparent;
+    }
+    .menu-link:hover { background: var(--hover-bg); color: var(--text); }
+    .menu-link.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.3);
+      color: #fff;
+    }
+    .main { padding: 1.2rem 1.35rem; min-width: 0; }
+    .topbar h2 { margin: 0; font-size: 1.35rem; }
+    .intro { color: var(--muted); font-size: 0.9rem; margin: 0.5rem 0 1rem; max-width: 820px; line-height: 1.5; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .card-head h3 { margin: 0; font-size: 1rem; }
+    .btn {
+      background: var(--card);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.88rem;
+    }
+    .btn:hover { background: #252d3a; }
+    .btn-primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+    .btn-danger { color: var(--danger); border-color: var(--danger); }
+    .btn-sm { padding: 0.3rem 0.55rem; font-size: 0.8rem; margin-right: 0.35rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 0.5rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .empty { color: var(--muted); padding: 1rem; text-align: center; }
+    .form-row { margin-bottom: 0.75rem; }
+    .form-row label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .form-row input, .form-row select {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .scope-box {
+      max-height: 180px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.65rem;
+      background: var(--input-bg);
+    }
+    .scope-box label.scope-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+      font-size: 0.85rem;
+      margin-bottom: 0.45rem;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .scope-box label.scope-option:last-child { margin-bottom: 0; }
+    .scope-box label.scope-option input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0.1rem 0 0 0;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+    }
+    .scope-box .scope-option-text {
+      flex: 1;
+      line-height: 1.4;
+      padding-top: 0.02rem;
+    }
+    .scope-box .scope-option-text .muted {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    .scope-hint {
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin: 0 0 0.35rem;
+    }
+    .scope-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.5rem;
+    }
+    .scope-search {
+      position: relative;
+      flex: 1 1 200px;
+      min-width: 160px;
+    }
+    .scope-search-icon {
+      position: absolute;
+      left: 0.6rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 1rem;
+      pointer-events: none;
+    }
+    .scope-search input {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.45rem 0.6rem 0.45rem 1.8rem;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+    .scope-search input:focus {
+      outline: none;
+      border-color: rgba(0, 212, 170, 0.5);
+    }
+    .scope-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .scope-tool-btn {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--sidebar-link);
+      border-radius: 7px;
+      padding: 0.38rem 0.6rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .scope-tool-btn:hover { background: #1f2937; border-color: var(--accent); color: #fff; }
+    .scope-count {
+      margin: 0.4rem 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .scope-count strong { color: var(--accent); }
+    .scope-box.scope-tree { max-height: min(52vh, 520px); padding: 0.35rem 0.4rem; }
+    .tree-node.is-hidden { display: none; }
+    .tree-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.18rem 0.3rem;
+      border-radius: 6px;
+      transition: background 0.1s ease;
+    }
+    .tree-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .tree-toggle {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.7rem;
+      width: 1.1rem;
+      height: 1.1rem;
+      line-height: 1;
+      padding: 0;
+      flex-shrink: 0;
+      transition: transform 0.12s ease;
+    }
+    .tree-toggle.collapsed { transform: rotate(-90deg); }
+    .tree-toggle.leaf { visibility: hidden; cursor: default; }
+    .tree-children { margin-left: 0.7rem; border-left: 1px solid var(--border); padding-left: 0.5rem; }
+    .tree-children.collapsed { display: none; }
+    .tree-label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--text);
+      flex: 1;
+      min-width: 0;
+    }
+    .tree-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-label input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+    }
+    .tree-label.is-context { cursor: default; color: var(--muted); }
+    .tree-label .muted { color: var(--muted); font-size: 0.8rem; }
+    .tree-node.node-location > .tree-row { background: rgba(255, 255, 255, 0.03); }
+    .tree-node.node-location > .tree-row > .tree-label { font-weight: 600; }
+    .tree-node.node-location + .tree-node.node-location { margin-top: 0.15rem; }
+    .tree-count {
+      margin-left: auto;
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      padding: 0.05rem 0.5rem;
+    }
+    .tree-count.has-sel { background: rgba(0, 212, 170, 0.16); color: var(--accent); }
+    label.checkbox-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    label.checkbox-row input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      accent-color: var(--accent);
+    }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 0.15rem 0.45rem;
+      border-radius: 999px;
+      background: rgba(0, 212, 170, 0.15);
+      color: var(--accent);
+    }
+    .badge.inactive { background: rgba(248, 81, 73, 0.15); color: var(--danger); }
+    .status-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .status-label.active { color: var(--accent); }
+    .status-label.inactive { color: var(--danger); }
+    .view-details {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 0.35rem 1rem;
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+    .view-details dt { color: var(--muted); margin: 0; }
+    .view-details dd { margin: 0; }
+    .view-scope-panel {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--input-bg);
+      padding: 0.75rem 0.9rem;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .view-scope-panel h4 {
+      margin: 0 0 0.65rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .view-scope-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .view-scope-list ul {
+      list-style: none;
+      margin: 0.35rem 0 0.5rem 1rem;
+      padding: 0 0 0 0.75rem;
+      border-left: 1px solid var(--border);
+    }
+    .view-scope-list li { margin: 0.25rem 0; line-height: 1.45; }
+    .view-scope-list .item-title { font-weight: 600; }
+    .view-scope-list .item-meta { color: var(--muted); font-size: 0.82rem; }
+    .modal-view { max-width: min(96vw, 640px); }
+    .modal-backdrop {
+      position: fixed; inset: 0;
+      background: rgba(15, 20, 25, 0.9);
+      display: none; align-items: center; justify-content: center;
+      z-index: 1000;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.35rem;
+      max-width: min(96vw, 1120px);
+      width: 96%;
+      max-height: 92vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .modal h3 { margin: 0 0 1rem; font-size: 1rem; flex-shrink: 0; }
+    .modal-body-landscape {
+      display: grid;
+      grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+      min-height: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .modal-body-landscape.is-admin {
+      grid-template-columns: 1fr;
+    }
+    .modal-col-details {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      min-width: 0;
+    }
+    .modal-col-scope {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+      border-left: 1px solid var(--border);
+      padding-left: 1.25rem;
+    }
+    .modal-col-scope > label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    .modal-col-scope .scope-box.scope-tree {
+      flex: 1;
+      min-height: 280px;
+      max-height: min(58vh, 560px);
+    }
+    .modal-footer {
+      flex-shrink: 0;
+      margin-top: 1rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+    }
+    @media (max-width: 900px) {
+      .modal-body-landscape {
+        grid-template-columns: 1fr;
+        overflow-y: auto;
+      }
+      .modal-col-scope {
+        border-left: none;
+        padding-left: 0;
+        border-top: 1px solid var(--border);
+        padding-top: 1rem;
+      }
+    }
+    .modal-close {
+      float: right;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+    }
+    @media (max-width: 1024px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { position: relative; height: auto; border-right: none; border-bottom: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>SafeBuild Dashboard</h1>
+      </div>
+      <nav id="appSidebarNav"></nav>
+    </aside>
+
+    <main class="main">
+      <div class="topbar app-topbar">
+        <h2>User Assignment</h2>
+      </div>
+      <nav id="appBreadcrumbs" class="app-breadcrumbs" aria-label="Breadcrumb"></nav>
+      <p class="intro">Assign roles and access scope. One email can have multiple role rows.</p>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Users</h3>
+          <button type="button" class="btn btn-primary with-icon" id="addUserBtn" data-icon="plus">Add user</button>
+        </div>
+        <div id="usersTable"><div class="empty">Loading…</div></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="userModal">
+    <div class="modal">
+      <button type="button" class="modal-close" id="closeUserModal">&times;</button>
+      <h3 id="userModalTitle">Add user</h3>
+      <input type="hidden" id="editUserId" value="">
+      <div class="modal-body-landscape" id="userModalBody">
+        <div class="modal-col-details">
+          <div class="form-row">
+            <label for="userEmail">Email</label>
+            <input type="email" id="userEmail" placeholder="user@company.com" autocomplete="off">
+            <p class="scope-hint" id="newUserEmailHint" style="display:none;margin-top:0.5rem;">
+              The user signs in with this email. A welcome email with a temporary password is sent automatically.
+            </p>
+          </div>
+          <div class="form-row">
+            <label for="userName">Display name</label>
+            <input type="text" id="userName" placeholder="Full name">
+          </div>
+          <div class="form-row">
+            <label for="userRole">Role</label>
+            <select id="userRole"></select>
+          </div>
+          <input type="hidden" id="userScopeType" value="camera">
+        </div>
+        <div class="modal-col-scope" id="scopeIdsRow">
+          <label id="scopeIdsLabel">Assigned scope</label>
+          <p class="scope-hint" id="scopeHint"></p>
+          <div class="scope-toolbar">
+            <div class="scope-search">
+              <span class="scope-search-icon">⌕</span>
+              <input type="text" id="scopeSearch" placeholder="Search locations, zones, cameras…" autocomplete="off" spellcheck="false">
+            </div>
+            <div class="scope-toolbar-btns">
+              <button type="button" class="scope-tool-btn" id="scopeExpandAll">Expand all</button>
+              <button type="button" class="scope-tool-btn" id="scopeCollapseAll">Collapse all</button>
+              <button type="button" class="scope-tool-btn" id="scopeSelectAll">Select all</button>
+              <button type="button" class="scope-tool-btn" id="scopeClear">Clear</button>
+            </div>
+          </div>
+          <div class="scope-box scope-tree" id="scopeIdsBox"></div>
+          <p class="scope-count" id="scopeCount">0 selected</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary with-icon" id="saveUserBtn" data-icon="save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="userViewModal">
+    <div class="modal modal-view">
+      <button type="button" class="modal-close" id="closeUserViewModal">&times;</button>
+      <h3 id="userViewTitle">User details</h3>
+      <div id="userViewBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="closeUserViewBtn">Close</button>
+        <button type="button" class="btn btn-primary" id="viewModalEditBtn">Edit user</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/common.js"></script>
+  <script>
+    const API = "";
+    let users = [];
+    let roles = [];
+    let scopeOptions = { locations: [], zones: [], cameras: [] };
+
+    function esc(s) {
+      return String(s || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function roleLabel(roleId) {
+      const match = roles.find(r => r.id === roleId);
+      return match ? match.label : roleId;
+    }
+
+    function scopeCountLabel(user) {
+      if (user.role === "system_admin") return "All sites";
+      const ids = user.scope_ids || [];
+      if (!ids.length) return "No scope";
+      const n = ids.length;
+      const type = (user.scope_type || scopeTypeForRole(user.role) || "camera").toLowerCase();
+      if (type === "location") return n === 1 ? "1 location" : `${n} locations`;
+      if (type === "zone") return n === 1 ? "1 zone" : `${n} zones`;
+      return n === 1 ? "1 camera" : `${n} cameras`;
+    }
+
+    function buildAssignedScopeTreeHtml(user) {
+      if (user.role === "system_admin") {
+        return '<p class="scope-hint" style="margin:0;">Full access to all locations, zones, and cameras.</p>';
+      }
+      const ids = new Set((user.scope_ids || []).map(x => String(x).trim()).filter(Boolean));
+      if (!ids.size) {
+        return '<p class="scope-hint" style="margin:0;">No scope assigned.</p>';
+      }
+      const scopeType = (user.scope_type || scopeTypeForRole(user.role) || "camera").toLowerCase();
+      const tree = buildScopeTree();
+      const parts = [];
+
+      tree.forEach(loc => {
+        const locName = (loc.name || "").trim();
+        const zoneParts = [];
+
+        loc.zones.forEach(zone => {
+          const zid = (zone.id || "").trim();
+          const assignedCameras = (zone.cameras || []).filter(c => ids.has((c.id || "").trim()));
+          let showZone = false;
+          if (scopeType === "location") showZone = ids.has(locName);
+          else if (scopeType === "zone") showZone = ids.has(zid);
+          else showZone = assignedCameras.length > 0;
+
+          if (!showZone) return;
+
+          const camerasToShow = scopeType === "camera" ? assignedCameras : (zone.cameras || []);
+          const camItems = camerasToShow.map(c => {
+            const cid = (c.id || "").trim();
+            return `<li><span class="item-title">${esc(c.name || cid)}</span>`
+              + `<span class="item-meta"> · ${esc(cid)}</span></li>`;
+          }).join("");
+
+          zoneParts.push(
+            `<li><span class="item-title">${esc(zone.name || zid)}</span>`
+            + `<span class="item-meta"> · Zone · ${esc(zid)}</span>`
+            + (camItems ? `<ul>${camItems}</ul>` : "")
+            + `</li>`
+          );
+        });
+
+        const showLocation = zoneParts.length > 0
+          || (scopeType === "location" && ids.has(locName));
+        if (!showLocation) return;
+
+        parts.push(
+          `<li><span class="item-title">${esc(locName || "Location")}</span>`
+          + `<span class="item-meta"> · Location</span>`
+          + (zoneParts.length ? `<ul>${zoneParts.join("")}</ul>` : "")
+          + `</li>`
+        );
+      });
+
+      if (!parts.length) {
+        const fallback = [...ids].map(id => `<li><span class="item-title">${esc(id)}</span></li>`).join("");
+        return `<ul class="view-scope-list">${fallback}</ul>`;
+      }
+      return `<ul class="view-scope-list">${parts.join("")}</ul>`;
+    }
+
+    function renderUserViewContent(user) {
+      const statusText = user.active !== false ? "Active — can sign in" : "Inactive — cannot sign in";
+      const statusClass = user.active !== false ? "active" : "inactive";
+      document.getElementById("userViewTitle").textContent = user.name || user.email || "User details";
+      document.getElementById("userViewBody").innerHTML = `
+        <dl class="view-details">
+          <dt>Name</dt><dd>${esc(user.name || "—")}</dd>
+          <dt>Email</dt><dd>${esc(user.email || "—")}</dd>
+          <dt>Role</dt><dd>${esc(roleLabel(user.role))}</dd>
+          <dt>Status</dt><dd><span class="status-label ${statusClass}">${esc(statusText)}</span></dd>
+          <dt>Access</dt><dd>${esc(scopeCountLabel(user))}</dd>
+        </dl>
+        <div class="view-scope-panel">
+          <h4>Assigned scope</h4>
+          ${buildAssignedScopeTreeHtml(user)}
+        </div>
+      `;
+      document.getElementById("viewModalEditBtn").dataset.editId = user.id || "";
+    }
+
+    let viewModalUserId = "";
+
+    function openUserViewModal(user) {
+      if (!user) return;
+      viewModalUserId = user.id || "";
+      renderUserViewContent(user);
+      document.getElementById("userViewModal").classList.add("open");
+    }
+
+    function closeUserViewModal() {
+      document.getElementById("userViewModal").classList.remove("open");
+      viewModalUserId = "";
+    }
+
+    function renderUsersTable() {
+      const el = document.getElementById("usersTable");
+      if (!users.length) {
+        el.innerHTML = '<div class="empty">No users yet.</div>';
+        return;
+      }
+      const rows = users.map(u => `
+        <tr>
+          <td>${esc(u.name || "—")}<br><span style="color:var(--muted);font-size:0.82rem;">${esc(u.email)}</span></td>
+          <td>${esc(roleLabel(u.role))}</td>
+          <td>
+            <button type="button" class="btn btn-sm" data-view="${esc(u.id)}">View</button>
+            <button type="button" class="btn btn-sm" data-edit="${esc(u.id)}">Edit</button>
+            <button type="button" class="btn btn-sm btn-danger" data-delete="${esc(u.id)}">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+      el.innerHTML = `
+        <table>
+          <thead>
+            <tr><th>User</th><th>Role</th><th>Actions</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+    }
+
+    const ROLE_SCOPE_MAP = {
+      system_admin: "system",
+      location_manager: "location",
+      zone_supervisor: "zone",
+      camera_operator: "camera",
+    };
+
+    function scopeTypeForRole(role) {
+      return ROLE_SCOPE_MAP[role] || "camera";
+    }
+
+    function scopeHintForRole(role) {
+      if (role === "location_manager") {
+        return "Location Manager — select locations, zones, or individual cameras.";
+      }
+      if (role === "zone_supervisor") {
+        return "Zone Supervisor — select zones or individual cameras.";
+      }
+      if (role === "camera_operator") {
+        return "Camera Operator — select one or more cameras.";
+      }
+      return "";
+    }
+
+    function selectableScopeKinds(role) {
+      if (role === "location_manager") return new Set(["location", "zone", "camera"]);
+      if (role === "zone_supervisor") return new Set(["zone", "camera"]);
+      return new Set(["camera"]);
+    }
+
+    function canSelectScopeKind(role, kind) {
+      return selectableScopeKinds(role).has(kind);
+    }
+
+    function expandSelectionToCameraIds(locations, zones, cameras) {
+      const locSet = new Set(locations);
+      const zoneSet = new Set(zones);
+      const ids = new Set(cameras);
+      (scopeOptions.cameras || []).forEach(c => {
+        const cid = (c.id || "").trim();
+        const loc = (c.location_name || "").trim();
+        const zid = (c.zone_id || "").trim();
+        if (!cid) return;
+        if (locSet.has(loc) || zoneSet.has(zid)) ids.add(cid);
+      });
+      return [...ids];
+    }
+
+    function getScopePayloadForSave(role) {
+      const locs = new Set();
+      const zones = new Set();
+      const cams = new Set();
+      document.querySelectorAll(".scope-check:checked").forEach(cb => {
+        const kind = cb.getAttribute("data-scope-kind") || "";
+        const v = (cb.value || "").trim();
+        if (!v) return;
+        if (kind === "location") locs.add(v);
+        else if (kind === "zone") zones.add(v);
+        else if (kind === "camera") cams.add(v);
+      });
+
+      if (role === "location_manager") {
+        const wholeLocations = new Set(locs);
+        const hasPartialZone = [...zones].some(zid => {
+          const z = (scopeOptions.zones || []).find(x => (x.id || "").trim() === zid);
+          const loc = (z?.location_name || "").trim();
+          return z && !wholeLocations.has(loc);
+        });
+        const hasPartialCamera = [...cams].some(cid => {
+          const cam = (scopeOptions.cameras || []).find(x => (x.id || "").trim() === cid);
+          const loc = (cam?.location_name || "").trim();
+          return cam && !wholeLocations.has(loc);
+        });
+        if (hasPartialZone || hasPartialCamera) {
+          return {
+            scope_type: "camera",
+            scope_ids: expandSelectionToCameraIds([...locs], [...zones], [...cams]),
+          };
+        }
+        const scopeIds = new Set(locs);
+        (scopeOptions.zones || []).forEach(z => {
+          if (zones.has((z.id || "").trim())) scopeIds.add((z.location_name || "").trim());
+        });
+        (scopeOptions.cameras || []).forEach(c => {
+          if (cams.has((c.id || "").trim())) scopeIds.add((c.location_name || "").trim());
+        });
+        return { scope_type: "location", scope_ids: [...scopeIds].filter(Boolean) };
+      }
+
+      if (role === "zone_supervisor") {
+        const wholeZones = new Set(zones);
+        const hasPartialCamera = [...cams].some(cid => {
+          const cam = (scopeOptions.cameras || []).find(x => (x.id || "").trim() === cid);
+          const zid = (cam?.zone_id || "").trim();
+          return cam && !wholeZones.has(zid);
+        });
+        if (hasPartialCamera) {
+          return {
+            scope_type: "camera",
+            scope_ids: expandSelectionToCameraIds([], [...zones], [...cams]),
+          };
+        }
+        const scopeIds = new Set(zones);
+        (scopeOptions.cameras || []).forEach(c => {
+          if (cams.has((c.id || "").trim())) scopeIds.add((c.zone_id || "").trim());
+        });
+        return { scope_type: "zone", scope_ids: [...scopeIds].filter(Boolean) };
+      }
+
+      return { scope_type: "camera", scope_ids: [...cams] };
+    }
+
+    function applySavedScopeToTree(user) {
+      if (!user) return;
+      const scopeType = (user.scope_type || scopeTypeForRole(user.role) || "").trim().toLowerCase();
+      const ids = new Set((user.scope_ids || []).map(x => String(x).trim()).filter(Boolean));
+      document.querySelectorAll(".scope-check").forEach(cb => { cb.checked = false; });
+      if (!ids.size) {
+        refreshTreeVisualStates();
+        return;
+      }
+      if (scopeType === "location") {
+        document.querySelectorAll('.scope-check[data-scope-kind="location"]').forEach(cb => {
+          cb.checked = ids.has((cb.value || "").trim());
+        });
+      } else if (scopeType === "zone") {
+        document.querySelectorAll('.scope-check[data-scope-kind="zone"]').forEach(cb => {
+          cb.checked = ids.has((cb.value || "").trim());
+        });
+      } else if (scopeType === "camera") {
+        document.querySelectorAll('.scope-check[data-scope-kind="camera"]').forEach(cb => {
+          cb.checked = ids.has((cb.value || "").trim());
+        });
+      }
+      refreshTreeVisualStates();
+    }
+
+    function buildScopeTree() {
+      const locMap = new Map();
+      const ensureLoc = (name) => {
+        const key = name || "";
+        if (!locMap.has(key)) {
+          locMap.set(key, { name: key, zones: new Map() });
+        }
+        return locMap.get(key);
+      };
+      const ensureZone = (loc, zid, zname) => {
+        const id = (zid || "").trim();
+        if (!id) return null;
+        if (!loc.zones.has(id)) {
+          loc.zones.set(id, { id, name: zname || id, cameras: [] });
+        }
+        return loc.zones.get(id);
+      };
+      // Build hierarchy only from cameras — hide empty locations/zones.
+      (scopeOptions.cameras || []).forEach(c => {
+        const zid = (c.zone_id || "").trim();
+        if (!zid) return;
+        const loc = ensureLoc(c.location_name || "");
+        const zone = ensureZone(loc, zid, c.zone_name);
+        if (zone) zone.cameras.push(c);
+      });
+      return locMap;
+    }
+
+    function checkboxHtml(cls, value, dataAttrs, disabled) {
+      const attrs = Object.entries(dataAttrs || {})
+        .map(([k, v]) => `data-${k}="${esc(v)}"`)
+        .join(" ");
+      return `<input type="checkbox" class="${cls}" value="${esc(value)}" ${attrs}${disabled ? " disabled" : ""}>`;
+    }
+
+    function renderScopeTree(role) {
+      const tree = buildScopeTree();
+      if (!tree.size) {
+        return '<div class="empty">No zone-assigned cameras yet. Assign cameras to zones in Camera Setup first.</div>';
+      }
+      const locations = [...tree.values()]
+        .map(loc => ({
+          ...loc,
+          zones: [...loc.zones.values()].filter(z => (z.cameras || []).length > 0),
+        }))
+        .filter(loc => loc.zones.length > 0)
+        .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+      if (!locations.length) {
+        return '<div class="empty">No zone-assigned cameras yet. Assign cameras to zones in Camera Setup first.</div>';
+      }
+      let html = "";
+      locations.forEach(loc => {
+        const locData = { location: loc.name, "scope-kind": "location" };
+        let locInput;
+        if (canSelectScopeKind(role, "location")) {
+          locInput = checkboxHtml("scope-check", loc.name, locData, false);
+        } else {
+          locInput = checkboxHtml("tree-group", "", { "group-type": "location", location: loc.name }, false);
+        }
+        const zones = loc.zones.slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+        let zonesHtml = "";
+        zones.forEach(zone => {
+          const zoneData = { location: loc.name, zone: zone.id, "scope-kind": "zone" };
+          let zoneInput;
+          if (canSelectScopeKind(role, "zone")) {
+            zoneInput = checkboxHtml("scope-check", zone.id, zoneData, false);
+          } else {
+            zoneInput = checkboxHtml("tree-group", "", { "group-type": "zone", location: loc.name, zone: zone.id }, false);
+          }
+          let camsHtml = "";
+          const cams = (zone.cameras || []).slice().sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+          cams.forEach(cam => {
+            const camData = { location: loc.name, zone: zone.id, cam: cam.id, "scope-kind": "camera" };
+            const camInput = canSelectScopeKind(role, "camera")
+              ? checkboxHtml("scope-check", cam.id, camData, false)
+              : checkboxHtml("tree-context", "", camData, true);
+            const camSearch = `${cam.name || ""} ${cam.id || ""}`.toLowerCase();
+            camsHtml += `<div class="tree-node node-camera" data-search="${esc(camSearch)}">
+              <div class="tree-row">
+                <span class="tree-toggle leaf">▾</span>
+                <label class="tree-label${canSelectScopeKind(role, "camera") ? "" : " is-context"}">${camInput}
+                  <span>${esc(cam.name || cam.id)} <span class="muted">(${esc(cam.id)})</span></span>
+                </label>
+              </div>
+            </div>`;
+          });
+          const hasCams = cams.length > 0;
+          const zoneSearch = (zone.name || zone.id || "").toLowerCase();
+          zonesHtml += `<div class="tree-node node-zone" data-search="${esc(zoneSearch)}">
+            <div class="tree-row">
+              <button type="button" class="tree-toggle${hasCams ? " collapsed" : " leaf"}">▾</button>
+              <label class="tree-label">${zoneInput}
+                <span>${esc(zone.name || zone.id)}</span>
+              </label>
+              ${hasCams ? '<span class="tree-count"></span>' : ""}
+            </div>
+            ${hasCams ? `<div class="tree-children collapsed">${camsHtml}</div>` : ""}
+          </div>`;
+        });
+        const hasZones = zones.length > 0;
+        const locSearch = (loc.name || "").toLowerCase();
+        html += `<div class="tree-node node-location" data-search="${esc(locSearch)}">
+          <div class="tree-row">
+            <button type="button" class="tree-toggle${hasZones ? " collapsed" : " leaf"}">▾</button>
+            <label class="tree-label">${locInput}
+              <span>${esc(loc.name || "(no location)")}</span>
+            </label>
+            ${hasZones ? '<span class="tree-count"></span>' : ""}
+          </div>
+          ${hasZones ? `<div class="tree-children collapsed">${zonesHtml}</div>` : ""}
+        </div>`;
+      });
+      return html;
+    }
+
+    function countSelectable(node) {
+      return node.querySelectorAll(".scope-check").length;
+    }
+
+    function countSelected(node) {
+      return node.querySelectorAll(".scope-check:checked").length;
+    }
+
+    function updateTreeCounts() {
+      document.querySelectorAll("#scopeIdsBox .tree-node").forEach(node => {
+        const badge = node.querySelector(":scope > .tree-row > .tree-count");
+        if (!badge) return;
+        const total = countSelectable(node);
+        const sel = countSelected(node);
+        badge.textContent = sel ? `${sel}/${total}` : `${total}`;
+        badge.classList.toggle("has-sel", sel > 0);
+      });
+    }
+
+    function updateScopeCount() {
+      const el = document.getElementById("scopeCount");
+      if (!el) return;
+      const locs = document.querySelectorAll('.scope-check[data-scope-kind="location"]:checked').length;
+      const zones = document.querySelectorAll('.scope-check[data-scope-kind="zone"]:checked').length;
+      const cams = document.querySelectorAll('.scope-check[data-scope-kind="camera"]:checked').length;
+      const parts = [];
+      if (locs) parts.push(`${locs} location${locs === 1 ? "" : "s"}`);
+      if (zones) parts.push(`${zones} zone${zones === 1 ? "" : "s"}`);
+      if (cams) parts.push(`${cams} camera${cams === 1 ? "" : "s"}`);
+      el.innerHTML = parts.length
+        ? `<strong>${parts.join(", ")}</strong> selected`
+        : "<strong>0</strong> selected";
+    }
+
+    function expandSelectedBranches() {
+      document.querySelectorAll("#scopeIdsBox .scope-check:checked").forEach(cb => {
+        let node = cb.closest(".tree-node");
+        while (node) {
+          const children = node.querySelector(":scope > .tree-children");
+          const toggle = node.querySelector(":scope > .tree-row > .tree-toggle");
+          if (children) children.classList.remove("collapsed");
+          if (toggle) toggle.classList.remove("collapsed");
+          node = node.parentElement ? node.parentElement.closest(".tree-node") : null;
+        }
+      });
+    }
+
+    function setAllTreeCollapsed(collapsed) {
+      document.querySelectorAll("#scopeIdsBox .tree-children").forEach(c => {
+        c.classList.toggle("collapsed", collapsed);
+      });
+      document.querySelectorAll("#scopeIdsBox .tree-toggle:not(.leaf)").forEach(t => {
+        t.classList.toggle("collapsed", collapsed);
+      });
+    }
+
+    function filterScopeTree(query) {
+      const q = (query || "").trim().toLowerCase();
+      const box = document.getElementById("scopeIdsBox");
+      if (!box) return;
+      const locations = box.querySelectorAll(":scope > .tree-node.node-location");
+      locations.forEach(locNode => {
+        if (!q) {
+          box.querySelectorAll(".tree-node").forEach(n => n.classList.remove("is-hidden"));
+          return;
+        }
+        let locMatch = (locNode.getAttribute("data-search") || "").includes(q);
+        let anyZoneVisible = false;
+        locNode.querySelectorAll(":scope > .tree-children > .tree-node.node-zone").forEach(zoneNode => {
+          let zoneMatch = (zoneNode.getAttribute("data-search") || "").includes(q);
+          let anyCamVisible = false;
+          zoneNode.querySelectorAll(".tree-node.node-camera").forEach(camNode => {
+            const camMatch = (camNode.getAttribute("data-search") || "").includes(q);
+            const show = camMatch || zoneMatch || locMatch;
+            camNode.classList.toggle("is-hidden", !show);
+            if (show) anyCamVisible = true;
+          });
+          const showZone = zoneMatch || locMatch || anyCamVisible;
+          zoneNode.classList.toggle("is-hidden", !showZone);
+          if (showZone) anyZoneVisible = true;
+        });
+        locNode.classList.toggle("is-hidden", !(locMatch || anyZoneVisible));
+      });
+      if (q) setAllTreeCollapsed(false);
+    }
+
+    function cascadeFromScopeCheck(checkbox) {
+      const kind = checkbox.getAttribute("data-scope-kind") || "";
+      const node = checkbox.closest(".tree-node");
+      if (!node) return;
+      const checked = checkbox.checked;
+      if (kind === "location") {
+        node.querySelectorAll('.scope-check[data-scope-kind="zone"], .scope-check[data-scope-kind="camera"]').forEach(cb => {
+          cb.checked = checked;
+        });
+      } else if (kind === "zone") {
+        node.querySelectorAll('.scope-check[data-scope-kind="camera"]').forEach(cb => {
+          cb.checked = checked;
+        });
+      }
+    }
+
+    function refreshTreeVisualStates() {
+      const reals = [...document.querySelectorAll(".scope-check")];
+      const setTri = (group, related) => {
+        const total = related.length;
+        const checked = related.filter(r => r.checked).length;
+        group.checked = total > 0 && checked === total;
+        group.indeterminate = checked > 0 && checked < total;
+      };
+      document.querySelectorAll('.tree-group[data-group-type="location"]').forEach(g => {
+        const loc = g.getAttribute("data-location");
+        setTri(g, reals.filter(r => r.getAttribute("data-location") === loc));
+      });
+      document.querySelectorAll('.tree-group[data-group-type="zone"]').forEach(g => {
+        const zone = g.getAttribute("data-zone");
+        setTri(g, reals.filter(r => r.getAttribute("data-zone") === zone));
+      });
+      updateTreeCounts();
+      updateScopeCount();
+    }
+
+    function bindScopeTreeEvents() {
+      const box = document.getElementById("scopeIdsBox");
+      if (!box || box.dataset.treeBound === "1") return;
+      box.dataset.treeBound = "1";
+      box.addEventListener("click", e => {
+        const toggle = e.target.closest(".tree-toggle");
+        if (!toggle || toggle.classList.contains("leaf")) return;
+        const node = toggle.closest(".tree-node");
+        const children = node ? node.querySelector(":scope > .tree-children") : null;
+        if (children) {
+          const collapsed = children.classList.toggle("collapsed");
+          toggle.classList.toggle("collapsed", collapsed);
+        }
+      });
+      box.addEventListener("change", e => {
+        const group = e.target.closest(".tree-group");
+        if (group) {
+          const type = group.getAttribute("data-group-type");
+          const reals = [...document.querySelectorAll(".scope-check")];
+          let related = [];
+          if (type === "location") {
+            const loc = group.getAttribute("data-location");
+            related = reals.filter(r => r.getAttribute("data-location") === loc);
+          } else if (type === "zone") {
+            const zone = group.getAttribute("data-zone");
+            related = reals.filter(r => r.getAttribute("data-zone") === zone);
+          }
+          related.forEach(r => { r.checked = group.checked; });
+          refreshTreeVisualStates();
+          return;
+        }
+        if (e.target.classList.contains("scope-check")) {
+          cascadeFromScopeCheck(e.target);
+          refreshTreeVisualStates();
+        }
+      });
+    }
+
+    function bindScopeToolbarEvents() {
+      const search = document.getElementById("scopeSearch");
+      if (search && search.dataset.bound !== "1") {
+        search.dataset.bound = "1";
+        search.addEventListener("input", () => filterScopeTree(search.value));
+      }
+      const bind = (id, fn) => {
+        const el = document.getElementById(id);
+        if (el && el.dataset.bound !== "1") {
+          el.dataset.bound = "1";
+          el.addEventListener("click", fn);
+        }
+      };
+      bind("scopeExpandAll", () => setAllTreeCollapsed(false));
+      bind("scopeCollapseAll", () => setAllTreeCollapsed(true));
+      bind("scopeSelectAll", () => {
+        document.querySelectorAll("#scopeIdsBox .tree-node:not(.is-hidden) .scope-check").forEach(cb => {
+          cb.checked = true;
+        });
+        refreshTreeVisualStates();
+      });
+      bind("scopeClear", () => {
+        document.querySelectorAll("#scopeIdsBox .scope-check").forEach(cb => { cb.checked = false; });
+        refreshTreeVisualStates();
+      });
+    }
+
+    function updateScopeUi(preserveSelection) {
+      const role = document.getElementById("userRole").value;
+      const scopeType = scopeTypeForRole(role);
+      document.getElementById("userScopeType").value = scopeType;
+
+      const scopeIdsRow = document.getElementById("scopeIdsRow");
+      const modalBody = document.getElementById("userModalBody");
+      const isAdmin = role === "system_admin";
+      scopeIdsRow.style.display = isAdmin ? "none" : "";
+      if (modalBody) modalBody.classList.toggle("is-admin", isAdmin);
+
+      const prevSelected = preserveSelection
+        ? new Set(Array.from(document.querySelectorAll(".scope-check:checked")).map(cb => {
+          const kind = cb.getAttribute("data-scope-kind") || "";
+          return `${kind}:${cb.value}`;
+        }))
+        : new Set();
+
+      if (isAdmin) return;
+
+      const box = document.getElementById("scopeIdsBox");
+      const label = document.getElementById("scopeIdsLabel");
+      const hint = document.getElementById("scopeHint");
+      label.textContent = "Scope";
+      if (hint) hint.textContent = scopeHintForRole(role);
+
+      const searchEl = document.getElementById("scopeSearch");
+      if (searchEl) searchEl.value = "";
+
+      box.classList.add("scope-tree");
+      box.innerHTML = renderScopeTree(role);
+      bindScopeTreeEvents();
+      bindScopeToolbarEvents();
+
+      if (preserveSelection) {
+        document.querySelectorAll(".scope-check").forEach(cb => {
+          const key = `${cb.getAttribute("data-scope-kind") || ""}:${cb.value}`;
+          if (prevSelected.has(key)) cb.checked = true;
+        });
+      }
+      refreshTreeVisualStates();
+    }
+
+    function onRoleChange() {
+      updateScopeUi(true);
+    }
+
+    function syncUserManagementUrl(userKey, replace) {
+      appNavPush("/user-management", { user: userKey || "" }, { user: userKey || "" }, replace);
+    }
+
+    function updateUserBreadcrumbs() {
+      const modalOpen = document.getElementById("userModal").classList.contains("open");
+      const extras = [];
+      if (modalOpen) {
+        const email = document.getElementById("userEmail").value.trim();
+        const title = document.getElementById("userModalTitle").textContent || "User";
+        extras.push({ label: email || title, active: true });
+      }
+      updateAppBreadcrumbs(buildStaticPageBreadcrumbs(
+        "user-management",
+        extras,
+        modalOpen ? () => closeUserModal() : undefined
+      ));
+    }
+
+    async function applyUserManagementFromUrl() {
+      const userKey = new URLSearchParams(window.location.search).get("user") || "";
+      if (!userKey) {
+        document.getElementById("userModal").classList.remove("open");
+        updateUserBreadcrumbs();
+        return;
+      }
+      if (userKey === "new") {
+        openUserModal(null, { replaceUrl: true });
+        return;
+      }
+      const user = users.find(u => u.id === userKey);
+      if (user) openUserModal(user, { replaceUrl: true });
+      else syncUserManagementUrl("", true);
+    }
+
+    function openUserModal(user, opts) {
+      opts = opts || {};
+      document.getElementById("userModalTitle").textContent = user ? "Edit user" : "Add user";
+      document.getElementById("editUserId").value = user ? user.id : "";
+      document.getElementById("userEmail").value = user ? user.email : "";
+      document.getElementById("userName").value = user ? user.name : "";
+      document.getElementById("newUserEmailHint").style.display = user ? "none" : "block";
+      document.getElementById("userRole").value = user ? user.role : "camera_operator";
+      document.getElementById("userScopeType").value = user
+        ? scopeTypeForRole(user.role)
+        : "camera";
+      updateScopeUi(false);
+      applySavedScopeToTree(user);
+      expandSelectedBranches();
+      document.getElementById("userModal").classList.add("open");
+      syncUserManagementUrl(user ? user.id : "new", !!opts.replaceUrl);
+      updateUserBreadcrumbs();
+    }
+
+    function closeUserModal() {
+      document.getElementById("userModal").classList.remove("open");
+      if (!appNavShouldPush()) {
+        updateUserBreadcrumbs();
+        return;
+      }
+      syncUserManagementUrl("", false);
+      updateUserBreadcrumbs();
+    }
+
+    async function loadAll() {
+      const meRes = await fetch(API + "/api/me", { credentials: "same-origin" });
+      if (meRes.status === 401) { window.location.href = "/login"; return; }
+      const me = meRes.ok ? await meRes.json() : {};
+      if (!me.can_manage_users) { window.location.href = "/dashboard"; return; }
+
+      const [rolesRes, scopeRes, usersRes] = await Promise.all([
+        fetch(API + "/api/users/roles", { credentials: "same-origin" }),
+        fetch(API + "/api/users/scope-options", { credentials: "same-origin" }),
+        fetch(API + "/api/users", { credentials: "same-origin" }),
+      ]);
+      roles = rolesRes.ok ? await rolesRes.json() : [];
+      scopeOptions = scopeRes.ok ? await scopeRes.json() : scopeOptions;
+      users = usersRes.ok ? await usersRes.json() : [];
+
+      document.getElementById("userRole").innerHTML = roles
+        .map(r => `<option value="${esc(r.id)}">${esc(r.label)}</option>`)
+        .join("");
+
+      renderUsersTable();
+      updateUserBreadcrumbs();
+    }
+
+    async function saveUser() {
+      const userId = document.getElementById("editUserId").value.trim();
+      const role = document.getElementById("userRole").value;
+      const scopePayload = getScopePayloadForSave(role);
+      const payload = {
+        email: document.getElementById("userEmail").value.trim(),
+        name: document.getElementById("userName").value.trim(),
+        role,
+        scope_type: scopePayload.scope_type,
+        scope_ids: scopePayload.scope_ids,
+        active: true,
+      };
+      if (payload.role === "system_admin") {
+        payload.scope_type = "system";
+        payload.scope_ids = [];
+      }
+      if (!payload.email) { alert("Email is required."); return; }
+
+      const url = userId ? API + "/api/users/" + encodeURIComponent(userId) : API + "/api/users";
+      const method = userId ? "PUT" : "POST";
+      const res = await fetch(url, {
+        method,
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Could not save user.");
+        return;
+      }
+      if (!userId) {
+        const sent = data.welcome_email_sent;
+        const err = (data.welcome_email_error || "").trim();
+        alert(
+          sent
+            ? "User created. A welcome email with the temporary password was sent to " + payload.email + "."
+            : "User created, but the welcome email was NOT sent."
+              + (err ? "\n\nReason: " + err : "\n\nRestart the server after editing .env, then try again.")
+              + "\n\nAlso check spam/junk folder if you already received it."
+        );
+      }
+      closeUserModal();
+      await loadAll();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
+    }
+
+    async function deleteUser(userId) {
+      if (!confirm("Delete this user? They will no longer be able to sign in.")) return;
+      const res = await fetch(API + "/api/users/" + encodeURIComponent(userId), {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(data.error || "Could not delete user.");
+        return;
+      }
+      await loadAll();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
+    }
+
+    document.getElementById("addUserBtn").addEventListener("click", () => openUserModal(null));
+    document.getElementById("closeUserModal").addEventListener("click", closeUserModal);
+    document.getElementById("saveUserBtn").addEventListener("click", saveUser);
+    document.getElementById("userRole").addEventListener("change", onRoleChange);
+    document.getElementById("usersTable").addEventListener("click", e => {
+      const viewId = e.target.closest("[data-view]")?.getAttribute("data-view");
+      const editId = e.target.closest("[data-edit]")?.getAttribute("data-edit");
+      const deleteId = e.target.closest("[data-delete]")?.getAttribute("data-delete");
+      if (viewId) {
+        const user = users.find(u => u.id === viewId);
+        if (user) openUserViewModal(user);
+      }
+      if (editId) {
+        const user = users.find(u => u.id === editId);
+        if (user) openUserModal(user);
+      }
+      if (deleteId) void deleteUser(deleteId);
+    });
+    document.getElementById("closeUserViewModal").addEventListener("click", closeUserViewModal);
+    document.getElementById("closeUserViewBtn").addEventListener("click", closeUserViewModal);
+    document.getElementById("viewModalEditBtn").addEventListener("click", () => {
+      const id = document.getElementById("viewModalEditBtn").dataset.editId || viewModalUserId;
+      const user = users.find(u => u.id === id);
+      closeUserViewModal();
+      if (user) openUserModal(user);
+    });
+    document.getElementById("userViewModal").addEventListener("click", e => {
+      if (e.target.id === "userViewModal") closeUserViewModal();
+    });
+    document.getElementById("userModal").addEventListener("click", e => {
+      if (e.target.id === "userModal") closeUserModal();
+    });
+
+    loadAll();
+    initAppNavPopstate(() => { void applyUserManagementFromUrl(); });
+    loadAll().then(() => {
+      const userKey = new URLSearchParams(window.location.search).get("user") || "";
+      syncUserManagementUrl(userKey, true);
+      return applyUserManagementFromUrl();
+    });
+    initAppSidebar("user-management");
+    if (typeof startLiveSync === "function") {
+      startLiveSync(() => { void loadAll(); });
+    }
+  </script>
+</body>
+</html>

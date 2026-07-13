@@ -1,0 +1,4629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PPE Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --bg-panel: #121a26;
+      --bg-panel-2: #1a2332;
+      --line: #2a3647;
+      --text: #e6edf3;
+      --muted: #95a4b7;
+      --accent: #3b82f6;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --input-bg: #0a1018;
+      --hover-bg: #1b2737;
+      --sidebar-link: #c5d3e6;
+      --sidebar-bg-start: #0c1320;
+      --sidebar-bg-end: #0f1623;
+    }
+    * { box-sizing: border-box; }
+    html {
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+    }
+    img, video {
+      max-width: 100%;
+    }
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
+      width: 100%;
+      max-width: 100vw;
+    }
+    .sidebar {
+      border-right: 1px solid var(--line);
+      background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-end) 100%);
+      padding: 1rem 0.75rem;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      min-width: 0;
+    }
+    .brand {
+      padding: 0.6rem 0.8rem 1rem;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 0.8rem;
+    }
+    .brand h1 { margin: 0; font-size: 1.08rem; }
+    .brand p { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.8rem; }
+    .menu-btn {
+      width: 100%;
+      display: block;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--sidebar-link);
+      border-radius: 10px;
+      font-size: 0.9rem;
+      padding: 0.58rem 0.75rem;
+      margin-bottom: 0.3rem;
+      cursor: pointer;
+    }
+    .menu-btn:hover { background: var(--hover-bg); }
+    .menu-btn.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.3);
+      color: var(--text);
+    }
+    .menu-link {
+      width: 100%;
+      display: block;
+      text-decoration: none;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--sidebar-link);
+      border-radius: 10px;
+      font-size: 0.9rem;
+      padding: 0.58rem 0.75rem;
+      margin-bottom: 0.3rem;
+    }
+    .menu-link:hover {
+      background: var(--hover-bg);
+      color: var(--text);
+    }
+    .menu-link.active {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(59, 130, 246, 0.3);
+      color: var(--text);
+    }
+    .main {
+      padding: 1.2rem 1.35rem;
+      min-width: 0;
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    .title h2 { margin: 0; font-size: 1.35rem; }
+    .title p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.86rem; }
+    .btn {
+      border: 1px solid var(--line);
+      background: var(--bg-panel);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.42rem 0.85rem;
+      font-size: 0.84rem;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--hover-bg); }
+    .violation-filter-status[hidden] { display: none !important; }
+    .violation-table-head {
+      margin-bottom: 0.85rem;
+      align-items: flex-start;
+    }
+    .violation-filter-toggle {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .violation-filter-toggle .chevron {
+      display: inline-block;
+      transition: transform 0.2s ease;
+      font-size: 0.7rem;
+      opacity: 0.85;
+    }
+    .violation-filter-toggle[aria-expanded="true"] .chevron {
+      transform: rotate(180deg);
+    }
+    .violation-filter-panel.is-collapsed {
+      display: none;
+    }
+    .violation-filter-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 1rem 1.1rem;
+      margin-bottom: 0.85rem;
+    }
+    .violation-filter-panel-title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.85rem;
+    }
+    .violation-filter-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 1rem 1.25rem;
+      align-items: start;
+    }
+    .filter-field-group {
+      display: grid;
+      gap: 0.55rem;
+    }
+    .filter-group-label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .filter-field-row {
+      display: grid;
+      grid-template-columns: 4.5rem 1fr;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .filter-field-row label {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .filter-field-row input[type="date"],
+    .filter-field-row input[type="time"] {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.48rem 0.6rem;
+      font-size: 0.84rem;
+      color-scheme: dark;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .filter-field-row input[type="date"]:focus,
+    .filter-field-row input[type="time"]:focus,
+    .filter-field-row select:focus {
+      outline: none;
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+    .filter-field-row select {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.48rem 0.6rem;
+      font-size: 0.84rem;
+      color-scheme: dark;
+    }
+    .filter-mode-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem 1.5rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.85rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .filter-mode-option {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.84rem;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .filter-mode-option input { accent-color: #3b82f6; }
+    .saved-filter-pick {
+      display: none;
+      margin-bottom: 1rem;
+    }
+    .saved-filter-pick.is-visible { display: block; }
+    .saved-filter-pick-row {
+      display: grid;
+      grid-template-columns: minmax(11rem, 15rem) minmax(0, 1fr);
+      gap: 1rem;
+      align-items: stretch;
+    }
+    .saved-filter-preview {
+      border: 1px solid rgba(59, 130, 246, 0.22);
+      background: rgba(59, 130, 246, 0.06);
+      border-radius: 10px;
+      padding: 0.75rem 0.85rem;
+      min-height: 5.5rem;
+    }
+    .saved-filter-preview-empty {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+    .saved-filter-preview-title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.55rem;
+    }
+    .saved-filter-preview-body {
+      display: grid;
+      gap: 0.35rem;
+    }
+    .saved-filter-preview-row {
+      display: grid;
+      grid-template-columns: 6.5rem 1fr;
+      gap: 0.45rem;
+      font-size: 0.8rem;
+      line-height: 1.35;
+    }
+    .saved-filter-preview-key {
+      color: var(--muted);
+    }
+    .saved-filter-preview-val {
+      color: var(--text);
+      word-break: break-word;
+    }
+    .saved-filter-pick-control label {
+      display: block;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .saved-filter-pick-control select {
+      width: 100%;
+      max-width: 28rem;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.48rem 0.6rem;
+      font-size: 0.84rem;
+      color-scheme: dark;
+    }
+    .filter-scope-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+      gap: 0.75rem 1rem;
+      margin-bottom: 1rem;
+    }
+    .filter-scope-grid .filter-field-row {
+      grid-template-columns: 4.75rem 1fr;
+    }
+    .dashboard-scope-wrap { margin-bottom: 1rem; }
+    .scope-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.5rem;
+    }
+    .scope-search {
+      position: relative;
+      flex: 1 1 200px;
+      min-width: 160px;
+    }
+    .scope-search-icon {
+      position: absolute;
+      left: 0.6rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 1rem;
+      pointer-events: none;
+    }
+    .scope-search input {
+      width: 100%;
+      background: var(--input-bg);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.45rem 0.6rem 0.45rem 1.8rem;
+      color: var(--text);
+      font-size: 0.85rem;
+      color-scheme: dark;
+    }
+    .scope-search input:focus {
+      outline: none;
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+    }
+    .scope-toolbar-btns { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .scope-tool-btn {
+      background: var(--input-bg);
+      border: 1px solid var(--line);
+      color: var(--sidebar-link);
+      border-radius: 7px;
+      padding: 0.38rem 0.6rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+    }
+    .scope-tool-btn:hover {
+      background: rgba(59, 130, 246, 0.12);
+      border-color: rgba(59, 130, 246, 0.55);
+      color: var(--text);
+    }
+    .scope-count {
+      margin: 0.4rem 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .scope-count strong { color: var(--accent); }
+    .scope-box.scope-tree {
+      max-height: 340px;
+      overflow-y: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.35rem 0.4rem;
+      background: var(--input-bg);
+    }
+    .tree-node.is-hidden { display: none; }
+    .tree-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.18rem 0.3rem;
+      border-radius: 6px;
+      transition: background 0.1s ease;
+    }
+    .tree-row:hover { background: rgba(255, 255, 255, 0.04); }
+    .tree-toggle {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.7rem;
+      width: 1.1rem;
+      height: 1.1rem;
+      line-height: 1;
+      padding: 0;
+      flex-shrink: 0;
+      transition: transform 0.12s ease;
+    }
+    .tree-toggle.collapsed { transform: rotate(-90deg); }
+    .tree-toggle.leaf { visibility: hidden; cursor: default; }
+    .tree-children { margin-left: 0.7rem; border-left: 1px solid var(--line); padding-left: 0.5rem; }
+    .tree-children.collapsed { display: none; }
+    .tree-label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: var(--text);
+      flex: 1;
+      min-width: 0;
+    }
+    .tree-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tree-label input[type="checkbox"] {
+      width: 1rem;
+      height: 1rem;
+      margin: 0;
+      flex-shrink: 0;
+      accent-color: #3b82f6;
+    }
+    .tree-label .muted { color: var(--muted); font-size: 0.8rem; }
+    .tree-node.node-location > .tree-row { background: rgba(255, 255, 255, 0.03); }
+    .tree-node.node-location > .tree-row > .tree-label { font-weight: 600; }
+    .tree-node.node-location + .tree-node.node-location { margin-top: 0.15rem; }
+    .tree-count {
+      margin-left: auto;
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      padding: 0.05rem 0.5rem;
+    }
+    .tree-count.has-sel { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .filter-quick-range {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .quick-range-chip {
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 0.4rem 0.9rem;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }
+    .quick-range-chip:hover {
+      border-color: rgba(59, 130, 246, 0.55);
+      background: rgba(59, 130, 246, 0.1);
+    }
+    .quick-range-chip.is-active {
+      border-color: rgba(59, 130, 246, 0.75);
+      background: rgba(59, 130, 246, 0.24);
+      color: #dbeafe;
+      font-weight: 600;
+    }
+    .custom-filter-fields.is-hidden { display: none; }
+    .filter-range-sep {
+      align-self: center;
+      color: var(--muted);
+      font-size: 1.1rem;
+      padding-top: 1.5rem;
+    }
+    .violation-filter-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+      padding-top: 0.95rem;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .btn-primary {
+      background: rgba(37, 99, 235, 0.22);
+      border-color: rgba(59, 130, 246, 0.5);
+      color: #dbeafe;
+    }
+    .btn-primary:hover {
+      background: rgba(37, 99, 235, 0.38);
+      color: var(--text);
+    }
+    .btn-secondary {
+      background: transparent;
+      color: var(--muted);
+    }
+    .btn-secondary:hover {
+      background: var(--hover-bg);
+      color: var(--text);
+    }
+    .violation-filter-status {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin: 0 0 0.85rem;
+      padding: 0.55rem 0.75rem;
+      background: rgba(59, 130, 246, 0.08);
+      border: 1px solid rgba(59, 130, 246, 0.2);
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      line-height: 1.4;
+    }
+    .violation-filter-status::before {
+      content: "";
+      flex-shrink: 0;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #3b82f6;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+    }
+    .btn-danger {
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+    .btn-danger:hover {
+      background: rgba(127, 29, 29, 0.35);
+      color: var(--text);
+    }
+    .btn-delete-row {
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      background: transparent;
+      color: #fca5a5;
+      border-radius: 6px;
+      padding: 0.2rem 0.55rem;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .btn-delete-row:hover {
+      background: rgba(127, 29, 29, 0.35);
+      color: var(--text);
+    }
+    .section-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.5rem;
+    }
+    .section-head h3 {
+      margin: 0;
+    }
+    .section {
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 1rem;
+    }
+    .kpi {
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 0.65rem 0.55rem;
+      min-width: 0;
+    }
+    .kpi .k-label {
+      color: var(--muted);
+      font-size: 0.72rem;
+      line-height: 1.25;
+      margin-bottom: 0.2rem;
+    }
+    .kpi .k-value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      line-height: 1.1;
+    }
+    .kpi.kpi-active-filter {
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25);
+    }
+    .kpi.kpi-muted {
+      opacity: 0.42;
+    }
+    .kpi.kpi-muted .k-value {
+      color: var(--muted) !important;
+    }
+    .dashboard-type-filter {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.55rem 0.75rem;
+      margin-bottom: 1rem;
+      padding: 0.75rem 1rem;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .dashboard-type-filter label {
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .dashboard-type-filter select {
+      min-width: 220px;
+      padding: 0.45rem 0.6rem;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--bg-panel-2);
+      color: var(--text);
+      font: inherit;
+    }
+    .dashboard-type-filter .filter-hint {
+      color: var(--muted);
+      font-size: 0.78rem;
+      flex: 1 1 200px;
+    }
+    .section h3 {
+      margin: 0 0 0.8rem;
+      font-size: 1rem;
+    }
+    .grid {
+      display: grid;
+      gap: 0.75rem;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    }
+    .camera-card {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg-panel-2);
+    }
+    .camera-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      padding: 0.5rem 0.7rem;
+      border-bottom: 1px solid var(--line);
+      gap: 0.5rem;
+    }
+    .camera-head-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 0.15rem;
+      text-align: right;
+      min-width: 0;
+    }
+    .camera-head-zone {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 0.35rem;
+      background: var(--muted);
+    }
+    .dot.live { background: var(--success); }
+    .dot.offline { background: var(--danger); }
+    .camera-shot {
+      width: 100%;
+      height: auto;
+      min-height: 140px;
+      max-height: 200px;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+      background: var(--input-bg);
+    }
+    .camera-video {
+      width: 100%;
+      height: auto;
+      min-height: 140px;
+      max-height: 200px;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+      background: var(--input-bg);
+    }
+    .camera-media-wrap {
+      position: relative;
+      min-height: 140px;
+      max-height: 200px;
+      aspect-ratio: 16 / 9;
+      background: var(--input-bg);
+    }
+    .camera-media-wrap.camera-roi-crop {
+      overflow: hidden;
+    }
+    .camera-media-wrap.camera-roi-crop .camera-video,
+    .camera-media-wrap.camera-roi-crop .camera-shot {
+      position: absolute;
+      width: calc(100% / var(--roi-cw, 1));
+      height: calc(100% / var(--roi-ch, 1));
+      left: calc(-100% * var(--roi-x1, 0) / var(--roi-cw, 1));
+      top: calc(-100% * var(--roi-y1, 0) / var(--roi-ch, 1));
+      max-width: none;
+      max-height: none;
+      min-height: 0;
+      aspect-ratio: auto;
+      object-fit: cover;
+    }
+    .camera-shutdown {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--input-bg);
+      color: #95a4b7;
+      font-size: 0.88rem;
+      text-align: center;
+      padding: 1rem;
+    }
+    .camera-foot {
+      padding: 0.5rem 0.7rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 0.55rem 0.45rem;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      white-space: nowrap;
+      max-width: 280px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .table-scroll table {
+      min-width: 520px;
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+    }
+    .click-id {
+      color: var(--accent);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+    .table-scroll {
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      max-width: 100%;
+    }
+    .view-link {
+      color: #bfdbfe;
+      text-decoration: none;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 0.16rem 0.5rem;
+      font-size: 0.74rem;
+      display: inline-block;
+      background: transparent;
+      cursor: pointer;
+      font: inherit;
+    }
+    .view-link:hover { background: #1b2737; }
+    .violation-pager {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.15rem 0.35rem;
+      margin-top: 1rem;
+      padding: 0.5rem 0 0.25rem;
+      font-size: 0.92rem;
+      user-select: none;
+    }
+    .violation-pager .pager-btn {
+      min-width: 1.75rem;
+      padding: 0.2rem 0.45rem;
+      border: none;
+      background: transparent;
+      color: var(--accent);
+      cursor: pointer;
+      border-radius: 4px;
+      font: inherit;
+      line-height: 1.4;
+    }
+    .violation-pager .pager-btn:hover:not(:disabled):not(.is-current) {
+      text-decoration: underline;
+      background: rgba(147, 197, 253, 0.08);
+    }
+    .violation-pager .pager-btn.is-current {
+      color: var(--text);
+      font-weight: 700;
+      cursor: default;
+    }
+    .violation-pager .pager-btn:disabled {
+      color: var(--muted);
+      cursor: default;
+      opacity: 0.5;
+    }
+    .violation-pager .pager-ellipsis {
+      color: var(--muted);
+      padding: 0 0.25rem;
+    }
+    .violation-pager-summary {
+      width: 100%;
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+    .chart-wrap {
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1rem;
+    }
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+    .chart-head h3 { margin: 0; }
+    .chart-type-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-right: 0.4rem;
+    }
+    #chartTypeSelect {
+      background: var(--bg-panel-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.85rem;
+      min-width: 220px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.14rem 0.45rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      margin-right: 0.25rem;
+      border: 1px solid transparent;
+    }
+    .b-helmet { background: rgba(239, 68, 68, 0.15); color: #fecaca; border-color: rgba(239, 68, 68, 0.35); }
+    .b-vest { background: rgba(245, 158, 11, 0.16); color: #fde68a; border-color: rgba(245, 158, 11, 0.35); }
+    .b-glasses { background: rgba(34, 197, 94, 0.15); color: #bbf7d0; border-color: rgba(34, 197, 94, 0.35); }
+    .b-mask { background: rgba(99, 102, 241, 0.15); color: #c7d2fe; border-color: rgba(99, 102, 241, 0.35); }
+    .snapshots {
+      display: grid;
+      gap: 0.6rem;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    }
+    .snapshot {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      background: var(--bg-panel-2);
+    }
+    .snapshot img {
+      width: 100%;
+      height: auto;
+      min-height: 120px;
+      max-height: 180px;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+    }
+    .snapshot-roi-crop {
+      position: relative;
+      width: 100%;
+      min-height: 120px;
+      max-height: 180px;
+      aspect-ratio: 16 / 9;
+      overflow: hidden;
+      display: block;
+      background: var(--input-bg);
+    }
+    .snapshot-roi-crop img {
+      position: absolute;
+      width: calc(100% / var(--roi-cw, 1));
+      height: calc(100% / var(--roi-ch, 1));
+      left: calc(-100% * var(--roi-x1, 0) / var(--roi-cw, 1));
+      top: calc(-100% * var(--roi-y1, 0) / var(--roi-ch, 1));
+      max-width: none;
+      max-height: none;
+      min-height: 0;
+      aspect-ratio: auto;
+      object-fit: cover;
+    }
+    .snapshot-media-link {
+      display: block;
+      cursor: zoom-in;
+      text-decoration: none;
+      color: inherit;
+      border: none;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+      width: 100%;
+      text-align: left;
+      font: inherit;
+    }
+    .snapshot-media-link:hover img {
+      opacity: 0.92;
+    }
+    .snapshot-open-tab {
+      display: inline-block;
+      margin: 0.2rem 0.55rem 0.35rem;
+      font-size: 0.72rem;
+      color: var(--accent);
+      text-decoration: none;
+      background: none;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      font: inherit;
+    }
+    .snapshot-open-tab:hover { text-decoration: underline; }
+    .violation-media-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .violation-media-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+    }
+    .violation-media-dialog {
+      position: relative;
+      width: min(96vw, 1200px);
+      max-height: 92vh;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    .violation-media-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.65rem 1rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .violation-media-head h4 {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    .violation-media-close {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 8px;
+      width: 2rem;
+      height: 2rem;
+      cursor: pointer;
+      font-size: 1.25rem;
+      line-height: 1;
+    }
+    .violation-media-close:hover { background: #1b2737; }
+    .violation-media-body {
+      padding: 0.85rem;
+      overflow: auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 180px;
+    }
+    .violation-media-body img,
+    .violation-media-body video {
+      max-width: 100%;
+      max-height: calc(92vh - 5rem);
+      border-radius: 8px;
+      background: var(--input-bg);
+    }
+    .snapshot video {
+      width: 100%;
+      height: auto;
+      min-height: 120px;
+      max-height: 180px;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      display: block;
+      background: var(--input-bg);
+    }
+    .snapshot .snapshot-label {
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin: 0.35rem 0.55rem 0.1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .snapshot-meta {
+      padding: 0.45rem 0.55rem;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .snapshot-actions {
+      margin-top: 0.4rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+    .btn-hide-snapshot {
+      font-size: 0.72rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--bg-panel);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .btn-hide-snapshot:hover {
+      color: var(--text);
+      border-color: var(--muted);
+    }
+    .violation-id-link {
+      color: var(--accent);
+      font-weight: 600;
+      text-decoration: none;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .violation-id-link:hover { text-decoration: underline; color: #bfdbfe; }
+    .violation-lookup-search {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      align-items: flex-end;
+      margin-bottom: 1rem;
+    }
+    .violation-lookup-search label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+    .violation-lookup-search input {
+      min-width: 220px;
+      padding: 0.55rem 0.7rem;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+      color: var(--text);
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .violation-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.75rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+    .violation-detail-grid dt {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin: 0 0 0.2rem;
+    }
+    .violation-detail-grid dd {
+      margin: 0;
+      font-size: 0.95rem;
+    }
+    .violation-detail-media {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .violation-detail-media img,
+    .violation-detail-media video {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: var(--input-bg);
+    }
+    .related-violations-table { margin-top: 0.5rem; }
+    .violation-lookup-actions {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+      overflow-x: auto;
+    }
+    .violation-lookup-actions .btn,
+    .violation-lookup-actions .btn-clear-detail,
+    .violation-lookup-actions .btn-delete-row {
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .violation-escalation-alert {
+      margin-bottom: 0.5rem;
+    }
+    .violation-escalation-alert .violation-filter-status {
+      margin: 0 0 0.5rem;
+    }
+    .camera-detail-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.5rem;
+    }
+    .camera-detail-head h3 { margin: 0; }
+    .btn-clear-detail {
+      font-size: 0.8rem;
+      padding: 0.35rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--bg-panel);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn-clear-detail:hover { border-color: var(--muted); }
+    .hidden { display: none !important; }
+    .empty {
+      color: var(--muted);
+      text-align: center;
+      padding: 1.2rem;
+      font-size: 0.88rem;
+    }
+    @media (min-width: 1025px) {
+      /* Keep sidebar permanently visible while content scrolls. */
+      .app {
+        display: block;
+      }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 250px;
+        height: 100vh;
+        z-index: 35;
+      }
+      .main {
+        margin-left: 250px;
+        width: calc(100% - 250px);
+        min-height: 100vh;
+      }
+    }
+    @media (max-width: 1024px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        position: relative;
+        top: auto;
+        height: auto;
+        max-height: none;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
+        padding: 0.75rem;
+      }
+      .brand {
+        padding: 0.5rem 0.6rem 0.75rem;
+        margin-bottom: 0.5rem;
+      }
+      .menu-btn,
+      .menu-link {
+        display: inline-block;
+        width: auto;
+        margin: 0.2rem 0.35rem 0.2rem 0;
+        font-size: 0.85rem;
+        padding: 0.45rem 0.65rem;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .main {
+        padding: 0.85rem 0.75rem;
+      }
+      .topbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .title h2 {
+        font-size: 1.15rem;
+      }
+      .grid,
+      .snapshots {
+        grid-template-columns: 1fr;
+      }
+      .kpis {
+        display: flex;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        grid-template-columns: unset;
+        padding-bottom: 0.25rem;
+      }
+      .kpi {
+        flex: 0 0 128px;
+      }
+      .section {
+        padding: 0.75rem;
+      }
+      .chart-head {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      #chartTypeSelect {
+        min-width: 0;
+        width: 100%;
+      }
+      .camera-head {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+      }
+      .camera-head-meta {
+        align-items: flex-start;
+        text-align: left;
+      }
+      .camera-foot {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.35rem;
+      }
+      .camera-detail-head {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .btn-clear-detail {
+        width: 100%;
+      }
+      .badge {
+        margin-bottom: 0.2rem;
+      }
+      th, td {
+        white-space: normal;
+        max-width: none;
+        font-size: 0.78rem;
+        padding: 0.45rem 0.35rem;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .kpi {
+        flex: 0 0 112px;
+      }
+      .kpi .k-value {
+        font-size: 1.15rem;
+      }
+      .menu-btn,
+      .menu-link {
+        display: block;
+        width: 100%;
+        margin: 0.2rem 0;
+      }
+      .violation-filter-grid {
+        grid-template-columns: 1fr;
+      }
+      .filter-range-sep {
+        display: none;
+      }
+      .filter-field-row {
+        grid-template-columns: 5rem 1fr;
+      }
+      .violation-filter-actions .btn {
+        flex: 1 1 auto;
+        min-width: 8rem;
+      }
+      .btn {
+        width: 100%;
+        text-align: center;
+      }
+      #refreshBtn {
+        width: 100%;
+      }
+      .camera-shot,
+      .camera-video,
+      .snapshot img,
+      .snapshot video {
+        min-height: 140px;
+        max-height: 220px;
+      }
+    }
+    .topbar-actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      flex-wrap: wrap;
+      position: relative;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <h1>SafeBuild Dashboard</h1>
+      </div>
+      <nav id="appSidebarNav"></nav>
+    </aside>
+
+    <main class="main">
+      <div class="topbar app-topbar">
+        <div class="title">
+          <h2 id="pageTitle">Dashboard</h2>
+        </div>
+        <div class="topbar-actions">
+          <button id="refreshBtn" class="btn with-icon" type="button" data-icon="refresh">Refresh</button>
+        </div>
+      </div>
+      <nav id="appBreadcrumbs" class="app-breadcrumbs" aria-label="Breadcrumb"></nav>
+
+      <section id="view-dashboard-2">
+        <div class="kpis">
+          <article class="kpi" data-kpi-type="total">
+            <div class="k-label" id="k-total-label">Total Violations</div>
+            <div class="k-value" id="k-total">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_helmet">
+            <div class="k-label">No Helmet</div>
+            <div class="k-value" id="k-helmet" style="color:#fecaca;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_vest">
+            <div class="k-label">No Vest</div>
+            <div class="k-value" id="k-vest" style="color:#fde68a;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_glasses">
+            <div class="k-label">No Glasses</div>
+            <div class="k-value" id="k-glasses" style="color:#bbf7d0;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="no_mask">
+            <div class="k-label">No Mask</div>
+            <div class="k-value" id="k-mask" style="color:#c7d2fe;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="vehicle_detected">
+            <div class="k-label">Vehicle detected</div>
+            <div class="k-value" id="k-vehicle" style="color:#a7f3d0;">0</div>
+          </article>
+          <article class="kpi" data-kpi-type="person_detected">
+            <div class="k-label">Person in area</div>
+            <div class="k-value" id="k-person" style="color:#e9d5ff;">0</div>
+          </article>
+        </div>
+        <div class="section violation-table-section">
+          <div class="section-head violation-table-head">
+            <div>
+              <h3>Violations</h3>
+            </div>
+            <button type="button" class="btn btn-primary violation-filter-toggle with-icon" id="violationFilterToggleBtn"
+              data-icon="filter" aria-expanded="false" aria-controls="violationFilterPanel">
+              Apply filter <span class="chevron" aria-hidden="true">▼</span>
+            </button>
+          </div>
+          <div class="violation-filter-panel is-collapsed" id="violationFilterPanel" role="search"
+            aria-label="Violation dashboard filter">
+            <div class="filter-mode-row">
+              <label class="filter-mode-option">
+                <input type="radio" name="filterMode" id="filterModeCustom" value="custom" checked>
+                Custom filter
+              </label>
+              <label class="filter-mode-option">
+                <input type="radio" name="filterMode" id="filterModeSaved" value="saved">
+                Saved label
+              </label>
+            </div>
+            <div class="saved-filter-pick" id="savedFilterPick">
+              <div class="saved-filter-pick-row">
+                <div class="saved-filter-pick-control">
+                  <label for="savedFilterSelect">Choose a saved filter</label>
+                  <select id="savedFilterSelect">
+                    <option value="">— Select a saved label —</option>
+                  </select>
+                </div>
+                <div class="saved-filter-preview" id="savedFilterPreview" aria-live="polite">
+                  <p class="saved-filter-preview-empty">Select a saved label to preview filters.</p>
+                </div>
+              </div>
+            </div>
+            <div class="custom-filter-fields" id="customFilterFields">
+              <div class="violation-filter-panel-title">Violation type</div>
+              <div class="filter-scope-grid">
+                <div class="filter-field-row">
+                  <label for="violationTypeFilter">Type</label>
+                  <select id="violationTypeFilter" title="Filter table, KPIs, and graph by violation type">
+                    <option value="all" selected>All violation types</option>
+                    <option value="no_helmet">No Helmet</option>
+                    <option value="no_vest">No Vest</option>
+                    <option value="no_glasses">No Glasses</option>
+                    <option value="no_mask">No Mask</option>
+                    <option value="vehicle_detected">Vehicle detected</option>
+                    <option value="person_detected">Person in restricted area</option>
+                  </select>
+                </div>
+              </div>
+              <div class="violation-filter-panel-title">Scope</div>
+              <div class="dashboard-scope-wrap">
+                <div class="scope-toolbar">
+                  <div class="scope-search">
+                    <span class="scope-search-icon">⌕</span>
+                    <input type="text" id="dashboardScopeSearch" placeholder="Search locations, zones, cameras…" autocomplete="off" spellcheck="false">
+                  </div>
+                  <div class="scope-toolbar-btns">
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeExpandAll">Expand all</button>
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeCollapseAll">Collapse all</button>
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeSelectAll">Select all</button>
+                    <button type="button" class="scope-tool-btn" id="dashboardScopeClear">Clear</button>
+                  </div>
+                </div>
+                <div class="scope-box scope-tree" id="dashboardScopeTree">
+                  <div class="empty">Loading scope…</div>
+                </div>
+                <p class="scope-count" id="dashboardScopeCount">No scope filter</p>
+              </div>
+              <div class="violation-filter-panel-title">Quick range</div>
+              <div class="filter-quick-range" id="filterQuickRange" role="group" aria-label="Quick date range">
+                <button type="button" class="quick-range-chip" data-range="today">Today</button>
+                <button type="button" class="quick-range-chip" data-range="yesterday">Yesterday</button>
+                <button type="button" class="quick-range-chip" data-range="last7">Last 7 days</button>
+                <button type="button" class="quick-range-chip" data-range="last30">Last 30 days</button>
+                <button type="button" class="quick-range-chip" data-range="all">All time</button>
+              </div>
+              <div class="violation-filter-panel-title">Date &amp; time range</div>
+              <div class="violation-filter-grid">
+                <div class="filter-field-group">
+                  <span class="filter-group-label">Start</span>
+                  <div class="filter-field-row">
+                    <label for="violationDateFrom">Date</label>
+                    <input type="date" id="violationDateFrom" title="Start date">
+                  </div>
+                  <div class="filter-field-row">
+                    <label for="violationTimeFrom">Time</label>
+                    <input type="time" id="violationTimeFrom" title="Start time (optional)">
+                  </div>
+                </div>
+                <div class="filter-range-sep" aria-hidden="true">→</div>
+                <div class="filter-field-group">
+                  <span class="filter-group-label">End</span>
+                  <div class="filter-field-row">
+                    <label for="violationDateTo">Date</label>
+                    <input type="date" id="violationDateTo" title="End date">
+                  </div>
+                  <div class="filter-field-row">
+                    <label for="violationTimeTo">Time</label>
+                    <input type="time" id="violationTimeTo" title="End time (optional)">
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="violation-filter-actions">
+              <button type="button" class="btn btn-primary with-icon" id="violationFilterApplyBtn" data-icon="check">Apply filter</button>
+              <button type="button" class="btn btn-secondary with-icon" id="violationDateAllBtn" data-icon="clear">Clear</button>
+              <button type="button" class="btn btn-secondary with-icon" id="violationFilterSaveBtn" data-icon="bookmark">Save as label…</button>
+              <button type="button" class="btn btn-secondary with-icon" id="violationFilterDeleteSavedBtn" data-icon="trash" hidden>Delete saved label</button>
+              <button type="button" class="btn btn-danger with-icon" id="violationDeleteFilteredBtn" data-icon="trash">Delete filtered</button>
+            </div>
+          </div>
+          <p id="violationDateHint" class="violation-filter-status" hidden></p>
+          <div id="violationTableWrap">
+            <div class="empty">Loading violations...</div>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <div class="chart-head">
+            <h3>Violation Trend</h3>
+            <div>
+              <label class="chart-type-label" for="chartTypeSelect">Graph type</label>
+              <select id="chartTypeSelect" title="Choose chart style">
+                <option value="bar" selected>Bar chart</option>
+                <option value="line">Line chart</option>
+                <option value="line-pct">Line (% of day)</option>
+                <option value="combined">Bar + line %</option>
+              </select>
+            </div>
+          </div>
+          <canvas id="violationChart"></canvas>
+          <div id="chartStatus" class="empty hidden" style="padding-top:0.7rem;"></div>
+        </div>
+      </section>
+
+      <section id="view-violation-lookup" class="hidden">
+        <div class="section">
+          <h3>Violation lookup</h3>
+          <div class="violation-lookup-search">
+            <div>
+              <label for="violationIdSearchInput">Violation ID</label>
+              <input type="text" id="violationIdSearchInput" placeholder="VID001" autocomplete="off" spellcheck="false">
+            </div>
+            <button type="button" class="btn btn-primary with-icon" id="violationIdSearchBtn" data-icon="search">Search</button>
+          </div>
+          <p id="violationLookupStatus" class="violation-filter-status" hidden></p>
+          <div id="violationLookupDetail"></div>
+        </div>
+      </section>
+
+      <section id="view-all-cameras" class="hidden">
+        <div class="section">
+          <h3>Live Cameras</h3>
+          <div id="liveCameraGrid" class="grid">
+            <div class="empty">Loading cameras...</div>
+          </div>
+        </div>
+        <div class="section">
+          <h3>Cameras</h3>
+          <div id="cameraTableWrap">
+            <div class="empty">Loading camera list...</div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-camera-detail" class="hidden">
+        <div class="section">
+          <div class="camera-detail-head">
+            <h3 id="cameraDetailTitle">Camera Detail</h3>
+            <button type="button" id="clearCameraDetailBtn" class="btn-clear-detail hidden" title="Hide all snapshots on this page only">Clear all snapshots</button>
+          </div>
+          <div id="cameraViolationsWrap" class="empty">Loading violations...</div>
+        </div>
+        <div class="section">
+          <h3>Snapshots (date + time + violation)</h3>
+          <div id="cameraSnapshots" class="snapshots">
+            <div class="empty">No snapshots for this camera yet.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="violationMediaModal" class="violation-media-modal hidden" aria-hidden="true">
+    <div class="violation-media-backdrop" data-close-violation-media></div>
+    <div class="violation-media-dialog" role="dialog" aria-modal="true" aria-labelledby="violationMediaTitle">
+      <div class="violation-media-head">
+        <h4 id="violationMediaTitle">Violation media</h4>
+        <button type="button" class="violation-media-close" id="violationMediaCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div id="violationMediaBody" class="violation-media-body"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="/common.js"></script>
+  <script>
+    const API = "";
+    let cameras = [];
+    let allRegisteredCameras = [];
+    let allViolations = [];
+    let violationsByCameraId = null;
+    let activeLocationNames = [];
+    let canDeleteViolations = false;
+    let canHideViolations = false;
+    let violations = [];
+    let currentCameraId = "";
+    let lookupViolationId = "";
+    let activeView = "dashboard-2";
+    (function initPpeActiveViewFromUrl() {
+      const view = new URLSearchParams(window.location.search).get("view");
+      if (view === "all-cameras" || view === "violation-lookup" || view === "camera-detail") {
+        activeView = view === "camera-detail" ? "camera-detail" : view;
+        window.__ppeActiveView = activeView;
+      } else {
+        window.__ppeActiveView = "dashboard-2";
+      }
+    })();
+    let dataRefreshInFlight = false;
+    let violationChart = null;
+    let areaRuleTypes = [];
+    const VIOLATION_PAGE_SIZE = 10;
+    let violationTablePage = 1;
+    let violationLookupPage = 1;
+    let cameraDetailViolationPage = 1;
+    let cameraDetailViolations = [];
+    let cameraDetailRenderedFor = "";
+    let lookupDetailViolation = null;
+    let lookupRelatedViolations = [];
+    let lookupReturnContext = null;
+    let savedDashboardFilters = [];
+    let applyingSavedFilter = false;
+    const VIOLATION_TYPE_META = {
+      no_helmet: { label: "No Helmet", kpiId: "k-helmet", bar: "rgba(239,68,68,0.58)", line: "#fecaca", fill: "rgba(254,202,202,0.3)" },
+      no_vest: { label: "No Vest", kpiId: "k-vest", bar: "rgba(245,158,11,0.56)", line: "#fde68a", fill: "rgba(253,230,138,0.3)" },
+      no_glasses: { label: "No Glasses", kpiId: "k-glasses", bar: "rgba(34,197,94,0.56)", line: "#bbf7d0", fill: "rgba(187,247,208,0.3)" },
+      no_mask: { label: "No Mask", kpiId: "k-mask", bar: "rgba(99,102,241,0.56)", line: "#c7d2fe", fill: "rgba(199,210,254,0.3)" },
+      vehicle_detected: { label: "Vehicle detected", kpiId: "k-vehicle", bar: "rgba(16,185,129,0.56)", line: "#a7f3d0", fill: "rgba(167,243,208,0.28)" },
+      person_detected: { label: "Person in restricted area", kpiId: "k-person", bar: "rgba(168,85,247,0.56)", line: "#e9d5ff", fill: "rgba(233,213,255,0.25)" },
+    };
+
+    function isVehicleDetectedViolation(v) {
+      const summary = String((v && v.violation_summary) || "").toLowerCase();
+      return summary.includes("vehicle detected");
+    }
+
+    function getSelectedViolationType() {
+      const sel = document.getElementById("violationTypeFilter");
+      return sel ? sel.value : "all";
+    }
+
+    function violationMatchesType(v, type) {
+      if (!type || type === "all") return true;
+      if (type === "person_detected") return !!v.person_detected;
+      if (type === "vehicle_detected") return isVehicleDetectedViolation(v);
+      return !!v[type];
+    }
+
+    function getActiveViolationTypesForChart() {
+      const selected = getSelectedViolationType();
+      if (selected !== "all") return [selected];
+      return ["no_helmet", "no_vest", "no_glasses", "no_mask", "vehicle_detected", "person_detected"];
+    }
+
+    function getViolationTypeFilterLabel(type) {
+      if (!type || type === "all") return "All violation types";
+      return (VIOLATION_TYPE_META[type] && VIOLATION_TYPE_META[type].label) || type;
+    }
+
+    function violationDateKey(v) {
+      const raw = String(v && v.datetime ? v.datetime : "").trim();
+      if (!raw) return "";
+      if (raw.includes("T")) return raw.split("T")[0];
+      const part = raw.split(" ")[0];
+      if (/^\d{4}-\d{2}-\d{2}$/.test(part)) return part;
+      const m = part.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m) {
+        return `${m[3]}-${String(m[2]).padStart(2, "0")}-${String(m[1]).padStart(2, "0")}`;
+      }
+      return part;
+    }
+
+    function violationDateTimeKey(v) {
+      const raw = String(v && v.datetime ? v.datetime : "").trim().replace("T", " ");
+      if (!raw) return "";
+      if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(raw)) return raw + ":00";
+      return raw;
+    }
+
+    function violationLocationZoneName(v) {
+      const cid = (v && v.camera_id || "").trim();
+      if (!cid) return "";
+      const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
+      return cam ? (cam.zone_name || "").trim() : "";
+    }
+
+    function violationDetectionAreaName(v) {
+      return (v && v.zone_name || "").trim();
+    }
+
+    /** Location zone from camera assignment (Location & Area Setup) only. */
+    function violationZoneName(v) {
+      return violationLocationZoneName(v);
+    }
+
+    function normalizeScopeCriteria(criteria) {
+      const c = criteria || {};
+      return {
+        locations: Array.isArray(c.locations)
+          ? c.locations.map(s => String(s).trim()).filter(Boolean)
+          : ((c.location || "").trim() ? [(c.location || "").trim()] : []),
+        zones: Array.isArray(c.zones)
+          ? c.zones.map(s => String(s).trim()).filter(Boolean)
+          : ((c.zone || "").trim() ? [(c.zone || "").trim()] : []),
+        camera_ids: Array.isArray(c.camera_ids)
+          ? c.camera_ids.map(s => String(s).trim()).filter(Boolean)
+          : ((c.camera_id || "").trim() ? [(c.camera_id || "").trim()] : []),
+      };
+    }
+
+    function getDashboardScopeSelectionFromTree() {
+      const locations = [];
+      const zones = [];
+      const camera_ids = [];
+      document.querySelectorAll("#dashboardScopeTree .filter-scope-check:checked").forEach(cb => {
+        const type = cb.getAttribute("data-scope-type") || "";
+        const val = (cb.value || "").trim();
+        if (!val) return;
+        if (type === "location") locations.push(val);
+        else if (type === "zone") zones.push(val);
+        else if (type === "camera") camera_ids.push(val);
+      });
+      return { locations, zones, camera_ids };
+    }
+
+    function buildDashboardScopeTreeData() {
+      const locMap = new Map();
+      activeLocationNames.forEach(name => {
+        const n = (name || "").trim();
+        if (n) locMap.set(n, { name: n, zones: new Map() });
+      });
+      allRegisteredCameras.forEach(cam => {
+        const locName = (cam.location_name || "").trim();
+        if (!locName || !activeLocationNameSet().has(locName.toLowerCase())) return;
+        if (!locMap.has(locName)) locMap.set(locName, { name: locName, zones: new Map() });
+        const loc = locMap.get(locName);
+        const zn = (cam.zone_name || "").trim() || "(no zone)";
+        if (!loc.zones.has(zn)) loc.zones.set(zn, { name: zn, cameras: [] });
+        loc.zones.get(zn).cameras.push(cam);
+      });
+      return locMap;
+    }
+
+    function dashboardScopeCheckbox(cls, value, dataAttrs) {
+      const attrs = Object.entries(dataAttrs || {})
+        .map(([k, v]) => `data-${k}="${esc(v)}"`)
+        .join(" ");
+      return `<input type="checkbox" class="${cls}" value="${esc(value)}" ${attrs}>`;
+    }
+
+    function renderDashboardScopeTreeHtml() {
+      const tree = buildDashboardScopeTreeData();
+      if (!tree.size) {
+        return '<div class="empty">No locations, zones, or cameras available.</div>';
+      }
+      const locations = [...tree.values()].sort((a, b) => a.name.localeCompare(b.name));
+      let html = "";
+      locations.forEach(loc => {
+        const zones = [...loc.zones.values()].sort((a, b) => a.name.localeCompare(b.name));
+        let zonesHtml = "";
+        zones.forEach(zone => {
+          let camsHtml = "";
+          const cams = zone.cameras.slice().sort((a, b) => (a.name || a.id || "").localeCompare(b.name || b.id || ""));
+          cams.forEach(cam => {
+            const cid = (cam.id || "").trim();
+            const camSearch = `${cam.name || ""} ${cid}`.toLowerCase();
+            camsHtml += `<div class="tree-node node-camera" data-search="${esc(camSearch)}">
+              <div class="tree-row">
+                <span class="tree-toggle leaf">▾</span>
+                <label class="tree-label">${dashboardScopeCheckbox("filter-scope-check", cid, { "scope-type": "camera", location: loc.name, zone: zone.name })}
+                  <span>${esc(cam.name || cid)} <span class="muted">(${esc(cid)})</span></span>
+                </label>
+              </div>
+            </div>`;
+          });
+          const hasCams = cams.length > 0;
+          const zoneSearch = (zone.name || "").toLowerCase();
+          zonesHtml += `<div class="tree-node node-zone" data-search="${esc(zoneSearch)}">
+            <div class="tree-row">
+              <button type="button" class="tree-toggle${hasCams ? " collapsed" : " leaf"}">▾</button>
+              <label class="tree-label">${dashboardScopeCheckbox("filter-scope-check", zone.name, { "scope-type": "zone", location: loc.name, zone: zone.name })}
+                <span>${esc(zone.name)}</span>
+              </label>
+              ${hasCams ? '<span class="tree-count"></span>' : ""}
+            </div>
+            ${hasCams ? `<div class="tree-children collapsed">${camsHtml}</div>` : ""}
+          </div>`;
+        });
+        const hasZones = zones.length > 0;
+        const locSearch = loc.name.toLowerCase();
+        html += `<div class="tree-node node-location" data-search="${esc(locSearch)}">
+          <div class="tree-row">
+            <button type="button" class="tree-toggle${hasZones ? " collapsed" : " leaf"}">▾</button>
+            <label class="tree-label">${dashboardScopeCheckbox("filter-scope-check", loc.name, { "scope-type": "location", location: loc.name })}
+              <span>${esc(loc.name)}</span>
+            </label>
+            ${hasZones ? '<span class="tree-count"></span>' : ""}
+          </div>
+          ${hasZones ? `<div class="tree-children collapsed">${zonesHtml}</div>` : ""}
+        </div>`;
+      });
+      return html;
+    }
+
+    function updateDashboardScopeCounts() {
+      document.querySelectorAll("#dashboardScopeTree .tree-node").forEach(node => {
+        const badge = node.querySelector(":scope > .tree-row > .tree-count");
+        if (!badge) return;
+        const total = node.querySelectorAll(".filter-scope-check").length;
+        const sel = node.querySelectorAll(".filter-scope-check:checked").length;
+        badge.textContent = sel ? `${sel}/${total}` : `${total}`;
+        badge.classList.toggle("has-sel", sel > 0);
+      });
+      const el = document.getElementById("dashboardScopeCount");
+      if (!el) return;
+      const sel = getDashboardScopeSelectionFromTree();
+      const parts = [];
+      if (sel.locations.length) parts.push(`${sel.locations.length} location${sel.locations.length === 1 ? "" : "s"}`);
+      if (sel.zones.length) parts.push(`${sel.zones.length} zone${sel.zones.length === 1 ? "" : "s"}`);
+      if (sel.camera_ids.length) parts.push(`${sel.camera_ids.length} camera${sel.camera_ids.length === 1 ? "" : "s"}`);
+      el.innerHTML = parts.length
+        ? `<strong>${parts.join(" · ")}</strong> selected`
+        : "No scope filter";
+    }
+
+    function refreshDashboardScopeVisualStates() {
+      updateDashboardScopeCounts();
+    }
+
+    function cascadeDashboardScopeCheck(changed) {
+      const type = changed.getAttribute("data-scope-type") || "";
+      const checked = changed.checked;
+      const loc = changed.getAttribute("data-location") || "";
+      const zone = changed.getAttribute("data-zone") || "";
+      const reals = [...document.querySelectorAll("#dashboardScopeTree .filter-scope-check")];
+      if (type === "location") {
+        reals.forEach(cb => {
+          if (cb.getAttribute("data-location") === loc && cb !== changed) cb.checked = checked;
+        });
+      } else if (type === "zone") {
+        reals.forEach(cb => {
+          if (cb.getAttribute("data-zone") === zone && cb.getAttribute("data-scope-type") === "camera") {
+            cb.checked = checked;
+          }
+        });
+      }
+      refreshDashboardScopeVisualStates();
+    }
+
+    function setDashboardScopeCollapsed(collapsed) {
+      document.querySelectorAll("#dashboardScopeTree .tree-children").forEach(c => {
+        c.classList.toggle("collapsed", collapsed);
+      });
+      document.querySelectorAll("#dashboardScopeTree .tree-toggle:not(.leaf)").forEach(t => {
+        t.classList.toggle("collapsed", collapsed);
+      });
+    }
+
+    function expandDashboardSelectedBranches() {
+      document.querySelectorAll("#dashboardScopeTree .filter-scope-check:checked").forEach(cb => {
+        let node = cb.closest(".tree-node");
+        while (node) {
+          const children = node.querySelector(":scope > .tree-children");
+          const toggle = node.querySelector(":scope > .tree-row > .tree-toggle");
+          if (children) children.classList.remove("collapsed");
+          if (toggle) toggle.classList.remove("collapsed");
+          node = node.parentElement ? node.parentElement.closest(".tree-node") : null;
+        }
+      });
+    }
+
+    function filterDashboardScopeTree(query) {
+      const q = (query || "").trim().toLowerCase();
+      const box = document.getElementById("dashboardScopeTree");
+      if (!box) return;
+      const locations = box.querySelectorAll(":scope > .tree-node.node-location");
+      locations.forEach(locNode => {
+        if (!q) {
+          box.querySelectorAll(".tree-node").forEach(n => n.classList.remove("is-hidden"));
+          return;
+        }
+        const locMatch = (locNode.getAttribute("data-search") || "").includes(q);
+        let anyZoneVisible = false;
+        locNode.querySelectorAll(":scope > .tree-children > .tree-node.node-zone").forEach(zoneNode => {
+          const zoneMatch = (zoneNode.getAttribute("data-search") || "").includes(q);
+          let anyCamVisible = false;
+          zoneNode.querySelectorAll(".tree-node.node-camera").forEach(camNode => {
+            const camMatch = (camNode.getAttribute("data-search") || "").includes(q);
+            const show = camMatch || zoneMatch || locMatch;
+            camNode.classList.toggle("is-hidden", !show);
+            if (show) anyCamVisible = true;
+          });
+          const showZone = zoneMatch || locMatch || anyCamVisible;
+          zoneNode.classList.toggle("is-hidden", !showZone);
+          if (showZone) anyZoneVisible = true;
+        });
+        locNode.classList.toggle("is-hidden", !(locMatch || anyZoneVisible));
+      });
+      if (q) setDashboardScopeCollapsed(false);
+    }
+
+    function applyDashboardScopeSelectionToTree(selection) {
+      const sel = normalizeScopeCriteria(selection);
+      const locSet = new Set(sel.locations);
+      const zoneSet = new Set(sel.zones);
+      const camSet = new Set(sel.camera_ids);
+      document.querySelectorAll("#dashboardScopeTree .filter-scope-check").forEach(cb => {
+        const type = cb.getAttribute("data-scope-type") || "";
+        const val = (cb.value || "").trim();
+        if (type === "location") cb.checked = locSet.has(val);
+        else if (type === "zone") cb.checked = zoneSet.has(val);
+        else if (type === "camera") cb.checked = camSet.has(val);
+      });
+      refreshDashboardScopeVisualStates();
+      expandDashboardSelectedBranches();
+    }
+
+    function bindDashboardScopeTreeEvents() {
+      const box = document.getElementById("dashboardScopeTree");
+      if (!box || box.dataset.treeBound === "1") return;
+      box.dataset.treeBound = "1";
+      box.addEventListener("click", e => {
+        const toggle = e.target.closest(".tree-toggle");
+        if (!toggle || toggle.classList.contains("leaf")) return;
+        const node = toggle.closest(".tree-node");
+        const children = node ? node.querySelector(":scope > .tree-children") : null;
+        if (children) {
+          const collapsed = children.classList.toggle("collapsed");
+          toggle.classList.toggle("collapsed", collapsed);
+        }
+      });
+      box.addEventListener("change", e => {
+        if (e.target.classList.contains("filter-scope-check")) {
+          cascadeDashboardScopeCheck(e.target);
+        }
+      });
+    }
+
+    function bindDashboardScopeToolbarEvents() {
+      const search = document.getElementById("dashboardScopeSearch");
+      if (search && search.dataset.bound !== "1") {
+        search.dataset.bound = "1";
+        search.addEventListener("input", () => filterDashboardScopeTree(search.value));
+      }
+      const bind = (id, fn) => {
+        const el = document.getElementById(id);
+        if (el && el.dataset.bound !== "1") {
+          el.dataset.bound = "1";
+          el.addEventListener("click", fn);
+        }
+      };
+      bind("dashboardScopeExpandAll", () => setDashboardScopeCollapsed(false));
+      bind("dashboardScopeCollapseAll", () => setDashboardScopeCollapsed(true));
+      bind("dashboardScopeSelectAll", () => {
+        document.querySelectorAll("#dashboardScopeTree .tree-node:not(.is-hidden) .filter-scope-check").forEach(cb => {
+          cb.checked = true;
+        });
+        refreshDashboardScopeVisualStates();
+      });
+      bind("dashboardScopeClear", () => {
+        document.querySelectorAll("#dashboardScopeTree .filter-scope-check").forEach(cb => { cb.checked = false; });
+        refreshDashboardScopeVisualStates();
+      });
+    }
+
+    function populateDashboardScopeTree(preserveSelection) {
+      const box = document.getElementById("dashboardScopeTree");
+      if (!box) return;
+      const prev = preserveSelection ? getDashboardScopeSelectionFromTree() : null;
+      const searchEl = document.getElementById("dashboardScopeSearch");
+      if (searchEl && !preserveSelection) searchEl.value = "";
+      box.innerHTML = renderDashboardScopeTreeHtml();
+      bindDashboardScopeTreeEvents();
+      bindDashboardScopeToolbarEvents();
+      if (prev) applyDashboardScopeSelectionToTree(prev);
+      else refreshDashboardScopeVisualStates();
+      if (searchEl && searchEl.value) filterDashboardScopeTree(searchEl.value);
+    }
+
+    function getDashboardFilterCriteria() {
+      const scope = getDashboardScopeSelectionFromTree();
+      return {
+        violation_type: getSelectedViolationType(),
+        date_from: document.getElementById("violationDateFrom")?.value || "",
+        date_to: document.getElementById("violationDateTo")?.value || "",
+        time_from: document.getElementById("violationTimeFrom")?.value || "",
+        time_to: document.getElementById("violationTimeTo")?.value || "",
+        locations: scope.locations,
+        zones: scope.zones,
+        camera_ids: scope.camera_ids,
+        location: scope.locations[0] || "",
+        camera_id: scope.camera_ids[0] || "",
+        zone: scope.zones[0] || "",
+      };
+    }
+
+    function applyDashboardFilterCriteria(criteria) {
+      if (!criteria) return;
+      const typeSel = document.getElementById("violationTypeFilter");
+      if (typeSel) typeSel.value = criteria.violation_type || "all";
+      const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || "";
+      };
+      setVal("violationDateFrom", criteria.date_from);
+      setVal("violationDateTo", criteria.date_to);
+      setVal("violationTimeFrom", criteria.time_from);
+      setVal("violationTimeTo", criteria.time_to);
+      applyDashboardScopeSelectionToTree(normalizeScopeCriteria(criteria));
+    }
+
+    function dashboardDateFilterActive(criteria) {
+      const c = criteria || getDashboardFilterCriteria();
+      return Boolean(c.date_from || c.date_to || c.time_from || c.time_to);
+    }
+
+    function violationFilterActive() {
+      const c = getDashboardFilterCriteria();
+      const scope = normalizeScopeCriteria(c);
+      const hasScope = scope.locations.length || scope.zones.length || scope.camera_ids.length;
+      return dashboardDateFilterActive(c)
+        || hasScope
+        || (c.violation_type && c.violation_type !== "all");
+    }
+
+    function buildFilterRangeBounds(criteria) {
+      const c = criteria || getDashboardFilterCriteria();
+      const fromDate = c.date_from || "";
+      const toDate = c.date_to || "";
+      const timeFrom = c.time_from || "";
+      const timeTo = c.time_to || "";
+      if (!fromDate && !toDate && !timeFrom && !timeTo) {
+        return { start: null, end: null };
+      }
+      const startDate = fromDate || toDate;
+      const endDate = toDate || fromDate || startDate;
+      const startTime = timeFrom || "00:00";
+      const endTime = timeTo || "23:59";
+      const start = `${startDate} ${startTime.length === 5 ? startTime + ":00" : startTime}`;
+      const end = `${endDate} ${endTime.length === 5 ? endTime + ":59" : endTime}`;
+      return { start, end };
+    }
+
+    function setAllViolations(list) {
+      allViolations = Array.isArray(list) ? list : [];
+      violationsByCameraId = null;
+    }
+
+    function ensureViolationsByCameraIndex() {
+      if (violationsByCameraId) return violationsByCameraId;
+      const map = new Map();
+      const legacy = [];
+      for (const v of allViolations) {
+        const cid = (v.camera_id || "").trim();
+        if (cid) {
+          let bucket = map.get(cid);
+          if (!bucket) {
+            bucket = [];
+            map.set(cid, bucket);
+          }
+          bucket.push(v);
+        } else {
+          legacy.push(v);
+        }
+      }
+      map.set("__legacy__", legacy);
+      violationsByCameraId = map;
+      return map;
+    }
+
+    function activeLocationNameSet() {
+      return new Set(activeLocationNames.map(n => n.toLowerCase()));
+    }
+
+    function registeredCameraIdSet() {
+      const ids = new Set();
+      allRegisteredCameras.forEach(c => {
+        const id = (c.id || "").trim();
+        if (id) ids.add(id);
+      });
+      return ids;
+    }
+
+    function violationBelongsToActiveScope(v) {
+      const cid = (v.camera_id || "").trim();
+      if (cid) return registeredCameraIdSet().has(cid);
+      const loc = (v.location || "").trim();
+      if (!loc) return false;
+      return activeLocationNameSet().has(loc.toLowerCase());
+    }
+
+    function activeScopeViolations() {
+      return allViolations.filter(violationBelongsToActiveScope);
+    }
+
+    function renderSavedFilterOptions() {
+      const sel = document.getElementById("savedFilterSelect");
+      if (!sel) return;
+      const prev = sel.value;
+      const opts = ['<option value="">— Select a saved label —</option>']
+        .concat(savedDashboardFilters.map((f, index) => {
+          const id = (f.id || "").trim();
+          const label = (f.label || id).trim();
+          return `<option value="${esc(id)}" data-filter-index="${index}">${esc(label)}</option>`;
+        }));
+      sel.innerHTML = opts.join("");
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+      updateSavedFilterDeleteBtn();
+      updateSavedFilterPreview();
+    }
+
+    async function loadSavedDashboardFilters() {
+      try {
+        const res = await fetch(API + "/api/saved-filters", { credentials: "same-origin" });
+        if (!res.ok) return;
+        const data = await res.json();
+        savedDashboardFilters = Array.isArray(data.filters) ? data.filters : [];
+        renderSavedFilterOptions();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function getSavedFilterById(id) {
+      const fid = (id || "").trim();
+      if (!fid) return null;
+      return savedDashboardFilters.find(f => (f.id || "").trim() === fid) || null;
+    }
+
+    function getSelectedSavedFilter() {
+      const sel = document.getElementById("savedFilterSelect");
+      if (!sel || sel.selectedIndex < 0) return null;
+      const opt = sel.options[sel.selectedIndex];
+      if (!opt || !opt.value) return null;
+      const byId = getSavedFilterById(opt.value);
+      if (byId) return byId;
+      const idx = parseInt(opt.getAttribute("data-filter-index") || "", 10);
+      if (Number.isFinite(idx) && savedDashboardFilters[idx]) return savedDashboardFilters[idx];
+      const label = (opt.textContent || "").trim();
+      return savedDashboardFilters.find(f => (f.label || "").trim() === label) || null;
+    }
+
+    function renderSavedFilterPreview(item) {
+      const el = document.getElementById("savedFilterPreview");
+      if (!el) return;
+      if (!savedDashboardFilters.length) {
+        el.innerHTML = '<p class="saved-filter-preview-empty">No saved filters for this account yet. Use Custom filter, then Save as label…</p>';
+        return;
+      }
+      if (!item || !item.criteria) {
+        el.innerHTML = '<p class="saved-filter-preview-empty">Select a saved label to preview filters.</p>';
+        return;
+      }
+      const title = (item.label || "").trim() || "Saved filter";
+      el.innerHTML = `
+        <div class="saved-filter-preview-title">${esc(title)}</div>
+        <div class="saved-filter-preview-body">${formatFilterCriteriaHtml(item.criteria)}</div>
+      `;
+    }
+
+    function updateSavedFilterPreview() {
+      renderSavedFilterPreview(getSelectedSavedFilter());
+    }
+
+    function updateSavedFilterDeleteBtn() {
+      const btn = document.getElementById("violationFilterDeleteSavedBtn");
+      const item = getSelectedSavedFilter();
+      if (!btn) return;
+      const isSavedMode = document.getElementById("filterModeSaved")?.checked;
+      btn.hidden = !(isSavedMode && item);
+    }
+
+    function setFilterMode(mode) {
+      const isSaved = mode === "saved";
+      const pick = document.getElementById("savedFilterPick");
+      const custom = document.getElementById("customFilterFields");
+      if (pick) pick.classList.toggle("is-visible", isSaved);
+      if (custom) custom.classList.toggle("is-hidden", isSaved);
+      updateSavedFilterDeleteBtn();
+      if (isSaved) updateSavedFilterPreview();
+    }
+
+    function clearDashboardFilters() {
+      applyDashboardFilterCriteria({
+        violation_type: "all",
+        date_from: "",
+        date_to: "",
+        time_from: "",
+        time_to: "",
+        locations: [],
+        zones: [],
+        camera_ids: [],
+      });
+      const savedSel = document.getElementById("savedFilterSelect");
+      if (savedSel) savedSel.value = "";
+      const customRadio = document.getElementById("filterModeCustom");
+      if (customRadio) customRadio.checked = true;
+      setFilterMode("custom");
+    }
+
+    async function saveCurrentDashboardFilter() {
+      const label = prompt("Name this saved filter (e.g. Main Gate – No Helmet – Last week):");
+      if (label == null) return;
+      const trimmed = String(label).trim();
+      if (!trimmed) {
+        alert("Label cannot be empty.");
+        return;
+      }
+      const criteria = getDashboardFilterCriteria();
+      try {
+        const res = await fetch(API + "/api/saved-filters", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label: trimmed, criteria }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || "Could not save filter.");
+          return;
+        }
+        await loadSavedDashboardFilters();
+        const savedRadio = document.getElementById("filterModeSaved");
+        if (savedRadio) savedRadio.checked = true;
+        setFilterMode("saved");
+        const sel = document.getElementById("savedFilterSelect");
+        if (sel && data.filter && data.filter.id) {
+          sel.value = data.filter.id;
+          updateSavedFilterPreview();
+        }
+        updateSavedFilterDeleteBtn();
+      } catch (e) {
+        console.error(e);
+        alert("Could not save filter.");
+      }
+    }
+
+    async function deleteSelectedSavedFilter() {
+      const sel = document.getElementById("savedFilterSelect");
+      const item = getSelectedSavedFilter();
+      if (!item) return;
+      const fid = (item.id || "").trim();
+      const name = item.label || "this filter";
+      if (!confirm(`Delete saved filter "${name}"?`)) return;
+      try {
+        const res = await fetch(API + "/api/saved-filters/" + encodeURIComponent(fid), {
+          method: "DELETE",
+          credentials: "same-origin",
+        });
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || "Could not delete saved filter.");
+          return;
+        }
+        if (sel) sel.value = "";
+        await loadSavedDashboardFilters();
+        updateSavedFilterDeleteBtn();
+      } catch (e) {
+        console.error(e);
+        alert("Could not delete saved filter.");
+      }
+    }
+
+    function applySelectedSavedFilter() {
+      const item = getSelectedSavedFilter();
+      if (!item || !item.criteria) return;
+      applyingSavedFilter = true;
+      applyDashboardFilterCriteria(item.criteria);
+      applyingSavedFilter = false;
+      applyViolationDateFilter(false);
+      updateSavedFilterDeleteBtn();
+      renderSavedFilterPreview(item);
+    }
+
+    function describeFilterCriteria(criteria) {
+      const c = criteria || {};
+      const scope = normalizeScopeCriteria(c);
+      const rows = [];
+      const vtype = c.violation_type || "all";
+      rows.push({
+        label: "Violation type",
+        value: getViolationTypeFilterLabel(vtype),
+      });
+      rows.push({
+        label: "Locations",
+        value: scope.locations.length ? scope.locations.join(", ") : "All locations",
+      });
+      rows.push({
+        label: "Zones",
+        value: scope.zones.length ? scope.zones.join(", ") : "All zones",
+      });
+      if (scope.camera_ids.length) {
+        const labels = scope.camera_ids.map(cid => {
+          const cam = allRegisteredCameras.find(x => (x.id || "").trim() === cid);
+          const name = cam ? (cam.name || "").trim() : "";
+          return name ? `${cid} (${name})` : cid;
+        });
+        rows.push({ label: "Cameras", value: labels.join(", ") });
+      } else {
+        rows.push({ label: "Cameras", value: "All cameras" });
+      }
+      if (dashboardDateFilterActive(c)) {
+        const { start, end } = buildFilterRangeBounds(c);
+        rows.push({
+          label: "Date & time",
+          value: `${start || "…"} → ${end || "…"}`,
+        });
+      } else {
+        rows.push({ label: "Date & time", value: "Any date" });
+      }
+      return rows;
+    }
+
+    function formatFilterCriteriaHtml(criteria) {
+      return describeFilterCriteria(criteria).map(row => `
+        <div class="saved-filter-preview-row">
+          <span class="saved-filter-preview-key">${esc(row.label)}</span>
+          <span class="saved-filter-preview-val">${esc(row.value)}</span>
+        </div>
+      `).join("");
+    }
+
+    function describeActiveDashboardFilter() {
+      return describeFilterCriteria(getDashboardFilterCriteria()).map(row => {
+        const plain = `${row.label}: ${row.value}`;
+        if (row.label === "Violation type" && row.value === "All violation types") return "";
+        if (row.label === "Locations" && row.value === "All locations") return "";
+        if (row.label === "Cameras" && row.value === "All cameras") return "";
+        if (row.label === "Zones" && row.value === "All zones") return "";
+        if (row.label === "Date & time" && row.value === "Any date") return "";
+        if (row.label === "Violation type") return row.value;
+        return `${row.label.toLowerCase()}: ${row.value}`;
+      }).filter(Boolean);
+    }
+
+    function getFilteredViolations() {
+      let list = activeScopeViolations();
+      const criteria = getDashboardFilterCriteria();
+      if (dashboardDateFilterActive(criteria)) {
+        const { start, end } = buildFilterRangeBounds(criteria);
+        list = list.filter(v => {
+          const dt = violationDateTimeKey(v);
+          if (!dt) return false;
+          if (start && dt < start) return false;
+          if (end && dt > end) return false;
+          return true;
+        });
+      }
+      const scope = normalizeScopeCriteria(criteria);
+      const hasScope = scope.locations.length || scope.zones.length || scope.camera_ids.length;
+      if (hasScope) {
+        const locSet = new Set(scope.locations);
+        const zoneSet = new Set(scope.zones);
+        const camSet = new Set(scope.camera_ids);
+        list = list.filter(v => {
+          const loc = (v.location || "").trim();
+          const cid = (v.camera_id || "").trim();
+          const zn = violationZoneName(v);
+          if (camSet.has(cid)) return true;
+          if (locSet.has(loc)) return true;
+          if (zoneSet.has(zn)) return true;
+          if (cid && locSet.size) {
+            const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
+            if (cam && locSet.has((cam.location_name || "").trim())) return true;
+          }
+          return false;
+        });
+      }
+      const typeFilter = criteria.violation_type || "all";
+      if (typeFilter !== "all") {
+        list = list.filter(v => violationMatchesType(v, typeFilter));
+      }
+      return list;
+    }
+
+    function syncViolationDateInputBounds() {
+      const fromInput = document.getElementById("violationDateFrom");
+      const toInput = document.getElementById("violationDateTo");
+      if (!fromInput || !toInput) return;
+      const today = new Date();
+      const past = new Date();
+      past.setFullYear(today.getFullYear() - 2);
+      const minStr = past.toISOString().slice(0, 10);
+      const maxStr = today.toISOString().slice(0, 10);
+      fromInput.min = minStr;
+      fromInput.max = maxStr;
+      toInput.min = minStr;
+      toInput.max = maxStr;
+    }
+
+    function updateViolationDateHint() {
+      const hint = document.getElementById("violationDateHint");
+      if (!hint) return;
+      if (!activeScopeViolations().length) {
+        hint.hidden = false;
+        hint.textContent = "No violations yet.";
+        return;
+      }
+      const parts = describeActiveDashboardFilter();
+      if (!violationFilterActive()) {
+        hint.hidden = true;
+        hint.textContent = "";
+        return;
+      }
+      hint.hidden = false;
+      if (!violations.length) {
+        hint.textContent = parts.length
+          ? `No matches — ${parts.join(" · ")}`
+          : "No violations match the current filter.";
+        return;
+      }
+      hint.textContent = parts.length
+        ? `${violations.length} shown — ${parts.join(" · ")}`
+        : `Showing ${violations.length} violation(s).`;
+    }
+
+    function setViolationFilterPanelOpen(open) {
+      const panel = document.getElementById("violationFilterPanel");
+      const toggle = document.getElementById("violationFilterToggleBtn");
+      if (!panel) return;
+      panel.classList.toggle("is-collapsed", !open);
+      if (toggle) {
+        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      }
+      if (open) syncQuickRangeActiveChip();
+    }
+
+    function applyViolationDateFilter(closePanelAfter) {
+      violations = getFilteredViolations();
+      violationTablePage = 1;
+      renderViolationTable();
+      renderDashboardKpis();
+      buildViolationChart();
+      updateViolationDateHint();
+      syncQuickRangeActiveChip();
+      if (closePanelAfter) setViolationFilterPanelOpen(false);
+    }
+
+    function localDateStr(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, "0");
+      const d = String(date.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    }
+
+    function dateRangeForPreset(range) {
+      const today = new Date();
+      const todayStr = localDateStr(today);
+      if (range === "today") {
+        return { from: todayStr, to: todayStr };
+      }
+      if (range === "yesterday") {
+        const y = new Date(today);
+        y.setDate(y.getDate() - 1);
+        const yStr = localDateStr(y);
+        return { from: yStr, to: yStr };
+      }
+      if (range === "last7") {
+        const start = new Date(today);
+        start.setDate(start.getDate() - 6);
+        return { from: localDateStr(start), to: todayStr };
+      }
+      if (range === "last30") {
+        const start = new Date(today);
+        start.setDate(start.getDate() - 29);
+        return { from: localDateStr(start), to: todayStr };
+      }
+      return { from: "", to: "" };
+    }
+
+    function applyDatePreset(range) {
+      const { from, to } = dateRangeForPreset(range);
+      const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.value = val || "";
+      };
+      setVal("violationDateFrom", from);
+      setVal("violationDateTo", to);
+      setVal("violationTimeFrom", "");
+      setVal("violationTimeTo", "");
+      applyViolationDateFilter(false);
+    }
+
+    function detectActiveQuickRange() {
+      const from = document.getElementById("violationDateFrom")?.value || "";
+      const to = document.getElementById("violationDateTo")?.value || "";
+      const timeFrom = document.getElementById("violationTimeFrom")?.value || "";
+      const timeTo = document.getElementById("violationTimeTo")?.value || "";
+      if (timeFrom || timeTo) return "";
+      if (!from && !to) return "all";
+      for (const range of ["today", "yesterday", "last7", "last30"]) {
+        const r = dateRangeForPreset(range);
+        if (r.from === from && r.to === to) return range;
+      }
+      return "";
+    }
+
+    function syncQuickRangeActiveChip() {
+      const wrap = document.getElementById("filterQuickRange");
+      if (!wrap) return;
+      const active = detectActiveQuickRange();
+      wrap.querySelectorAll(".quick-range-chip").forEach(chip => {
+        chip.classList.toggle("is-active", chip.getAttribute("data-range") === active);
+      });
+    }
+
+    function violationCameraLabel(v) {
+      const cid = (v.camera_id || "").trim();
+      if (!cid) return "—";
+      const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
+      const name = cam ? (cam.name || "").trim() : "";
+      return name ? `${cid} (${name})` : cid;
+    }
+
+    function ppeViolationTags(v) {
+      const tags = [];
+      if (v.no_helmet) tags.push("No Helmet");
+      if (v.no_vest) tags.push("No Vest");
+      if (v.no_glasses) tags.push("No Glasses");
+      if (v.no_mask) tags.push("No Mask");
+      if (v.person_detected) tags.push("Person in restricted area");
+      if (v.vehicle_detected) tags.push("Vehicle detected");
+      const summary = (v.violation_summary || "").trim();
+      if (summary && !tags.length) tags.push(summary);
+      return tags;
+    }
+
+    function findViolationLocally(vid) {
+      const norm = normalizeViolationIdInput(vid).toUpperCase();
+      if (!norm) return null;
+      return (allViolations || []).find(
+        v => (v.id || "").trim().toUpperCase() === norm
+      ) || null;
+    }
+
+    function findRelatedViolationsLocally(v) {
+      const cid = (v.camera_id || "").trim();
+      const currentId = (v.id || "").trim().toUpperCase();
+      if (!cid) return [];
+      return (allViolations || [])
+        .filter(item => {
+          const sameCam = (item.camera_id || "").trim() === cid;
+          const otherId = (item.id || "").trim().toUpperCase() !== currentId;
+          return sameCam && otherId;
+        })
+        .slice(0, 50);
+    }
+
+    async function loadAreaRuleTypes() {
+      if (areaRuleTypes.length) return;
+      const res = await fetch(API + "/api/camera-policies/rule-types", { credentials: "same-origin" });
+      areaRuleTypes = res.ok ? await res.json() : [];
+    }
+
+    function areaRuleLabel(ruleId) {
+      const rid = (ruleId || "").trim().toLowerCase();
+      const match = areaRuleTypes.find(x => (x.id || "").trim().toLowerCase() === rid);
+      return match ? match.label : (rid ? rid.replace(/_/g, " ") : "");
+    }
+
+    async function enrichViolationDetail(v) {
+      if (!v) return v;
+      const copy = { ...v };
+      const needsRule = !(copy.area_rule || "").trim();
+      if (!needsRule) {
+        if (!(copy.area_rule_label || "").trim() && (copy.area_rule || "").trim()) {
+          copy.area_rule_label = areaRuleLabel(copy.area_rule);
+        }
+        return copy;
+      }
+      const cid = (copy.camera_id || "").trim();
+      if (cid) {
+        try {
+          const res = await fetch(
+            API + "/api/camera-policies/cameras/" + encodeURIComponent(cid) + "/areas",
+            { credentials: "same-origin" }
+          );
+          if (res.ok) {
+            const areas = await res.json();
+            const cam = allRegisteredCameras.find(c => (c.id || "").trim() === cid);
+            const activeId = (cam?.active_area_id || "").trim();
+            let area = activeId ? areas.find(a => (a.id || "") === activeId) : null;
+            if (!area && areas.length === 1) area = areas[0];
+            if (area && needsRule) copy.area_rule = area.rule || "ppe";
+          }
+        } catch (e) {
+          console.error(e);
+        }
+      }
+      if (!(copy.area_rule || "").trim()) {
+        if (copy.vehicle_detected) copy.area_rule = "vehicle_detected";
+        else if (copy.person_detected) copy.area_rule = "person_detected";
+        else copy.area_rule = "ppe";
+      }
+      copy.area_rule_label = areaRuleLabel(copy.area_rule) || (copy.area_rule || "").replace(/_/g, " ");
+      return copy;
+    }
+
+    function violationDetailFromPayload(data) {
+      if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+      const violation = data.violation;
+      if (!violation || typeof violation !== "object") return null;
+      return {
+        violation,
+        related: Array.isArray(data.related) ? data.related : [],
+      };
+    }
+
+    async function fetchViolationDetail(vid) {
+      const localHit = findViolationLocally(vid);
+      try {
+        const res = await fetch(
+          API + "/api/violation/" + encodeURIComponent(vid),
+          { credentials: "same-origin" }
+        );
+        if (res.ok) {
+          const parsed = violationDetailFromPayload(await res.json());
+          if (parsed) return parsed;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+      if (!localHit) return null;
+      return {
+        violation: localHit,
+        related: findRelatedViolationsLocally(localHit),
+      };
+    }
+
+    function violationBadges(v) {
+      const summary = (v.violation_summary || "").trim();
+      if (summary) {
+        const cls = summary.toLowerCase().includes("restricted area") ? "b-mask" : "b-helmet";
+        return `<span class="badge ${cls}">${esc(summary)}</span>`;
+      }
+      const tags = [];
+      if (v.person_detected) tags.push('<span class="badge b-mask">Violation - person is detected in the restricted area</span>');
+      if (v.no_helmet) tags.push('<span class="badge b-helmet">No Helmet</span>');
+      if (v.no_vest) tags.push('<span class="badge b-vest">No Vest</span>');
+      if (v.no_glasses) tags.push('<span class="badge b-glasses">No Glasses</span>');
+      if (v.no_mask) tags.push('<span class="badge b-mask">No Mask</span>');
+      return tags.join(" ") || '<span class="badge b-helmet">Violation</span>';
+    }
+
+    function normalizeViolationIdInput(raw) {
+      const q = String(raw || "").trim();
+      if (!q) return "";
+      const upper = q.toUpperCase();
+      if (upper.startsWith("VID")) {
+        const digits = upper.slice(3).replace(/^0+/, "") || "0";
+        if (/^\d+$/.test(digits)) {
+          return "VID" + String(parseInt(digits, 10)).padStart(3, "0");
+        }
+        return upper;
+      }
+      if (/^\d+$/.test(q)) return "VID" + String(parseInt(q, 10)).padStart(3, "0");
+      return upper;
+    }
+
+    function violationIdCell(v, returnCameraId) {
+      const vid = (v.id || "").trim();
+      if (!vid) return "—";
+      const cam = (returnCameraId || "").trim();
+      const camAttr = cam ? ` data-return-camera="${esc(cam)}"` : "";
+      return `<a href="#" class="violation-id-link" data-violation-id="${esc(vid)}"${camAttr}>${esc(vid)}</a>`;
+    }
+
+    function violationMediaTrigger(className, url, kind, label, title) {
+      const mediaUrl = (url || "").trim();
+      if (!mediaUrl) return "";
+      const titleAttr = title ? ` data-media-title="${esc(title)}"` : "";
+      return `<button type="button" class="${className}" data-violation-media="${esc(mediaUrl)}" data-media-kind="${esc(kind || "image")}"${titleAttr}>${esc(label)}</button>`;
+    }
+
+    function openViolationMediaViewer(url, kind, title) {
+      const mediaUrl = (url || "").trim();
+      if (!mediaUrl) return;
+      const modal = document.getElementById("violationMediaModal");
+      const body = document.getElementById("violationMediaBody");
+      const titleEl = document.getElementById("violationMediaTitle");
+      if (!modal || !body || !titleEl) return;
+      const mediaKind = (kind || "image").toLowerCase() === "video" ? "video" : "image";
+      titleEl.textContent = title || (mediaKind === "video" ? "Recorded clip" : "Violation image");
+      if (mediaKind === "video") {
+        body.innerHTML = `<video src="${esc(mediaUrl)}" controls autoplay playsinline preload="metadata" type="video/mp4"></video>`;
+      } else {
+        body.innerHTML = `<img src="${esc(mediaUrl)}" alt="${esc(title || "Violation image")}">`;
+      }
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+    }
+
+    function closeViolationMediaViewer() {
+      const modal = document.getElementById("violationMediaModal");
+      const body = document.getElementById("violationMediaBody");
+      if (!modal) return;
+      body?.querySelectorAll("video").forEach(v => {
+        try { v.pause(); } catch (_) {}
+      });
+      if (body) body.innerHTML = "";
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    function bindViolationMediaViewer() {
+      if (document.body.dataset.violationMediaBound === "1") return;
+      document.body.dataset.violationMediaBound = "1";
+      document.addEventListener("click", e => {
+        const trigger = e.target.closest("[data-violation-media]");
+        if (trigger) {
+          e.preventDefault();
+          openViolationMediaViewer(
+            trigger.getAttribute("data-violation-media"),
+            trigger.getAttribute("data-media-kind"),
+            trigger.getAttribute("data-media-title")
+          );
+          return;
+        }
+        if (e.target.closest("[data-close-violation-media]") || e.target.closest("#violationMediaCloseBtn")) {
+          e.preventDefault();
+          closeViolationMediaViewer();
+        }
+      });
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape") closeViolationMediaViewer();
+      });
+    }
+
+    function violationSnapshotImgHtml(imageName, label, datetimeStr, compact, cropBounds) {
+      const name = (imageName || "").trim();
+      if (!name) return "";
+      const imgUrl = `/violations/${encodeURIComponent(name)}?v=${encodeURIComponent(datetimeStr || "")}`;
+      const imgOpenUrl = `/violations/${encodeURIComponent(name)}`;
+      const errMsg = compact
+        ? "Image could not load."
+        : "Snapshot could not load.";
+      const cropped = cropBounds && !isFullFrameRoi(cropBounds);
+      const imgTag = `<img src="${imgUrl}" alt="${esc(label)}" loading="lazy"
+                 onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'empty',textContent:'${errMsg}'}))">`;
+      const mediaTag = cropped
+        ? `<span class="snapshot-roi-crop" style="${roiCropInlineStyle(cropBounds)}">${imgTag}</span>`
+        : imgTag;
+      return `
+        <div>
+          <div class="snapshot-label">${esc(label)}</div>
+          <button type="button" class="snapshot-media-link" data-violation-media="${esc(imgOpenUrl)}" data-media-kind="image" data-media-title="${esc(label)}">
+            ${mediaTag}
+          </button>
+          ${violationMediaTrigger("snapshot-open-tab", imgOpenUrl, "image", "View full size", label)}
+        </div>`;
+    }
+
+    function cameraForViolation(v) {
+      const camId = (v && v.camera_id || "").trim();
+      if (!camId || !Array.isArray(allRegisteredCameras)) return null;
+      return allRegisteredCameras.find(c => (c.id || "").trim() === camId) || null;
+    }
+
+    function violationSnapshotPairHtml(v, compact) {
+      if (!v || !v.image) return "";
+      const dt = v.datetime || "";
+      const rawName = (v.image_raw || "").trim();
+      // Original frame stays full so the whole scene is easy to identify.
+      const rawHtml = rawName
+        ? violationSnapshotImgHtml(rawName, "Original frame (no boxes)", dt, compact)
+        : "";
+      // Boxed violation frame is cropped to the zone where the violation occurred.
+      const camera = cameraForViolation(v);
+      const cropBounds = camera ? violationCropBounds(camera, v) : null;
+      const boxedHtml = violationSnapshotImgHtml(v.image, "With detection boxes", dt, compact, cropBounds);
+      return rawHtml + boxedHtml;
+    }
+
+    function captureLookupReturnContext() {
+      if (activeView === "camera-detail" && currentCameraId) {
+        return { view: "camera-detail", cameraId: currentCameraId };
+      }
+      if (activeView === "all-cameras") {
+        return { view: "all-cameras", cameraId: "" };
+      }
+      return { view: "dashboard-2", cameraId: "" };
+    }
+
+    function pushLookupReturnCheckpoint(ctx) {
+      const context = ctx || { view: "dashboard-2", cameraId: "" };
+      const url = new URL(window.location.href);
+      url.searchParams.delete("id");
+      if (context.view === "camera-detail" && context.cameraId) {
+        url.searchParams.set("view", "camera-detail");
+        url.searchParams.set("camera", context.cameraId);
+        history.pushState(
+          { view: "camera-detail", cameraId: context.cameraId, violationId: "" },
+          "",
+          url.pathname + "?" + url.searchParams.toString()
+        );
+        return;
+      }
+      if (context.view === "all-cameras") {
+        url.searchParams.set("view", "all-cameras");
+        url.searchParams.delete("camera");
+        history.pushState(
+          { view: "all-cameras", cameraId: "", violationId: "" },
+          "",
+          url.pathname + "?" + url.searchParams.toString()
+        );
+        return;
+      }
+      url.searchParams.delete("view");
+      url.searchParams.delete("camera");
+      const qs = url.searchParams.toString();
+      history.pushState(
+        { view: "dashboard-2", cameraId: "", violationId: "" },
+        "",
+        url.pathname + (qs ? "?" + qs : "")
+      );
+    }
+
+    function setViolationLookupUrl(vid, replace) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", "violation-lookup");
+      if (vid) url.searchParams.set("id", vid);
+      else url.searchParams.delete("id");
+      const state = {
+        view: "violation-lookup",
+        violationId: vid || "",
+        returnContext: lookupReturnContext,
+      };
+      if (replace) history.replaceState(state, "", url);
+      else history.pushState(state, "", url);
+    }
+
+    function openViolationLookup(vid, replaceUrl) {
+      const norm = normalizeViolationIdInput(vid);
+      lookupViolationId = norm;
+      const input = document.getElementById("violationIdSearchInput");
+      if (input) input.value = norm;
+
+      const fromLookup = activeView === "violation-lookup";
+      if (!fromLookup) {
+        if (!lookupReturnContext) {
+          lookupReturnContext = captureLookupReturnContext();
+        }
+        pushLookupReturnCheckpoint(lookupReturnContext);
+        switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
+        setViolationLookupUrl(norm, false);
+      } else if (replaceUrl) {
+        switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
+        setViolationLookupUrl(norm, true);
+      } else {
+        switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
+        setViolationLookupUrl(norm, false);
+      }
+      void searchViolationById(norm);
+    }
+
+    async function resolveViolationIdFromUrl(vid, image) {
+      let norm = normalizeViolationIdInput(vid);
+      if (!norm && image) {
+        if (!allViolations.length) {
+          await refreshViolationsFromServer();
+        }
+        const img = image.trim();
+        const hit = allViolations.find(v => (v.image || "").trim() === img);
+        if (hit) norm = normalizeViolationIdInput(hit.id);
+      }
+      return norm;
+    }
+
+    async function processEmailAckToken(ackToken) {
+      const tok = (ackToken || "").trim();
+      if (!tok) return null;
+      try {
+        const res = await fetch(
+          API + "/api/escalation/ack-by-token/" + encodeURIComponent(tok),
+          { method: "POST", credentials: "same-origin" }
+        );
+        const data = await res.json().catch(() => ({}));
+        const url = new URL(window.location.href);
+        url.searchParams.delete("ack");
+        history.replaceState(history.state, "", url.pathname + url.search);
+        if (!res.ok) {
+          console.warn("Alert ack:", data.error || res.status);
+          return null;
+        }
+        return data;
+      } catch (e) {
+        console.error(e);
+        return null;
+      }
+    }
+
+    async function openViolationLookupFromUrl(vid, image, ackToken) {
+      if (history.state && history.state.returnContext) {
+        lookupReturnContext = history.state.returnContext;
+      }
+      switchView("violation-lookup", true, { replaceUrl: true, skipUrlSync: true });
+      if (ackToken) {
+        await processEmailAckToken(ackToken);
+      }
+      const norm = await resolveViolationIdFromUrl(vid, image);
+      lookupViolationId = norm;
+      const input = document.getElementById("violationIdSearchInput");
+      if (input) input.value = norm;
+      if (norm) {
+        await searchViolationById(norm);
+        return;
+      }
+      const statusEl = document.getElementById("violationLookupStatus");
+      const detailEl = document.getElementById("violationLookupDetail");
+      if (image && statusEl) {
+        statusEl.hidden = false;
+        statusEl.textContent = "Could not find violation for this alert link.";
+      } else if (statusEl) {
+        statusEl.hidden = true;
+        statusEl.textContent = "";
+      }
+      if (detailEl) detailEl.innerHTML = "";
+      updatePpeBreadcrumbs();
+    }
+
+    async function searchViolationById(rawId, options = {}) {
+      const force = options.force === true;
+      const inputEl = document.getElementById("violationIdSearchInput");
+      const inputValue = inputEl ? inputEl.value : "";
+      // When Search is clicked, use the input box — not the previously viewed ID.
+      const vid = normalizeViolationIdInput(rawId !== undefined ? rawId : inputValue);
+      lookupViolationId = vid;
+      if (inputEl) inputEl.value = vid;
+      const statusEl = document.getElementById("violationLookupStatus");
+      const detailEl = document.getElementById("violationLookupDetail");
+      if (!vid) {
+        if (statusEl) {
+          statusEl.hidden = false;
+          statusEl.textContent = "Enter a violation ID.";
+        }
+        if (detailEl) detailEl.innerHTML = "";
+        return;
+      }
+      if (
+        !force
+        && lookupDetailViolation
+        && normalizeViolationIdInput(lookupDetailViolation.id) === vid
+        && detailEl
+        && detailEl.querySelector(".violation-detail-grid")
+      ) {
+        return;
+      }
+      if (statusEl) {
+        statusEl.hidden = false;
+        statusEl.textContent = "Loading…";
+      }
+      if (detailEl) detailEl.innerHTML = "";
+      try {
+        if (!allViolations.length) {
+          await refreshViolationsFromServer();
+        }
+        const data = await fetchViolationDetail(vid);
+        if (!data || !data.violation) {
+          if (statusEl) {
+            statusEl.hidden = false;
+            statusEl.textContent = `No violation found for ${vid}.`;
+          }
+          return;
+        }
+        if (statusEl) {
+          statusEl.hidden = true;
+          statusEl.textContent = "";
+        }
+        await loadAreaRuleTypes();
+        const violation = await enrichViolationDetail(data.violation);
+        violationLookupPage = 1;
+        renderViolationLookupDetail(violation, data.related || []);
+        const currentView = new URLSearchParams(window.location.search).get("view") || "";
+        if (activeView === "violation-lookup" && lookupViolationId === vid && currentView === "violation-lookup") {
+          setViolationLookupUrl(vid, true);
+        }
+        updatePpeBreadcrumbs();
+      } catch (e) {
+        console.error(e);
+        if (statusEl) statusEl.textContent = "Could not load violation details.";
+      }
+    }
+
+    function renderViolationLookupDetail(v, related) {
+      const detailEl = document.getElementById("violationLookupDetail");
+      if (!detailEl || !v) return;
+      lookupDetailViolation = v;
+      lookupRelatedViolations = Array.isArray(related) ? related : [];
+      const relatedList = lookupRelatedViolations;
+      const clipOpenUrl = v.clip ? `/violations/${encodeURIComponent(v.clip)}` : "";
+      const camId = (v.camera_id || "").trim();
+      const camName = (v.camera_name || "").trim();
+      const camDisplay = camId
+        ? (camName ? `${camId} (${camName})` : camId)
+        : violationCameraLabel(v);
+      const zone = violationLocationZoneName(v) || "—";
+      const area = violationDetectionAreaName(v) || "—";
+      const areaRule = (v.area_rule_label || v.area_rule || "").trim() || "—";
+      const processCat = (v.process_category_label || v.process_category || "Unsafe Act");
+      const ppeTags = ppeViolationTags(v);
+      const ppeLine = ppeTags.length
+        ? `<div><dt>PPE violations</dt><dd>${ppeTags.map(t => `<span class="badge b-helmet">${esc(t)}</span>`).join(" ")}</dd></div>`
+        : "";
+      const vehicleLine = v.vehicle_detected
+        ? '<dd><span class="badge b-mask">Vehicle detected</span></dd>'
+        : "";
+      const deleteBtn = v.image && canDeleteViolations
+        ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}">Delete snapshot</button>`
+        : "";
+      const cameraBtn = camId
+        ? `<button type="button" class="btn-clear-detail" data-open-camera="${esc(camId)}">Open camera detail</button>`
+        : "";
+      const relatedRows = (() => {
+        if (!relatedList.length) return "";
+        const totalPages = Math.max(1, Math.ceil(relatedList.length / VIOLATION_PAGE_SIZE));
+        let currentPage = violationLookupPage;
+        if (currentPage > totalPages) currentPage = totalPages;
+        if (currentPage < 1) currentPage = 1;
+        violationLookupPage = currentPage;
+        const startIdx = (currentPage - 1) * VIOLATION_PAGE_SIZE;
+        return relatedList.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE).map(r => `
+        <tr>
+          <td>${violationIdCell(r, (lookupReturnContext && lookupReturnContext.cameraId) || (r.camera_id || ""))}</td>
+          <td>${esc(r.datetime || "—")}</td>
+          <td>${violationBadges(r)}</td>
+          <td>${esc(r.process_category_label || r.process_category || "—")}</td>
+        </tr>
+      `).join("");
+      })();
+      const relatedPagerHtml = relatedList.length > VIOLATION_PAGE_SIZE
+        ? buildViolationPagerHtml(relatedList.length, violationLookupPage, "lookup-related-pager")
+        : "";
+      const relatedBlock = relatedRows
+        ? `<h4 style="margin:1.25rem 0 0.5rem;">Other violations on this camera</h4>
+           <div class="table-scroll related-violations-table">
+             <table>
+               <thead><tr><th>ID</th><th>Date & Time</th><th>Violation</th><th>Process category</th></tr></thead>
+               <tbody>${relatedRows}</tbody>
+             </table>
+           </div>
+           ${relatedPagerHtml}`
+        : "";
+      detailEl.innerHTML = `
+        <div class="violation-detail-grid">
+          <div><dt>Violation ID</dt><dd><strong>${esc(v.id || "—")}</strong></dd></div>
+          <div><dt>Date & time</dt><dd>${esc(v.datetime || "—")}</dd></div>
+          <div><dt>Location</dt><dd>${esc(v.location || "—")}</dd></div>
+          <div><dt>Camera</dt><dd>${esc(camDisplay)}</dd></div>
+          <div><dt>Zone</dt><dd><strong>${esc(zone)}</strong></dd></div>
+          <div><dt>Area</dt><dd><strong>${esc(area)}</strong></dd></div>
+          <div><dt>Area rule</dt><dd><strong>${esc(areaRule)}</strong></dd></div>
+          <div><dt>Process category</dt><dd>${esc(processCat)}</dd></div>
+          <div><dt>Violation type</dt><dd>${violationBadges(v)}</dd></div>
+          ${ppeLine}
+          ${vehicleLine ? `<div><dt>Vehicle</dt>${vehicleLine}</div>` : ""}
+        </div>
+        <div class="violation-detail-media">
+          ${v.image ? violationSnapshotPairHtml(v, false) : ""}
+          ${v.clip ? `
+            <div>
+              <div class="snapshot-label">Recorded clip</div>
+              <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>
+              ${violationMediaTrigger("snapshot-open-tab", clipOpenUrl, "video", "View full screen", "Recorded clip")}
+            </div>` : ""}
+        </div>
+        <div id="violationEscalationAlert" class="violation-escalation-alert"></div>
+        <div id="violationLookupActions" class="violation-lookup-actions">
+          ${cameraBtn}
+          ${deleteBtn}
+        </div>
+        ${relatedBlock}
+      `;
+      void loadEscalationAlertUi(v);
+    }
+
+    async function loadEscalationAlertUi(v) {
+      const wrap = document.getElementById("violationEscalationAlert");
+      const actions = document.getElementById("violationLookupActions");
+      if (!wrap) return;
+      wrap.innerHTML = "";
+      actions?.querySelector("[data-respond-alert]")?.remove();
+      const image = (v && v.image || "").trim();
+      if (!image) return;
+      try {
+        const res = await fetch(
+          API + "/api/escalation/status?image=" + encodeURIComponent(image),
+          { credentials: "same-origin" }
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.active && !data.summary) return;
+        const summary = data.summary;
+        const levels = (summary && summary.levels) || {};
+        const anyAck = ["1", "2", "3"].some(l => levels[l] && levels[l].acked_at);
+        if (anyAck) {
+          wrap.innerHTML = '<p class="violation-filter-status">Alert response recorded — further escalation stopped for this violation.</p>';
+          return;
+        }
+        if (!data.active) return;
+        const delayMin = summary && summary.delay_sec
+          ? Math.max(1, Math.round(summary.delay_sec / 60))
+          : 2;
+        wrap.innerHTML = `<p class="violation-filter-status">Open escalation alert — respond within ~${delayMin} min via email link or below to prevent the next level.</p>`;
+        if (data.can_ack && actions) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn btn-primary";
+          btn.setAttribute("data-respond-alert", image);
+          btn.textContent = "Respond to alert";
+          actions.insertBefore(btn, actions.firstChild);
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    async function respondToViolationAlert(imageBasename) {
+      const image = (imageBasename || "").trim();
+      if (!image) return;
+      try {
+        const res = await fetch(API + "/api/escalation/ack", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ image }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          alert(data.error || "Could not record response.");
+          return;
+        }
+        if (lookupDetailViolation) {
+          await loadEscalationAlertUi(lookupDetailViolation);
+        }
+        alert("Response recorded. Further escalation for this alert has been stopped.");
+      } catch (e) {
+        console.error(e);
+        alert("Could not record response.");
+      }
+    }
+
+    function violationOnOrAfter(v, sinceStr) {
+      const dt = String(v.datetime || "").trim().replace("T", " ");
+      const since = String(sinceStr || "").trim().replace("T", " ");
+      if (!since) return true;
+      if (!dt) return false;
+      return dt >= since;
+    }
+
+    function violationHiddenFromDetail(camera, v) {
+      const img = (v.image || "").trim();
+      if (!img) return false;
+      const hidden = new Set((camera.hidden_violation_images || []).map(h => String(h).trim()).filter(Boolean));
+      return hidden.has(img);
+    }
+
+    function locationUsedByMultipleCameras(locationName) {
+      const loc = (locationName || "").trim();
+      if (!loc) return false;
+      let count = 0;
+      for (const c of allRegisteredCameras) {
+        if ((c.location_name || "").trim() !== loc) continue;
+        count += 1;
+        if (count > 1) return true;
+      }
+      return false;
+    }
+
+    /** Violations for one camera; hides rows from before the current video source was set. */
+    function violationMatchesCamera(v, camera) {
+      const camId = (camera.id || "").trim();
+      const vCamId = (v.camera_id || "").trim();
+      if (vCamId && camId) return vCamId === camId;
+      const sameLocation = (v.location || "").trim() === (camera.location_name || "").trim();
+      if (!sameLocation) return false;
+      // Legacy rows without camera_id are ambiguous when multiple cameras share one location.
+      // Keep camera detail strict: do not mix them into any specific camera.
+      if (!vCamId && locationUsedByMultipleCameras(camera.location_name)) {
+        return false;
+      }
+      return true;
+    }
+
+    function byCamera(camera) {
+      const since = (camera.violations_since || "").trim();
+      const camId = (camera.id || "").trim();
+      const index = ensureViolationsByCameraIndex();
+      const matched = camId && index.has(camId) ? index.get(camId).slice() : [];
+      const legacy = index.get("__legacy__") || [];
+      for (const v of legacy) {
+        if (violationMatchesCamera(v, camera)) matched.push(v);
+      }
+      if (!since) return matched;
+      return matched.filter(v => violationOnOrAfter(v, since));
+    }
+
+    /** Same as byCamera but hides older rows / per-snapshot hides for camera detail only. */
+    function byCameraDetail(camera) {
+      const detailSince = (camera.detail_violations_since || "").trim();
+      return byCamera(camera).filter(v => {
+        if (detailSince && !violationOnOrAfter(v, detailSince)) return false;
+        if (violationHiddenFromDetail(camera, v)) return false;
+        return true;
+      });
+    }
+
+    function cameraSourceString(camera) {
+      const s = camera && camera.source;
+      if (s === 0 || s === "0") return "0";
+      if (s === undefined || s === null) return "";
+      return String(s).trim();
+    }
+
+    function cameraHasVideoSource(camera) {
+      if (!camera) return false;
+      if (camera.has_video_source === true) return true;
+      if (camera.has_video_source === false) return false;
+      const src = cameraSourceString(camera);
+      if (!src || src.toLowerCase() === "virtual") return false;
+      if (/^\d+$/.test(src)) return true;
+      if (/^(https?:\/\/|rtsp:\/\/)/i.test(src)) return true;
+      return /\.(mp4|avi|webm|mov|mkv)$/i.test(src);
+    }
+
+    function cameraLiveStreamUrl(camera) {
+      if (!camera || !camera.id) return null;
+      const src = cameraSourceString(camera);
+      if (/^(https?:\/\/|rtsp:\/\/)/i.test(src) || /^\d+$/.test(src)) {
+        return "/api/camera-policies/cameras/" + encodeURIComponent(camera.id) + "/live-stream";
+      }
+      return null;
+    }
+
+    function cameraSourceIsLiveStream(camera) {
+      return !!cameraLiveStreamUrl(camera);
+    }
+
+    function cameraSourceUrl(camera) {
+      if (!camera || !camera.id || !cameraHasVideoSource(camera)) return null;
+      const live = cameraLiveStreamUrl(camera);
+      if (live) return live;
+      const src = cameraSourceString(camera);
+      if (/\.(mp4|avi|webm|mov|mkv)$/i.test(src)) {
+        return "/camera-media/" + encodeURIComponent(camera.id);
+      }
+      return null;
+    }
+
+    function detailViolationCount(camera) {
+      return byCameraDetail(camera).length;
+    }
+
+    function detailSnapshotCount(camera) {
+      return byCameraDetail(camera).filter(v => (v.image || "").trim()).length;
+    }
+
+    function activeStatus(camera) {
+      const list = byCameraDetail(camera);
+      if (cameraSourceIsLiveStream(camera)) {
+        return { label: "Live", cls: "live" };
+      }
+      if (cameraSourceUrl(camera)) {
+        return { label: list.length ? "Active" : "Ready", cls: "live" };
+      }
+      if (!list.length) return { label: "Not Live", cls: "offline" };
+      return { label: "Has Events", cls: "live" };
+    }
+
+    function polygonBoundsNormalized(poly) {
+      const pts = (poly && poly.points) || [];
+      if (!pts.length) return null;
+      let x1 = 100, y1 = 100, x2 = 0, y2 = 0;
+      pts.forEach(p => {
+        x1 = Math.min(x1, Number(p.x) || 0);
+        y1 = Math.min(y1, Number(p.y) || 0);
+        x2 = Math.max(x2, Number(p.x) || 0);
+        y2 = Math.max(y2, Number(p.y) || 0);
+      });
+      return [x1 / 100, y1 / 100, x2 / 100, y2 / 100];
+    }
+
+    function violationCropBounds(camera, violation) {
+      const areas = (camera && camera.detection_areas) || [];
+      if (!areas.length || !violation) return null;
+      const zoneName = (violation.zone_name || "").trim();
+      if (!zoneName || zoneName === "Full frame" || zoneName === "Not specified") return null;
+      const names = zoneName.split(",").map(s => s.trim()).filter(Boolean);
+      const matching = areas.filter(a => names.includes((a.name || "").trim()));
+      if (!matching.length) {
+        const partial = areas.find(a => {
+          const n = (a.name || "").trim();
+          return n && names.some(z => z.includes(n) || n.includes(z));
+        });
+        if (partial) matching.push(partial);
+      }
+      if (!matching.length) return null;
+      if (matching.length === 1) return polygonBoundsNormalized(matching[0]);
+      return unionBoundsFromAreas(matching);
+    }
+
+    function violationMediaWrap(innerHtml, camera, violation) {
+      const roi = violationCropBounds(camera, violation);
+      const cropped = roi && !isFullFrameRoi(roi);
+      const cropClass = cropped ? " camera-roi-crop" : "";
+      const cropStyle = cropped ? roiCropInlineStyle(roi) : "";
+      return `<div class="camera-media-wrap${cropClass}"${cropStyle ? ` style="${cropStyle}"` : ""}>${innerHtml}</div>`;
+    }
+
+    function cameraCardMediaHtml(camera, latestViolation) {
+      const sourceUrl = cameraSourceUrl(camera);
+      if (sourceUrl) {
+        if (cameraSourceIsLiveStream(camera)) {
+          return `
+          <div class="camera-media-wrap">
+            <img class="camera-shot camera-source-live" src="${sourceUrl}" alt="Live CCTV">
+            <div class="camera-shutdown hidden">Camera is offline</div>
+          </div>`;
+        }
+        return `
+          <div class="camera-media-wrap">
+            <video class="camera-video camera-source-video" src="${sourceUrl}" muted autoplay playsinline preload="metadata"></video>
+            <div class="camera-shutdown hidden">Camera is shutdown now</div>
+          </div>`;
+      }
+      const v = latestViolation;
+      if (v && v.clip) {
+        const clipUrl = "/violations/" + encodeURIComponent(v.clip);
+        return violationMediaWrap(
+          `<video class="camera-video" src="${clipUrl}" muted loop autoplay playsinline preload="metadata"></video>`,
+          camera,
+          v
+        );
+      }
+      if (v && v.image) {
+        const imgUrl = "/violations/" + encodeURIComponent(v.image);
+        return violationMediaWrap(
+          `<img class="camera-shot" src="${imgUrl}" alt="Camera view">`,
+          camera,
+          v
+        );
+      }
+      const fallback = "data:image/svg+xml;utf8," + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="100%" height="100%" fill="#0a1018"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#70839e" font-family="Segoe UI" font-size="28">No Snapshot</text></svg>'
+      );
+      return `<img class="camera-shot" src="${fallback}" alt="No media">`;
+    }
+
+    function bindCameraSourceVideos() {
+      document.querySelectorAll(".camera-source-live").forEach(img => {
+        if (img.dataset.bound === "1") return;
+        img.dataset.bound = "1";
+        const wrap = img.closest(".camera-media-wrap");
+        const shutdownEl = wrap ? wrap.querySelector(".camera-shutdown") : null;
+        const footStatus = img.closest(".camera-card")?.querySelector(".camera-foot-status");
+        img.addEventListener("error", () => {
+          img.classList.add("hidden");
+          if (shutdownEl) shutdownEl.classList.remove("hidden");
+          if (footStatus) {
+            footStatus.innerHTML = '<span class="dot offline"></span>Camera offline';
+          }
+        });
+      });
+      document.querySelectorAll(".camera-source-video").forEach(video => {
+        if (video.dataset.bound === "1") return;
+        video.dataset.bound = "1";
+        const wrap = video.closest(".camera-media-wrap");
+        const shutdownEl = wrap ? wrap.querySelector(".camera-shutdown") : null;
+        const footStatus = video.closest(".camera-card")?.querySelector(".camera-foot-status");
+        video.addEventListener("ended", () => {
+          video.classList.add("hidden");
+          if (shutdownEl) shutdownEl.classList.remove("hidden");
+          if (footStatus) {
+            footStatus.innerHTML = '<span class="dot offline"></span>Camera shutdown';
+          }
+        });
+      });
+    }
+
+    function applyCameraListsFromApi(allCameras) {
+      allRegisteredCameras = Array.isArray(allCameras) ? allCameras : [];
+      cameras = allRegisteredCameras.filter(c => cameraHasVideoSource(c));
+      populateDashboardScopeTree();
+    }
+
+    function findRegisteredCamera(camId) {
+      return allRegisteredCameras.find(c => String(c.id) === String(camId));
+    }
+
+    function cameraZoneLabel(camera) {
+      return (camera && camera.zone_name || "").trim() || "—";
+    }
+
+    function unionBoundsFromAreas(areas) {
+      if (!areas || !areas.length) return [0, 0, 1, 1];
+      let x1 = 100, y1 = 100, x2 = 0, y2 = 0;
+      let hasPt = false;
+      areas.forEach(area => {
+        (area.points || []).forEach(p => {
+          hasPt = true;
+          x1 = Math.min(x1, Number(p.x) || 0);
+          y1 = Math.min(y1, Number(p.y) || 0);
+          x2 = Math.max(x2, Number(p.x) || 0);
+          y2 = Math.max(y2, Number(p.y) || 0);
+        });
+      });
+      if (!hasPt) return [0, 0, 1, 1];
+      return [x1 / 100, y1 / 100, x2 / 100, y2 / 100];
+    }
+
+    function cameraRoiBounds(camera) {
+      const areas = (camera && camera.detection_areas) || [];
+      if (areas.length) {
+        const b = unionBoundsFromAreas(areas);
+        let x1 = Math.max(0, Math.min(1, b[0]));
+        let y1 = Math.max(0, Math.min(1, b[1]));
+        let x2 = Math.max(0, Math.min(1, b[2]));
+        let y2 = Math.max(0, Math.min(1, b[3]));
+        if (x2 < x1) [x1, x2] = [x2, x1];
+        if (y2 < y1) [y1, y2] = [y2, y1];
+        return [x1, y1, x2, y2];
+      }
+      const b = (camera && camera.zone_bounds) || [0, 0, 1, 1];
+      let x1 = Math.max(0, Math.min(1, Number(b[0]) || 0));
+      let y1 = Math.max(0, Math.min(1, Number(b[1]) || 0));
+      let x2 = Math.max(0, Math.min(1, Number(b[2]) || 1));
+      let y2 = Math.max(0, Math.min(1, Number(b[3]) || 1));
+      if (x2 < x1) [x1, x2] = [x2, x1];
+      if (y2 < y1) [y1, y2] = [y2, y1];
+      return [x1, y1, x2, y2];
+    }
+
+    function isFullFrameRoi(bounds) {
+      const [x1, y1, x2, y2] = bounds;
+      return x1 <= 0.01 && y1 <= 0.01 && x2 >= 0.99 && y2 >= 0.99;
+    }
+
+    function roiCropInlineStyle(bounds) {
+      const [x1, y1, x2, y2] = bounds;
+      const cw = Math.max(0.05, x2 - x1);
+      const ch = Math.max(0.05, y2 - y1);
+      return `--roi-cw:${cw};--roi-ch:${ch};--roi-x1:${x1};--roi-y1:${y1};`;
+    }
+
+    function renderLiveGrid() {
+      const el = document.getElementById("liveCameraGrid");
+      if (!allRegisteredCameras.length) {
+        el.innerHTML = '<div class="empty">No cameras yet. Add one in Camera Setup.</div>';
+        return;
+      }
+      el.innerHTML = allRegisteredCameras.map((c, idx) => {
+        const list = byCameraDetail(c);
+        const latest = list[0];
+        const status = cameraHasVideoSource(c) ? activeStatus(c) : { label: "No video file", cls: "offline" };
+        const mediaHtml = cameraCardMediaHtml(c, latest);
+        return `
+          <article class="camera-card">
+            <div class="camera-head">
+              <span><strong>${esc(c.name || ("Camera " + (idx + 1)))}</strong></span>
+              <span class="camera-head-meta">${esc(c.location_name || "—")} · ${esc(cameraZoneLabel(c))}</span>
+            </div>
+            ${mediaHtml}
+            <div class="camera-foot">
+              <span class="camera-foot-status"><span class="dot ${status.cls}"></span>${status.label}</span>
+              <span>${latest ? esc(latest.datetime || "") : "No recent events"}</span>
+            </div>
+          </article>
+        `;
+      }).join("");
+      bindCameraSourceVideos();
+    }
+
+    function renderCameraTable() {
+      const el = document.getElementById("cameraTableWrap");
+      if (!allRegisteredCameras.length) {
+        el.innerHTML = '<div class="empty">No cameras yet. Add one in Camera Setup.</div>';
+        return;
+      }
+      const rows = allRegisteredCameras.map((c, idx) => {
+        const status = cameraHasVideoSource(c) ? activeStatus(c) : { label: "No video file", cls: "offline" };
+        const detailViolations = detailViolationCount(c);
+        const detailSnapshots = detailSnapshotCount(c);
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td><span class="click-id" data-cam-id="${esc(c.id || "")}">${esc(c.id || ("cam_" + (idx + 1)))}</span></td>
+            <td>${esc(c.name || "Camera")}</td>
+            <td>${esc(c.location_name || "—")}</td>
+            <td>${esc(cameraZoneLabel(c))}</td>
+            <td><span class="dot ${status.cls}"></span>${status.label}</td>
+            <td>${detailViolations}</td>
+            <td>${detailSnapshots}</td>
+          </tr>
+        `;
+      }).join("");
+      el.innerHTML = `
+        <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>#</th><th>ID</th><th>Name</th><th>Location</th><th>Zone</th><th>Status</th><th>Violations</th><th>Snapshots</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+        </div>
+      `;
+      el.querySelectorAll(".click-id").forEach(node => {
+        node.addEventListener("click", () => openCameraDetail(node.getAttribute("data-cam-id")));
+      });
+    }
+
+    function getViolationPagerNumbers(currentPage, totalPages) {
+      if (totalPages <= 10) {
+        return Array.from({ length: totalPages }, (_, i) => i + 1);
+      }
+      let start = Math.max(1, currentPage - 4);
+      let end = Math.min(totalPages, start + 9);
+      start = Math.max(1, end - 9);
+      const nums = [];
+      for (let p = start; p <= end; p += 1) nums.push(p);
+      return nums;
+    }
+
+    function buildViolationPagerHtml(totalItems, currentPage, extraClass = "") {
+      const totalPages = Math.max(1, Math.ceil(totalItems / VIOLATION_PAGE_SIZE));
+      const page = Math.min(Math.max(1, currentPage), totalPages);
+      const start = (page - 1) * VIOLATION_PAGE_SIZE + 1;
+      const end = Math.min(page * VIOLATION_PAGE_SIZE, totalItems);
+      const nums = getViolationPagerNumbers(page, totalPages);
+      let numsHtml = "";
+      if (nums[0] > 1) {
+        numsHtml += `<button type="button" class="pager-btn" data-page="1">1</button>`;
+        if (nums[0] > 2) numsHtml += `<span class="pager-ellipsis">…</span>`;
+      }
+      numsHtml += nums.map(p => `
+        <button type="button" class="pager-btn${p === page ? " is-current" : ""}" data-page="${p}"
+          ${p === page ? 'aria-current="page"' : ""}>${p}</button>
+      `).join("");
+      if (nums[nums.length - 1] < totalPages) {
+        if (nums[nums.length - 1] < totalPages - 1) numsHtml += `<span class="pager-ellipsis">…</span>`;
+        numsHtml += `<button type="button" class="pager-btn" data-page="${totalPages}">${totalPages}</button>`;
+      }
+      const prevDisabled = page <= 1 ? " disabled" : "";
+      const nextDisabled = page >= totalPages ? " disabled" : "";
+      const pagerClass = extraClass ? `violation-pager ${extraClass}` : "violation-pager";
+      return `
+        <nav class="${pagerClass}" aria-label="Violation table pages">
+          <div class="violation-pager-summary">${start}–${end} of ${totalItems} · page ${page}/${totalPages}</div>
+          <button type="button" class="pager-btn" data-page="${page - 1}"${prevDisabled} aria-label="Previous page">‹</button>
+          ${numsHtml}
+          <button type="button" class="pager-btn" data-page="${page + 1}"${nextDisabled} aria-label="Next page">Next ›</button>
+        </nav>
+      `;
+    }
+
+    function bindViolationPager(el, containerId) {
+      el.querySelectorAll(".violation-pager:not(.lookup-related-pager) .pager-btn[data-page]").forEach(btn => {
+        if (btn.disabled) return;
+        btn.addEventListener("click", () => {
+          const p = parseInt(btn.getAttribute("data-page"), 10);
+          if (!Number.isFinite(p)) return;
+          violationTablePage = p;
+          renderViolationTable(containerId);
+          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+    }
+
+    function renderViolationTable(containerId = "violationTableWrap") {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      let currentPage = violationTablePage;
+      if (!activeScopeViolations().length) {
+        el.innerHTML = '<div class="empty">No violations yet.</div>';
+        return;
+      }
+      if (!violations.length) {
+        violationTablePage = 1;
+        let msg = violationFilterActive()
+          ? "No violations match the current filter."
+          : "No violations match the current type filter.";
+        el.innerHTML = `<div class="empty">${msg}</div>`;
+        return;
+      }
+      const totalPages = Math.max(1, Math.ceil(violations.length / VIOLATION_PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+      violationTablePage = currentPage;
+      const startIdx = (currentPage - 1) * VIOLATION_PAGE_SIZE;
+      const pageSlice = violations.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE);
+      const rows = pageSlice.map((v, i) => {
+        const deleteBtn = v.image && canDeleteViolations
+          ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}">Delete</button>`
+          : "—";
+        return `
+        <tr>
+          <td>${violationIdCell(v)}</td>
+          <td>${esc(v.datetime || "—")}</td>
+          <td>${esc(v.location || "—")}</td>
+          <td>${esc(violationCameraLabel(v))}</td>
+          <td>${violationBadges(v)}</td>
+          <td>${v.image ? violationMediaTrigger("view-link", `/violations/${encodeURIComponent(v.image)}`, "image", "View", "Violation image") : "—"}</td>
+          <td>${v.clip ? violationMediaTrigger("view-link", `/violations/${encodeURIComponent(v.clip)}`, "video", "View clip", "Recorded clip") : "—"}</td>
+          <td>${deleteBtn}</td>
+        </tr>`;
+      }).join("");
+      const pagerHtml = violations.length > VIOLATION_PAGE_SIZE
+        ? buildViolationPagerHtml(violations.length, currentPage)
+        : "";
+      el.innerHTML = `
+        <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Date & Time</th><th>Location</th><th>Camera ID</th><th>Violation</th><th>Image</th><th>Clip</th><th>Actions</th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+        </div>
+        ${pagerHtml}
+      `;
+      if (pagerHtml) bindViolationPager(el, containerId);
+    }
+
+    async function deleteViolationSnapshots(images, expectedCount) {
+      const list = (images || []).map(s => String(s).trim()).filter(Boolean);
+      if (!list.length) return;
+      const n = expectedCount != null ? expectedCount : list.length;
+      const msg = n === 1
+        ? "Permanently delete this violation snapshot and clip from the dashboard?"
+        : `Permanently delete ${n} violation snapshot(s) and clip(s) from the dashboard?`;
+      if (!confirm(msg)) return;
+      const res = await fetch(API + "/api/violations/delete", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ images: list }),
+      });
+      const text = await res.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (_) {}
+      if (!res.ok) {
+        const html404 = res.status === 404 && /<html/i.test(text);
+        alert(data.error || (html404
+          ? "Restart server.py (Ctrl+C), then run: python server.py"
+          : "Could not delete violation(s)."));
+        return;
+      }
+      await refreshViolationsFromServer();
+      applyViolationDateFilter();
+      if (activeView === "all-cameras") {
+        renderLiveGrid();
+        renderCameraTable();
+      } else if (activeView === "camera-detail" && currentCameraId) {
+        await renderCameraDetailContent(currentCameraId);
+      } else if (activeView === "violation-lookup" && lookupViolationId) {
+        const inputEl = document.getElementById("violationIdSearchInput");
+        const typed = normalizeViolationIdInput(inputEl ? inputEl.value : "");
+        if (!typed || typed === lookupViolationId) {
+          void searchViolationById(lookupViolationId, { force: true });
+        }
+      }
+    }
+
+    function renderDashboardKpis() {
+      const total = violations.length;
+      const totalLabel = document.getElementById("k-total-label");
+      if (totalLabel) totalLabel.textContent = "Total Violations";
+
+      document.querySelectorAll(".kpi[data-kpi-type]").forEach(kpi => {
+        kpi.classList.remove("kpi-active-filter", "kpi-muted");
+      });
+      document.getElementById("k-total").textContent = total;
+
+      let noHelmet = 0, noVest = 0, noGlasses = 0, noMask = 0, vehicle = 0, person = 0;
+      violations.forEach(v => {
+        if (v.no_helmet) noHelmet += 1;
+        if (v.no_vest) noVest += 1;
+        if (v.no_glasses) noGlasses += 1;
+        if (v.no_mask) noMask += 1;
+        if (isVehicleDetectedViolation(v)) vehicle += 1;
+        if (v.person_detected) person += 1;
+      });
+      document.getElementById("k-helmet").textContent = noHelmet;
+      document.getElementById("k-vest").textContent = noVest;
+      document.getElementById("k-glasses").textContent = noGlasses;
+      document.getElementById("k-mask").textContent = noMask;
+      document.getElementById("k-vehicle").textContent = vehicle;
+      document.getElementById("k-person").textContent = person;
+    }
+
+    function getViolationChartSeries() {
+      const activeTypes = getActiveViolationTypesForChart();
+      const emptyBucket = () => {
+        const b = {};
+        activeTypes.forEach(t => { b[t] = 0; });
+        return b;
+      };
+      const byDate = {};
+      violations.forEach(v => {
+        const d = violationDateKey(v);
+        if (!d) return;
+        if (!byDate[d]) byDate[d] = emptyBucket();
+        activeTypes.forEach(t => {
+          if (violationMatchesType(v, t)) byDate[d][t] += 1;
+        });
+      });
+      const labels = Object.keys(byDate).sort();
+      const series = { labels };
+      activeTypes.forEach(t => {
+        series[t] = labels.map(d => byDate[d][t]);
+      });
+      const totals = labels.map((_, i) => activeTypes.reduce((sum, t) => sum + series[t][i], 0));
+      activeTypes.forEach(t => {
+        series[t + "Pct"] = series[t].map((v, i) => (totals[i] > 0 ? (v * 100.0) / totals[i] : 0));
+      });
+      return series;
+    }
+
+    function getSelectedChartType() {
+      const sel = document.getElementById("chartTypeSelect");
+      return sel ? sel.value : "bar";
+    }
+
+    function buildViolationChartDatasets(chartType, series) {
+      const activeTypes = getActiveViolationTypesForChart();
+      const bar = (label, data, color) => ({
+        type: "bar",
+        label,
+        data,
+        yAxisID: "yCount",
+        backgroundColor: color,
+        borderRadius: 4,
+      });
+      const line = (label, data, borderColor, fillColor, dashed) => ({
+        type: "line",
+        label,
+        data,
+        yAxisID: chartType === "line-pct" || chartType === "combined" ? "yPct" : "yCount",
+        borderColor,
+        backgroundColor: fillColor,
+        pointRadius: 3,
+        tension: 0.3,
+        borderDash: dashed ? [6, 3] : undefined,
+      });
+      const datasets = [];
+      activeTypes.forEach(t => {
+        const meta = VIOLATION_TYPE_META[t];
+        if (!meta) return;
+        const counts = series[t] || [];
+        const pcts = series[t + "Pct"] || [];
+        if (chartType === "bar") {
+          datasets.push(bar(meta.label, counts, meta.bar));
+        } else if (chartType === "line") {
+          datasets.push(line(meta.label, counts, meta.line, meta.fill, false));
+        } else if (chartType === "line-pct") {
+          datasets.push(line(meta.label + " %", pcts, meta.line, meta.fill, true));
+        } else {
+          datasets.push(bar(meta.label, counts, meta.bar));
+          datasets.push(line(meta.label + " %", pcts, meta.line, meta.fill, true));
+        }
+      });
+      return datasets;
+    }
+
+    function buildViolationChartOptions(chartType) {
+      const scales = {
+        x: { ticks: { color: "#95a4b7" }, grid: { color: "#2a3647" } },
+      };
+      if (chartType === "line-pct") {
+        scales.yPct = {
+          position: "left",
+          ticks: {
+            color: "#95a4b7",
+            callback: (v) => `${Number(v).toFixed(0)}%`,
+          },
+          grid: { color: "#2a3647" },
+          min: 0,
+          max: 100,
+          beginAtZero: true,
+          title: { display: true, text: "Ratio %", color: "#95a4b7" },
+        };
+      } else if (chartType === "combined") {
+        scales.yCount = {
+          position: "left",
+          ticks: { color: "#95a4b7" },
+          grid: { color: "#2a3647" },
+          beginAtZero: true,
+          title: { display: true, text: "Counts", color: "#95a4b7" },
+        };
+        scales.yPct = {
+          position: "right",
+          ticks: {
+            color: "#95a4b7",
+            callback: (v) => `${Number(v).toFixed(0)}%`,
+          },
+          grid: { drawOnChartArea: false },
+          min: 0,
+          max: 100,
+          title: { display: true, text: "Ratio %", color: "#95a4b7" },
+        };
+      } else {
+        scales.yCount = {
+          position: "left",
+          ticks: { color: "#95a4b7" },
+          grid: { color: "#2a3647" },
+          beginAtZero: true,
+          title: { display: true, text: "Counts", color: "#95a4b7" },
+        };
+      }
+      return {
+        responsive: true,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { labels: { color: "#e6edf3", boxWidth: 14 } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => {
+                const label = ctx.dataset.label || "";
+                const val = Number(ctx.parsed.y || 0);
+                return ctx.dataset.yAxisID === "yPct"
+                  ? `${label}: ${val.toFixed(1)}%`
+                  : `${label}: ${val}`;
+              },
+            },
+          },
+        },
+        scales,
+      };
+    }
+
+    function buildViolationChart() {
+      const statusEl = document.getElementById("chartStatus");
+      const canvas = document.getElementById("violationChart");
+      if (statusEl) {
+        statusEl.textContent = "";
+        statusEl.classList.add("hidden");
+      }
+      if (!window.Chart) {
+        if (statusEl) {
+          statusEl.textContent = "Chart library unavailable (Chart.js not loaded).";
+          statusEl.classList.remove("hidden");
+        }
+        return;
+      }
+      if (!canvas) return;
+
+      const chartType = getSelectedChartType();
+      const series = getViolationChartSeries();
+      if (!series.labels.length) {
+        if (violationChart) {
+          violationChart.destroy();
+          violationChart = null;
+        }
+        if (statusEl) {
+          statusEl.textContent = "No dated violations to chart for the current filter.";
+          statusEl.classList.remove("hidden");
+        }
+        return;
+      }
+
+      const ctx = canvas.getContext("2d");
+      if (violationChart) violationChart.destroy();
+      try {
+        violationChart = new Chart(ctx, {
+          type: chartType === "line" || chartType === "line-pct" ? "line" : "bar",
+          data: {
+            labels: series.labels,
+            datasets: buildViolationChartDatasets(chartType, series),
+          },
+          options: buildViolationChartOptions(chartType),
+        });
+      } catch (err) {
+        console.error("chart build error:", err);
+        if (statusEl) {
+          statusEl.textContent = "Could not load graph.";
+          statusEl.classList.remove("hidden");
+        }
+      }
+    }
+
+    async function fetchCameraDetailViolations(camId) {
+      const res = await fetch(
+        API + "/api/camera-policies/cameras/" + encodeURIComponent(camId) + "/detail-violations",
+        { credentials: "same-origin" }
+      );
+      if (res.status === 404) {
+        const cam = findRegisteredCamera(camId);
+        return cam ? byCameraDetail(cam) : [];
+      }
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data.violations || [];
+    }
+
+    function cameraDetailSnapshotHtml(v) {
+      const clipOpenUrl = v.clip ? `/violations/${encodeURIComponent(v.clip)}` : "";
+      const imgHtml = v.image ? violationSnapshotPairHtml(v, true) : "";
+      const clipHtml = v.clip
+        ? `<div class="snapshot-label">Recorded video</div>
+           <video src="${clipOpenUrl}" controls preload="metadata" playsinline type="video/mp4"></video>
+           ${violationMediaTrigger("snapshot-open-tab", clipOpenUrl, "video", "View full screen", "Recorded clip")}`
+        : "";
+      const actionBtns = v.image
+        ? `<div class="snapshot-actions">
+             ${canDeleteViolations ? `<button type="button" class="btn-delete-row" data-delete-image="${esc(v.image)}"
+               title="Permanently delete snapshot and clip">Delete</button>` : ""}
+             ${canHideViolations ? `<button type="button" class="btn-hide-snapshot" data-hide-image="${esc(v.image)}"
+               title="Hide from camera detail only (keeps dashboard row)">Hide</button>` : ""}
+           </div>`
+        : "";
+      return `
+        <article class="snapshot" data-violation-image="${esc(v.image || "")}">
+          ${imgHtml}
+          ${clipHtml}
+          <div class="snapshot-meta">
+            <div><strong>${esc(v.datetime || "—")}</strong></div>
+            <div class="snapshot-camera-id"><strong>Camera:</strong> ${esc(violationCameraLabel(v))}</div>
+            <div>${violationBadges(v)}</div>
+            ${actionBtns}
+          </div>
+        </article>
+      `;
+    }
+
+    function bindCameraDetailViolationPager() {
+      const wrap = document.getElementById("cameraViolationsWrap");
+      if (!wrap) return;
+      wrap.querySelectorAll(".camera-detail-pager .pager-btn[data-page]").forEach(btn => {
+        if (btn.disabled) return;
+        btn.addEventListener("click", () => {
+          const p = parseInt(btn.getAttribute("data-page"), 10);
+          if (!Number.isFinite(p)) return;
+          cameraDetailViolationPage = p;
+          renderCameraDetailPage();
+          wrap.querySelector(".camera-detail-pager")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      });
+    }
+
+    function renderCameraDetailPage() {
+      const list = cameraDetailViolations;
+      const vioWrap = document.getElementById("cameraViolationsWrap");
+      const snaps = document.getElementById("cameraSnapshots");
+      if (!vioWrap || !snaps) return;
+
+      if (!list.length) {
+        vioWrap.innerHTML = '<div class="empty">No violations found for this camera/location.</div>';
+        snaps.innerHTML = '<div class="empty">No snapshots on this page. If <code>run_demo_cameras.py</code> is still running, new ones will appear here after a violation. Stop that script to keep this page empty.</div>';
+        return;
+      }
+
+      const totalPages = Math.max(1, Math.ceil(list.length / VIOLATION_PAGE_SIZE));
+      let page = cameraDetailViolationPage;
+      if (page > totalPages) page = totalPages;
+      if (page < 1) page = 1;
+      cameraDetailViolationPage = page;
+      const startIdx = (page - 1) * VIOLATION_PAGE_SIZE;
+      const pageSlice = list.slice(startIdx, startIdx + VIOLATION_PAGE_SIZE);
+
+      const rows = pageSlice.map(v => `
+        <tr>
+          <td>${violationIdCell(v, currentCameraId)}</td>
+          <td>${esc(v.datetime || "—")}</td>
+          <td>${violationBadges(v)}</td>
+          <td>${esc(violationCameraLabel(v))}</td>
+          <td>${esc(v.process_category_label || v.process_category || "unsafe_act")}</td>
+        </tr>
+      `).join("");
+      const pagerHtml = list.length > VIOLATION_PAGE_SIZE
+        ? buildViolationPagerHtml(list.length, page, "camera-detail-pager")
+        : "";
+      vioWrap.innerHTML = `
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th>ID</th><th>Date & Time</th><th>Violation</th><th>Camera ID</th><th>Process Category</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        </div>
+        ${pagerHtml}
+      `;
+      if (pagerHtml) bindCameraDetailViolationPager();
+
+      snaps.innerHTML = pageSlice.length
+        ? pageSlice.map(v => cameraDetailSnapshotHtml(v)).join("")
+        : '<div class="empty">No snapshots on this page. If <code>run_demo_cameras.py</code> is still running, new ones will appear here after a violation. Stop that script to keep this page empty.</div>';
+    }
+
+    async function renderCameraDetailContent(camId) {
+      const camera = findRegisteredCamera(camId);
+      if (!camera) return;
+      if (camId !== cameraDetailRenderedFor) {
+        cameraDetailViolationPage = 1;
+        cameraDetailRenderedFor = camId;
+      }
+      const list = await fetchCameraDetailViolations(camId);
+      cameraDetailViolations = list;
+      const zonePart = cameraZoneLabel(camera) !== "—" ? ` — Zone: ${cameraZoneLabel(camera)}` : "";
+      document.getElementById("cameraDetailTitle").textContent =
+        `Camera ${camera.id} — ${camera.location_name || "Unknown location"}${zonePart}`;
+      const clearBtn = document.getElementById("clearCameraDetailBtn");
+      if (clearBtn) {
+        if (canHideViolations) {
+          clearBtn.classList.remove("hidden");
+          clearBtn.onclick = () => clearCameraDetailSnapshots(camId);
+        } else {
+          clearBtn.classList.add("hidden");
+        }
+      }
+      renderCameraDetailPage();
+    }
+
+    async function refreshViolationsFromServer() {
+      const vioRes = await fetch(API + "/api/violations", { credentials: "same-origin" });
+      setAllViolations(vioRes.ok ? await vioRes.json() : []);
+      violations = getFilteredViolations();
+    }
+
+    async function refreshCamerasFromServer() {
+      const camRes = await fetch(API + "/api/camera-policies/cameras", { credentials: "same-origin" });
+      const allCameras = camRes.ok ? await camRes.json() : [];
+      applyCameraListsFromApi(allCameras);
+    }
+
+    async function clearCameraDetailSnapshots(camId) {
+      if (!camId) return;
+      if (!confirm(
+        "Clear all snapshots and clips from this camera detail page?\n\n" +
+        "The main dashboard violation table will not change."
+      )) return;
+      const res = await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: camId, clear_camera_detail: true }),
+      });
+      const text = await res.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (_) {}
+      if (!res.ok) {
+        const html404 = res.status === 404 && /<html/i.test(text);
+        alert(data.error || (html404
+          ? "Restart server.py (Ctrl+C), then run: python server.py"
+          : "Could not clear snapshots."));
+        return;
+      }
+      await refreshCamerasFromServer();
+      await renderCameraDetailContent(camId);
+      if (activeView === "all-cameras") {
+        renderLiveGrid();
+        renderCameraTable();
+      }
+      alert("Snapshots cleared from this camera detail page. The main dashboard table is unchanged.");
+    }
+
+    async function hideViolationSnapshot(imageBasename) {
+      if (!currentCameraId || !imageBasename) return;
+      if (!confirm("Hide this snapshot and recorded clip from camera detail?\n\nThey will still appear on the main dashboard until you delete them from Camera Setup.")) return;
+      const res = await fetch(API + "/api/camera-policies/cameras", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: currentCameraId,
+          hide_violation: true,
+          hide_violation_image: imageBasename,
+        }),
+      });
+      const text = await res.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch (_) {}
+      if (!res.ok) {
+        const html404 = res.status === 404 && /<html/i.test(text);
+        const msg = data.error || (html404
+          ? "Stop server.py (Ctrl+C) and run python server.py again, then retry."
+          : "Could not hide snapshot.");
+        alert(msg);
+        return;
+      }
+      await refreshCamerasFromServer();
+      await renderCameraDetailContent(currentCameraId);
+      if (activeView === "all-cameras") {
+        renderLiveGrid();
+        renderCameraTable();
+      }
+    }
+
+    function setCameraDetailUrl(camId, replace) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("view", "camera-detail");
+      url.searchParams.set("camera", camId);
+      const state = { view: "camera-detail", cameraId: camId };
+      if (replace) {
+        history.replaceState(state, "", url);
+      } else {
+        history.pushState(state, "", url);
+      }
+    }
+
+    async function openCameraDetail(camId) {
+      const camera = findRegisteredCamera(camId);
+      if (!camera) return;
+      if (camId !== currentCameraId) cameraDetailViolationPage = 1;
+      currentCameraId = camId;
+      switchView("camera-detail", true);
+      setCameraDetailUrl(camId, false);
+      const snaps = document.getElementById("cameraSnapshots");
+      const vioWrap = document.getElementById("cameraViolationsWrap");
+      if (snaps) snaps.innerHTML = '<div class="empty">Loading snapshots…</div>';
+      if (vioWrap) vioWrap.innerHTML = '<div class="empty">Loading violations…</div>';
+      try {
+        // Detail endpoint is camera-scoped; avoid reloading the full violations table.
+        await refreshCamerasFromServer();
+      } catch (e) {
+        console.error(e);
+      }
+      await renderCameraDetailContent(camId);
+      updatePpeBreadcrumbs();
+    }
+
+    function syncPpeViewUrl(key, replace) {
+      const url = new URL(window.location.href);
+      if (key === "dashboard-2") {
+        url.searchParams.delete("view");
+        url.searchParams.delete("camera");
+        url.searchParams.delete("id");
+      } else if (key === "all-cameras") {
+        url.searchParams.set("view", "all-cameras");
+        url.searchParams.delete("camera");
+        url.searchParams.delete("id");
+      } else if (key === "violation-lookup") {
+        url.searchParams.set("view", "violation-lookup");
+        url.searchParams.delete("camera");
+      } else if (key === "camera-detail") {
+        return;
+      }
+      const qs = url.searchParams.toString();
+      const path = url.pathname + (qs ? "?" + qs : "");
+      const state = {
+        view: key,
+        cameraId: key === "camera-detail" ? (currentCameraId || "") : "",
+        violationId: key === "violation-lookup" ? (lookupViolationId || "") : "",
+        returnContext: key === "violation-lookup" ? lookupReturnContext : null,
+      };
+      if (replace || !appNavShouldPush()) history.replaceState(state, "", path);
+      else history.pushState(state, "", path);
+    }
+
+    function updatePpeBreadcrumbs() {
+      const items = [{
+        label: "Dashboard",
+        onClick: activeView === "dashboard-2" ? undefined : () => switchView("dashboard-2", false, { replaceUrl: false }),
+        active: activeView === "dashboard-2",
+      }];
+      if (activeView === "all-cameras" || activeView === "camera-detail") {
+        items.push({
+          label: "All Cameras",
+          onClick: activeView === "camera-detail"
+            ? () => {
+              currentCameraId = "";
+              switchView("all-cameras", false, { replaceUrl: false });
+              refreshCamerasFromServer().then(() => {
+                renderLiveGrid();
+                renderCameraTable();
+              });
+            }
+            : undefined,
+          active: activeView === "all-cameras",
+        });
+      }
+      if (activeView === "violation-lookup") {
+        items.push({
+          label: "Violation lookup",
+          onClick: lookupViolationId
+            ? () => {
+              lookupViolationId = "";
+              const input = document.getElementById("violationIdSearchInput");
+              if (input) input.value = "";
+              const statusEl = document.getElementById("violationLookupStatus");
+              const detailEl = document.getElementById("violationLookupDetail");
+              if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
+              if (detailEl) detailEl.innerHTML = "";
+              setViolationLookupUrl("", true);
+              updatePpeBreadcrumbs();
+            }
+            : undefined,
+          active: !lookupViolationId,
+        });
+        if (lookupViolationId) items.push({ label: lookupViolationId, active: true });
+      }
+      if (activeView === "camera-detail" && currentCameraId) {
+        const cam = findRegisteredCamera(currentCameraId);
+        items.push({ label: (cam && (cam.name || cam.id)) || currentCameraId, active: true });
+      }
+      updateAppBreadcrumbs(items);
+    }
+
+    function switchView(key, keepMenuSelection, navOpts) {
+      navOpts = navOpts || {};
+      const views = {
+        "dashboard-2": "view-dashboard-2",
+        "all-cameras": "view-all-cameras",
+        "camera-detail": "view-camera-detail",
+        "violation-lookup": "view-violation-lookup",
+      };
+      activeView = key;
+      window.__ppeActiveView = key;
+      if (key !== "camera-detail") {
+        currentCameraId = "";
+      }
+      if (key !== "violation-lookup") {
+        lookupViolationId = "";
+      }
+      const refreshBtn = document.getElementById("refreshBtn");
+      document.getElementById("view-dashboard-2").classList.add("hidden");
+      document.getElementById("view-all-cameras").classList.add("hidden");
+      document.getElementById("view-camera-detail").classList.add("hidden");
+      document.getElementById("view-violation-lookup").classList.add("hidden");
+
+      if (views[key]) document.getElementById(views[key]).classList.remove("hidden");
+      if (key === "dashboard-2") document.getElementById("pageTitle").textContent = "Dashboard";
+      if (key === "all-cameras") document.getElementById("pageTitle").textContent = "All Cameras";
+      if (key === "camera-detail") document.getElementById("pageTitle").textContent = "Camera Detail";
+      if (key === "violation-lookup") document.getElementById("pageTitle").textContent = "Violation lookup";
+      if (refreshBtn) {
+        refreshBtn.classList.remove("hidden");
+      }
+
+      if (key === "dashboard-2" || key === "all-cameras" || key === "violation-lookup") {
+        if (!(key === "violation-lookup" && navOpts.skipUrlSync)) {
+          syncPpeViewUrl(key, !!navOpts.replaceUrl);
+        }
+      }
+
+      if (key !== "violation-lookup") {
+        lookupReturnContext = null;
+      }
+
+      if (typeof highlightPpeSidebarFromUrl === "function") {
+        highlightPpeSidebarFromUrl(key);
+      }
+      updatePpeBreadcrumbs();
+    }
+
+    async function loadUser(existingUser) {
+      const user = existingUser || await (async () => {
+        const res = await fetch(API + "/api/me", { credentials: "same-origin" });
+        if (res.status === 401) {
+          window.location.href = "/login";
+          return null;
+        }
+        return res.ok ? await res.json() : null;
+      })();
+      if (!user) {
+        if (!existingUser) window.location.href = "/login";
+        return null;
+      }
+      canDeleteViolations = !!user.can_delete_violations;
+      canHideViolations = !!user.can_hide_violations;
+      if (typeof initUserMenu === "function" && !existingUser) {
+        await initUserMenu(user);
+      }
+      return user;
+    }
+
+    async function loadData() {
+      const [camRes, vioRes, locRes] = await Promise.all([
+        fetch(API + "/api/camera-policies/cameras", { credentials: "same-origin" }),
+        fetch(API + "/api/violations", { credentials: "same-origin" }),
+        fetch(API + "/api/locations", { credentials: "same-origin" }),
+      ]);
+      setAllViolations(vioRes.ok ? await vioRes.json() : []);
+      if (locRes.ok) {
+        const list = await locRes.json();
+        activeLocationNames = (Array.isArray(list) ? list : [])
+          .map(l => (l.name || "").trim())
+          .filter(Boolean);
+      } else {
+        activeLocationNames = [];
+      }
+      syncViolationDateInputBounds();
+      const allCameras = camRes.ok ? await camRes.json() : [];
+      applyCameraListsFromApi(allCameras);
+      violations = getFilteredViolations();
+      populateDashboardScopeTree();
+      if (activeView === "dashboard-2") {
+        renderViolationTable();
+        renderDashboardKpis();
+        buildViolationChart();
+        updateViolationDateHint();
+      } else if (activeView === "all-cameras") {
+        renderLiveGrid();
+        renderCameraTable();
+      } else if (activeView === "camera-detail" && currentCameraId) {
+        await renderCameraDetailContent(currentCameraId);
+      }
+      if (typeof highlightPpeSidebarFromUrl === "function") {
+        highlightPpeSidebarFromUrl(activeView);
+      }
+    }
+
+    function applyViewFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const view = params.get("view");
+      if (!view || view === "dashboard-2") {
+        switchView("dashboard-2", false, { replaceUrl: true });
+        return;
+      }
+      if (view === "camera-detail") {
+        const camId = params.get("camera");
+        if (camId) {
+          currentCameraId = camId;
+          switchView("camera-detail", true, { replaceUrl: true });
+          void renderCameraDetailContent(camId);
+        }
+        return;
+      }
+      if (view === "violation-lookup") {
+        void openViolationLookupFromUrl(
+          params.get("id") || "",
+          params.get("image") || "",
+          params.get("ack") || ""
+        );
+        return;
+      }
+      const allowed = ["all-cameras"];
+      if (!allowed.includes(view)) return;
+      switchView(view, false, { replaceUrl: true });
+      if (view === "all-cameras") {
+        refreshCamerasFromServer().then(() => {
+          renderLiveGrid();
+          renderCameraTable();
+        });
+      }
+    }
+
+    async function refreshDashboardData() {
+      if (dataRefreshInFlight) return;
+      // Keep violation lookup and camera detail stable — no background polling on these views.
+      if (activeView === "violation-lookup" || activeView === "camera-detail") return;
+      dataRefreshInFlight = true;
+      try {
+        // Background poll: violations only (cameras/locations rarely change).
+        await refreshViolationsFromServer();
+        if (activeView === "dashboard-2") {
+          renderViolationTable();
+          renderDashboardKpis();
+          buildViolationChart();
+          updateViolationDateHint();
+        } else if (activeView === "all-cameras") {
+          renderLiveGrid();
+          renderCameraTable();
+        }
+      } finally {
+        dataRefreshInFlight = false;
+      }
+    }
+
+    async function load() {
+      if (dataRefreshInFlight) return;
+      dataRefreshInFlight = true;
+      try {
+        const sidebarUser = await initPpeSidebar();
+        bindPpeMenuClicks();
+        const user = await loadUser(sidebarUser || undefined);
+        if (!user) return;
+        const dateHint = document.getElementById("violationDateHint");
+        if (dateHint) dateHint.textContent = "Loading violations…";
+        await Promise.all([loadData(), loadSavedDashboardFilters()]);
+        if (activeView !== "camera-detail") {
+          applyViewFromUrl();
+        } else if (currentCameraId) {
+          await renderCameraDetailContent(currentCameraId);
+        }
+        if (typeof highlightPpeSidebarFromUrl === "function") {
+          highlightPpeSidebarFromUrl(activeView);
+        }
+        updatePpeBreadcrumbs();
+      } catch (e) {
+        console.error(e);
+        document.getElementById("liveCameraGrid").innerHTML = '<div class="empty">Could not load camera data.</div>';
+        document.getElementById("cameraTableWrap").innerHTML = '<div class="empty">Could not load list.</div>';
+        document.getElementById("violationTableWrap").innerHTML = '<div class="empty">Could not load violations.</div>';
+        const statusEl = document.getElementById("chartStatus");
+        if (statusEl) {
+          statusEl.textContent = "Could not load graph.";
+          statusEl.classList.remove("hidden");
+        }
+      } finally {
+        dataRefreshInFlight = false;
+      }
+    }
+
+    function bindPpeMenuClicks() {
+      const nav = document.getElementById("appSidebarNav");
+      if (!nav || nav.dataset.navBound === "1") return;
+      nav.dataset.navBound = "1";
+      nav.addEventListener("click", (e) => {
+        const btn = e.target.closest(".menu-btn[data-view]");
+        if (!btn) return;
+        e.preventDefault();
+        const navId = btn.getAttribute("data-nav-id");
+        if (typeof highlightSidebarNav === "function" && navId) {
+          highlightSidebarNav(navId);
+        }
+        const view = btn.getAttribute("data-view");
+        switchView(view, false, { replaceUrl: false });
+        if (view === "dashboard-2") {
+          applyViolationDateFilter();
+        } else if (view === "all-cameras") {
+          refreshCamerasFromServer().then(() => {
+            renderLiveGrid();
+            renderCameraTable();
+          });
+        } else if (view === "violation-lookup") {
+          const statusEl = document.getElementById("violationLookupStatus");
+          const detailEl = document.getElementById("violationLookupDetail");
+          if (!lookupViolationId) {
+            if (statusEl) statusEl.textContent = "Enter a violation ID to view full details.";
+            if (detailEl) detailEl.innerHTML = "";
+          }
+        }
+      });
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", load);
+    document.getElementById("cameraSnapshots").addEventListener("click", (e) => {
+      const deleteBtn = e.target.closest("[data-delete-image]");
+      if (deleteBtn) {
+        e.preventDefault();
+        deleteViolationSnapshots([deleteBtn.getAttribute("data-delete-image") || ""], 1);
+        return;
+      }
+      const hideBtn = e.target.closest("[data-hide-image]");
+      if (!hideBtn) return;
+      e.preventDefault();
+      hideViolationSnapshot(hideBtn.getAttribute("data-hide-image"));
+    });
+    const chartTypeSelect = document.getElementById("chartTypeSelect");
+    if (chartTypeSelect) {
+      chartTypeSelect.addEventListener("change", buildViolationChart);
+    }
+    const violationFilterToggleBtn = document.getElementById("violationFilterToggleBtn");
+    if (violationFilterToggleBtn) {
+      violationFilterToggleBtn.addEventListener("click", () => {
+        const panel = document.getElementById("violationFilterPanel");
+        const isOpen = panel && !panel.classList.contains("is-collapsed");
+        setViolationFilterPanelOpen(!isOpen);
+      });
+    }
+    document.getElementById("filterModeCustom")?.addEventListener("change", () => setFilterMode("custom"));
+    document.getElementById("filterModeSaved")?.addEventListener("change", () => setFilterMode("saved"));
+    const savedFilterSelect = document.getElementById("savedFilterSelect");
+    if (savedFilterSelect) {
+      savedFilterSelect.addEventListener("change", () => {
+        updateSavedFilterPreview();
+        if (document.getElementById("filterModeSaved")?.checked && savedFilterSelect.value) {
+          applySelectedSavedFilter();
+        }
+        updateSavedFilterDeleteBtn();
+      });
+    }
+    const violationFilterApplyBtn = document.getElementById("violationFilterApplyBtn");
+    if (violationFilterApplyBtn) {
+      violationFilterApplyBtn.addEventListener("click", () => {
+        if (document.getElementById("filterModeSaved")?.checked) {
+          updateSavedFilterPreview();
+          applySelectedSavedFilter();
+          setViolationFilterPanelOpen(false);
+          return;
+        }
+        applyViolationDateFilter(true);
+      });
+    }
+    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("keydown", e => {
+        if (e.key === "Enter") applyViolationDateFilter(true);
+      });
+    });
+    ["violationDateFrom", "violationDateTo", "violationTimeFrom", "violationTimeTo"].forEach(id => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener("change", syncQuickRangeActiveChip);
+    });
+    const filterQuickRange = document.getElementById("filterQuickRange");
+    if (filterQuickRange) {
+      filterQuickRange.addEventListener("click", e => {
+        const chip = e.target.closest(".quick-range-chip[data-range]");
+        if (!chip) return;
+        e.preventDefault();
+        applyDatePreset(chip.getAttribute("data-range"));
+      });
+    }
+    const violationDateAllBtn = document.getElementById("violationDateAllBtn");
+    if (violationDateAllBtn) {
+      violationDateAllBtn.addEventListener("click", () => {
+        clearDashboardFilters();
+        applyViolationDateFilter();
+      });
+    }
+    const violationFilterSaveBtn = document.getElementById("violationFilterSaveBtn");
+    if (violationFilterSaveBtn) {
+      violationFilterSaveBtn.addEventListener("click", () => void saveCurrentDashboardFilter());
+    }
+    const violationFilterDeleteSavedBtn = document.getElementById("violationFilterDeleteSavedBtn");
+    if (violationFilterDeleteSavedBtn) {
+      violationFilterDeleteSavedBtn.addEventListener("click", () => void deleteSelectedSavedFilter());
+    }
+    const violationDeleteFilteredBtn = document.getElementById("violationDeleteFilteredBtn");
+    if (violationDeleteFilteredBtn) {
+      violationDeleteFilteredBtn.addEventListener("click", () => {
+        const images = violations.map(v => (v.image || "").trim()).filter(Boolean);
+        if (!images.length) {
+          alert("No violations in the current filter to delete.");
+          return;
+        }
+        deleteViolationSnapshots(images, images.length);
+      });
+    }
+    const violationTableWrap = document.getElementById("violationTableWrap");
+    if (violationTableWrap) {
+      violationTableWrap.addEventListener("click", e => {
+        const btn = e.target.closest(".btn-delete-row[data-delete-image]");
+        if (!btn) return;
+        e.preventDefault();
+        deleteViolationSnapshots([btn.getAttribute("data-delete-image") || ""], 1);
+      });
+    }
+    const violationIdSearchBtn = document.getElementById("violationIdSearchBtn");
+    if (violationIdSearchBtn) {
+      violationIdSearchBtn.addEventListener("click", () => searchViolationById(undefined, { force: true }));
+    }
+    const violationIdSearchInput = document.getElementById("violationIdSearchInput");
+    if (violationIdSearchInput) {
+      violationIdSearchInput.addEventListener("keydown", e => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          searchViolationById(undefined, { force: true });
+        }
+      });
+    }
+    const violationLookupDetail = document.getElementById("violationLookupDetail");
+    if (violationLookupDetail) {
+      violationLookupDetail.addEventListener("click", e => {
+        const pagerBtn = e.target.closest(".lookup-related-pager .pager-btn[data-page]");
+        if (pagerBtn && !pagerBtn.disabled) {
+          e.preventDefault();
+          const p = parseInt(pagerBtn.getAttribute("data-page"), 10);
+          if (!Number.isFinite(p) || !lookupDetailViolation) return;
+          violationLookupPage = p;
+          renderViolationLookupDetail(lookupDetailViolation, lookupRelatedViolations);
+          const pager = violationLookupDetail.querySelector(".lookup-related-pager");
+          if (pager) pager.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          return;
+        }
+        const deleteBtn = e.target.closest("[data-delete-image]");
+        if (deleteBtn) {
+          e.preventDefault();
+          deleteViolationSnapshots([deleteBtn.getAttribute("data-delete-image") || ""], 1);
+          return;
+        }
+        const respondBtn = e.target.closest("[data-respond-alert]");
+        if (respondBtn) {
+          e.preventDefault();
+          void respondToViolationAlert(respondBtn.getAttribute("data-respond-alert") || "");
+          return;
+        }
+        const camBtn = e.target.closest("[data-open-camera]");
+        if (camBtn) {
+          e.preventDefault();
+          openCameraDetail(camBtn.getAttribute("data-open-camera") || "");
+        }
+      });
+    }
+    document.addEventListener("click", e => {
+      const link = e.target.closest(".violation-id-link[data-violation-id]");
+      if (!link) return;
+      e.preventDefault();
+      const returnCam = (link.getAttribute("data-return-camera") || "").trim();
+      if (returnCam && activeView !== "violation-lookup") {
+        lookupReturnContext = { view: "camera-detail", cameraId: returnCam };
+      }
+      openViolationLookup(link.getAttribute("data-violation-id") || "", false);
+    });
+
+    window.addEventListener("popstate", () => {
+      const params = new URLSearchParams(window.location.search);
+      const view = params.get("view");
+      if (view === "camera-detail" && params.get("camera")) {
+        currentCameraId = params.get("camera");
+        switchView("camera-detail", true, { replaceUrl: true });
+        void renderCameraDetailContent(currentCameraId);
+        return;
+      }
+      if (view === "violation-lookup") {
+        if (history.state && history.state.returnContext) {
+          lookupReturnContext = history.state.returnContext;
+        }
+        void openViolationLookupFromUrl(
+          params.get("id") || "",
+          params.get("image") || "",
+          ""
+        );
+        return;
+      }
+      if (!view || view === "dashboard-2") {
+        switchView("dashboard-2", false, { replaceUrl: true });
+        violations = getFilteredViolations();
+        renderViolationTable();
+        renderDashboardKpis();
+        buildViolationChart();
+        updateViolationDateHint();
+        return;
+      }
+      if (view === "all-cameras") {
+        switchView("all-cameras", false, { replaceUrl: true });
+        refreshCamerasFromServer().then(() => {
+          renderLiveGrid();
+          renderCameraTable();
+        });
+        return;
+      }
+      applyViewFromUrl();
+    });
+
+    const _ppeInitParams = new URLSearchParams(window.location.search);
+    history.replaceState({
+      view: _ppeInitParams.get("view") || "dashboard-2",
+      cameraId: _ppeInitParams.get("camera") || "",
+      violationId: _ppeInitParams.get("id") || "",
+    }, "", window.location.pathname + window.location.search);
+
+    load();
+    bindViolationMediaViewer();
+    setInterval(refreshDashboardData, 30000);
+    if (typeof startLiveSync === "function") {
+      startLiveSync(() => {
+        // Admin saved cameras/locations/users — refresh full dashboard data.
+        void loadData();
+        void loadUser();
+      });
+    }
+  </script>
+</body>
+</html>

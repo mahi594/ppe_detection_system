@@ -1,0 +1,13 @@
+
+ultralytics>=8.0.196
+opencv-python
+numpy
+torch>=2.0.0
+requests
+fastapi
+uvicorn[standard]
+python-multipart
+huggingface_hub
+python-dotenv
+imageio-ffmpeg
+psycopg[binary]>=3.1
