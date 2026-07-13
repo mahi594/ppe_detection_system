@@ -1,0 +1,196 @@
+PPE Detection System — Backend Architecture
+============================================
+
+Run the web server:  python server.py   →  http://127.0.0.1:5000
+Run detection:       python backend/scripts/run_demo_cameras.py
+
+
+OVERVIEW — five main folders
+----------------------------
+
+| Folder       | Role                              | When it runs                        |
+|--------------|-----------------------------------|-------------------------------------|
+| web/         | HTTP layer — pages & REST APIs    | While server.py is running          |
+| services/    | Business logic & app rules        | Called by web, detection, scripts   |
+| db/          | PostgreSQL connection & storage   | When DATABASE_URL is set in .env    |
+| detection/   | Computer vision / YOLO pipeline   | While run_demo_cameras.py is active |
+| scripts/     | Manual dev/ops commands           | You run from terminal when needed   |
+
+
+HOW THEY CONNECT
+----------------
+
+  Browser (frontend pages)
+       ↓
+  web/          ← FastAPI routes (login, APIs, HTML pages)
+       ↓
+  services/     ← cameras, users, violations, email, locations
+       ↓
+  db/           ← PostgreSQL tables (users, cameras, violations, …)
+       +
+  data/ + violations/ on disk  ← snapshots, clips, legacy JSON
+
+  scripts/run_demo_cameras.py
+       ↓
+  detection/runner.py   ← reads frames, runs YOLO, saves violations
+       ↓
+  services/  +  disk
+
+
+================================================================================
+1. detection/ — the vision engine
+================================================================================
+Real-time PPE detection pipeline. Reads video frames, runs YOLO, checks
+zones/rules, and produces violations.
+
+  runner.py         Main loop: read frame → detect → save violation
+  model_loader.py   Fix YOLO / PyTorch loading issues
+  video_source.py   Open IP / RTSP / MJPEG / file / webcam streams
+  zone_crop.py      Crop frame to detection areas before inference
+  detections.py     Parse YOLO boxes (person, vehicle, PPE classes)
+  geometry.py       Box overlap, head/torso regions, zone checks
+  polygons.py       Polygon math for drawn detection areas
+  zones.py          Apply per-zone rules from Camera Setup
+  ppe_rules.py      Helmet / vest / mask / glasses violation logic
+  tracking.py       Same-person / same-vehicle deduplication
+  scene.py          Detect scene cuts in long video files
+  snapshots.py      Save violation JPG + DB row
+  clips.py          Record before/after video clips
+  display.py        Optional OpenCV preview window
+  constants.py      Label maps and violation text
+
+Think of it as: "Watch the video and find safety violations."
+
+
+================================================================================
+2. services/ — the app's brain and storage
+================================================================================
+Business logic used by the web UI and detection. Handles configuration,
+users, permissions, and persistence.
+
+  camera_policies.py      Cameras, zones, locations, video sources, hierarchy
+  violations_log.py       Store, query, filter, hide, delete violations
+  users.py                User accounts (create, update, delete)
+  user_scope.py           Roles & scope — who can see which cameras
+  location_policies.py    Location & zone setup
+  email_alert.py          Send violation email alerts
+  alert_escalation.py     Multi-level alert escalation timers
+  alert_escalation_store.py   Persist escalation state
+  alert_recipients.py     Resolve who gets alerted
+  camera_detail_prefs.py  Per-camera dashboard prefs (hidden images, etc.)
+  saved_filters.py        Saved dashboard filter presets per user
+
+The web/ routes call into services/, not directly into detection code.
+
+Think of it as: "Manage the system — who, what cameras, what rules, what got saved."
+
+
+================================================================================
+3. web/ — the front door (HTTP)
+================================================================================
+FastAPI application that connects the browser to the rest of the app.
+
+  app.py              Create FastAPI app, register routers, startup sync
+  auth_helpers.py     Login checks, role/permission guards
+  media_helpers.py    Serve violation images, clips, camera preview media
+
+  routes/pages.py       HTML pages (dashboard, camera setup, location setup, login)
+  routes/auth.py        Login, logout, session, /api/me
+  routes/violations.py  Violations API (list, filter, KPIs, hide, delete)
+  routes/cameras.py     Camera setup API (config, zones, preview frame)
+  routes/locations.py   Locations & zones API
+  routes/users.py       User management API
+
+Flow:  Browser → web/ route → services/ → db/ (and/or disk) → JSON or HTML
+
+web/ does NOT run detection. Detection is started separately via scripts/.
+
+Think of it as: "What the user / browser can call."
+
+
+================================================================================
+4. db/ — the database layer (PostgreSQL)
+================================================================================
+How persistent data is stored when DATABASE_URL is set in .env.
+
+  schema.sql       Table definitions — run once to create the database
+  connection.py    Connect to Postgres (get_connection, postgres_enabled)
+  pg_stores.py     Read/write users, cameras, locations, zone assignments
+  compat.py        SQLite-shaped query API on top of Postgres (violations_log)
+
+Main tables:
+  users                    Logins, roles, scope_type, scope_ids
+  locations                Site names
+  location_areas           Zones within a location
+  cameras                  Camera id, name, source, email_alerts, …
+  camera_zone_assignments  Per-camera zones, detection_areas, rules, bounds
+  camera_detail_prefs      Dashboard prefs per camera
+  saved_filters            Saved dashboard filters per user
+  alert_escalations        Escalating email alert state
+  violations               Violation records for the dashboard
+
+services/ talks to db/ when Postgres is enabled; some data also lives in
+data/*.json and violations/ on disk.
+
+Think of it as: "Where persistent data lives."
+
+
+================================================================================
+5. scripts/ — manual utilities
+================================================================================
+Standalone commands you run yourself. Not part of the normal web request flow.
+
+  run_demo_cameras.py         Start detection for all cameras in Camera Setup
+  migrate_to_postgres.py      One-time import of JSON/SQLite → PostgreSQL
+  download_model.py           Download the YOLO weights
+  train_ppe.py                Train / fine-tune the PPE model
+  send_test_email.py          Test SMTP / email alert configuration
+  reencode_violation_clips.py Re-encode stored violation video clips
+
+Think of it as: "Dev/ops tools — run once or when you need them."
+
+
+================================================================================
+OTHER ROOT-LEVEL BACKEND FILES
+================================================================================
+
+  _bootstrap.py       Add backend/ to sys.path; set cwd to project root
+  paths.py            PROJECT_ROOT, DATA_DIR, VIOLATIONS_DIR, frontend paths
+  bounds.py           Normalize ROI bounds [x1,y1,x2,y2]
+  detection_areas.py  Normalize / validate detection area polygons
+  config/settings.py  Env vars, thresholds, demo cameras, email settings
+
+
+================================================================================
+EXAMPLE FLOWS
+================================================================================
+
+Open dashboard:
+  1. Browser → GET /dashboard-v2          (web/routes/pages.py)
+  2. Page calls GET /api/violations       (web/routes/violations.py)
+  3. → services/violations_log.py
+  4. → db/ (Postgres) and/or violations/ folder on disk
+  5. JSON returned to browser
+
+Save camera zones (Camera Setup):
+  1. camera_setup.html → POST /api/camera-policies/.../configuration
+  2. → web/routes/cameras.py
+  3. → services/camera_policies.py
+  4. → db/pg_stores.py (camera_zone_assignments table)
+
+Run live detection:
+  1. python backend/scripts/run_demo_cameras.py
+  2. → detection/runner.py (one process per camera)
+  3. Reads camera config from services/camera_policies
+  4. On violation → services/violations_log + snapshot/clip to disk
+
+
+================================================================================
+SIMPLE MENTAL MODEL
+================================================================================
+
+  web/        = What the browser can call
+  services/   = What the app does with that request
+  db/         = Where persistent data is stored
+  detection/  = Background worker watching video
+  scripts/    = Commands you run manually outside the web server
