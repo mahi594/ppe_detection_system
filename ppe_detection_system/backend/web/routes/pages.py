@@ -2,7 +2,7 @@
 import os
 
 from fastapi import APIRouter, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 from paths import FRONTEND_PAGES_DIR, FRONTEND_STATIC_DIR
 from web.auth_helpers import (
@@ -32,12 +32,20 @@ def common_js():
     return response
 
 
-@router.get("/dashboard-v2")
-def dashboard_v2(request: Request):
+@router.get("/dashboard")
+def dashboard(request: Request):
     redirect_resp = require_login_page(request)
     if redirect_resp is not None:
         return redirect_resp
     return _send_frontend_page("ppe.html")
+
+
+@router.get("/dashboard-v2")
+def dashboard_v2_redirect(request: Request):
+    """Legacy URL — redirect to /dashboard."""
+    query = request.url.query
+    dest = "/dashboard" + (f"?{query}" if query else "")
+    return RedirectResponse(dest, status_code=301)
 
 
 @router.get("/camera-setup")

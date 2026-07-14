@@ -104,13 +104,13 @@ CLEAR_REPORTED_PERSONS_ON_SCENE_BREAK = True
 ENABLE_SCENE_BREAK_VISUAL_RESET = True
 SCENE_BREAK_VISUAL_CORRELATION = 0.30
 # Min seconds between saves for the same scene (bypassed when a new person violates).
-SCENE_MIN_SECONDS_BETWEEN_SAVES = 10
+SCENE_MIN_SECONDS_BETWEEN_SAVES = 20
 # At most one "Vehicle detected" snapshot per scene segment (same loader/saw not repeated).
 SEGMENT_MAX_VEHICLE_VIOLATIONS = 1
 # Extra guard between person snapshots when no new unreported person is present.
-PERSON_SCENE_COOLDOWN_SEC = 10
+PERSON_SCENE_COOLDOWN_SEC = 30
 # Minimum seconds between saving any two violation images (global throttle).
-VIOLATION_SAVE_COOLDOWN_SEC = 6
+VIOLATION_SAVE_COOLDOWN_SEC = 12
 # True: one snapshot per violating person; new snapshot only for a new person after the prior left the frame.
 PER_PERSON_VIOLATION_TRACKING = True
 REPORTED_PERSON_DUPLICATE_IOU_THRESHOLD = 0.7
@@ -125,3 +125,7 @@ VEHICLE_RE_ALERT_SEC = 120
 CLIP_FPS = 5
 CLIP_PRE_SEC = 60   # seconds of video to keep before violation
 CLIP_POST_SEC = 60  # seconds to record after violation
+
+# Debug frame dumps (output_frames/). Off by default — fills disk quickly.
+# Violations still save normally to violations/.
+SAVE_OUTPUT_FRAMES = False

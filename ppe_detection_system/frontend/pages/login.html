@@ -154,6 +154,11 @@
       box.textContent = "Invalid email or password.";
       box.style.display = "block";
     }
+    if (params.get("reason") === "session") {
+      const box = document.getElementById("errorBox");
+      box.textContent = "Your session ended. Please sign in again.";
+      box.style.display = "block";
+    }
     fetch("/api/me", { credentials: "same-origin" })
       .then(r => r.ok ? r.json() : null)
       .then(me => {
@@ -162,7 +167,7 @@
         const who = me.name || me.email;
         box.innerHTML =
           "You are already signed in as <strong>" + who.replace(/</g, "&lt;") + "</strong>. "
-          + "<a href=\"/dashboard-v2\">Continue to dashboard</a> or "
+          + "<a href=\"/dashboard\">Continue to dashboard</a> or "
           + "<a href=\"/logout\">sign out</a> to use a different account.";
         box.style.display = "block";
       })

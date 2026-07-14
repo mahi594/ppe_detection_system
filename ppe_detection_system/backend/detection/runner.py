@@ -50,6 +50,7 @@ from config.settings import (
     CLIP_FPS,
     CLIP_PRE_SEC,
     CLIP_POST_SEC,
+    SAVE_OUTPUT_FRAMES,
 )
 from paths import MODEL_PATH
 from detection.constants import (
@@ -108,7 +109,7 @@ from detection.scene import (
 )
 from detection.snapshots import save_violation_image
 from detection.clips import _write_clip_thread
-from detection.video_source import open_ip_camera
+from detection.video_source import open_ip_camera, open_local_capture, frame_is_usable, warmup_capture
 
 
 def _persons_for_zone_check(persons, crop_meta):
@@ -192,7 +193,10 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
     gui_available = show_gui and check_opencv_gui()
     if not gui_available:
         print("Warning: OpenCV GUI (cv2.imshow) is not available.")
-        print("Frames will be saved to 'output_frames' directory instead.")
+        if SAVE_OUTPUT_FRAMES:
+            print("Frames will be saved to 'output_frames' directory instead.")
+        else:
+            print("Debug frame dumps are off (SAVE_OUTPUT_FRAMES=False) — disk will not fill with output_frames.")
         print("To enable GUI, install: pip install opencv-contrib-python")
         print("Press Ctrl+C to stop processing.\n")
     else:
@@ -213,19 +217,40 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             print("ERROR: Could not open IP camera stream")
             print(f"{'='*60}")
             print("\nTroubleshooting: Verify the URL works in a browser and check firewall/network.")
+            if "detection-feed" in active_source:
+                print("For webcam detection, ensure server.py is running on port 5000.")
             return False
     else:
         # Local camera (integer index) or recorded video file (string path)
-        if isinstance(active_source, str):
+        if isinstance(active_source, str) and not str(active_source).strip().isdigit():
             print(f"Opening video file: {active_source}")
         else:
             print(f"Opening local camera: {active_source}")
-        capture = cv2.VideoCapture(active_source)
-        if not capture.isOpened():
+        capture = open_local_capture(active_source)
+        if capture is None or not capture.isOpened():
             print(f"Error: Could not open video source: {active_source}")
             if isinstance(active_source, str) and not active_source.isdigit():
                 print("For a video file, ensure the path is correct and the file exists (e.g. recorded_footage.mp4).")
+            else:
+                print("For a webcam, close other apps using the camera and keep server.py running.")
             return False
+
+    warmup_limit = (
+        120
+        if isinstance(active_source, str)
+        and str(active_source).lower().startswith(("http://", "https://"))
+        else 45
+    )
+    if not warmup_capture(capture, max_frames=warmup_limit):
+        print("\nWARNING: Camera is returning black/empty frames.")
+        print("If using a webcam: keep server.py running and leave dashboard live view open,")
+        print("or close all live views and let detection open the webcam exclusively.")
+        return False
+
+    probe_ret, probe_frame = capture.read()
+    if not probe_ret or not frame_is_usable(probe_frame):
+        print("\nWARNING: Could not read a usable frame from the video source.")
+        return False
 
     print("Video source opened successfully!")
 
@@ -660,7 +685,8 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     pruned = prune_stale_reported_persons(
                         reported_persons, person_left_sec, loop_now
                     )
-                    if len(pruned) < len(reported_persons):
+                    # Only unlock when every tracked person has left — not when one of a group expires.
+                    if not pruned and reported_persons:
                         ppe_violation_locked = False
                     reported_persons = pruned
                 if vehicle_in_zone:
@@ -685,6 +711,9 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                     and file_ppe_snapshot_saved
                     and person_violation
                 ):
+                    skip_person_save = True
+                # After first PPE alert for people still in frame, do not spam more PPE snapshots.
+                if person_violation and ppe_violation_locked:
                     skip_person_save = True
                 if person_violation and not skip_person_save:
                     if is_zoomed and not camera_areas:
@@ -1068,9 +1097,12 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                         run_control["stop"] = True
                         break
             else:
-                filename = save_frame(annotated_frame, frame_count)
-                if frame_count % 30 == 0:
-                    print(f"Saved frame {frame_count} to {filename}. Press Ctrl+C to stop.")
+                if SAVE_OUTPUT_FRAMES:
+                    filename = save_frame(annotated_frame, frame_count)
+                    if frame_count % 30 == 0:
+                        print(f"Saved frame {frame_count} to {filename}. Press Ctrl+C to stop.")
+                elif frame_count % 30 == 0:
+                    print(f"Processing frame {frame_count}. Press Ctrl+C to stop.")
                 time.sleep(0.033)
 
             frame_count += 1
@@ -1090,6 +1122,6 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
             pass
 
     print(f"\nProcessing complete. Processed {frame_count} frames.")
-    if not gui_available:
+    if not gui_available and SAVE_OUTPUT_FRAMES:
         print(f"All frames saved to 'output_frames' directory.")
     return True

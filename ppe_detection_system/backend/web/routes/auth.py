@@ -30,7 +30,7 @@ def index(request: Request):
         access = get_user_access(request)
         if password_reset_required(access):
             return RedirectResponse("/set-password", status_code=302)
-        return RedirectResponse("/dashboard-v2", status_code=302)
+        return RedirectResponse("/dashboard", status_code=302)
     return RedirectResponse("/login", status_code=302)
 
 
@@ -67,7 +67,7 @@ def login_page_post(
         return RedirectResponse("/set-password", status_code=302)
     if next_url:
         return RedirectResponse(next_url, status_code=302)
-    return RedirectResponse("/dashboard-v2", status_code=302)
+    return RedirectResponse("/dashboard", status_code=302)
 
 
 @router.get("/set-password")
@@ -89,7 +89,7 @@ def set_password_page_post(
         return RedirectResponse("/login", status_code=302)
     access = get_user_access(request)
     if not password_reset_required(access):
-        return RedirectResponse("/dashboard-v2", status_code=302)
+        return RedirectResponse("/dashboard", status_code=302)
     current = (current_password or "").strip()
     new = (new_password or "").strip()
     confirm = (confirm_password or "").strip()
@@ -108,7 +108,7 @@ def set_password_page_post(
             return RedirectResponse("/set-password?error=mismatch", status_code=302)
         return RedirectResponse("/set-password?error=weak", status_code=302)
     request.session["user"] = updated
-    return RedirectResponse("/dashboard-v2", status_code=302)
+    return RedirectResponse("/dashboard", status_code=302)
 
 
 @router.post("/api/auth/set-password")

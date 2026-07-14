@@ -284,6 +284,51 @@
       color: var(--accent);
     }
     .badge.inactive { background: rgba(248, 81, 73, 0.15); color: var(--danger); }
+    .status-label {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .status-label.active { color: var(--accent); }
+    .status-label.inactive { color: var(--danger); }
+    .view-details {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 0.35rem 1rem;
+      font-size: 0.9rem;
+      margin-bottom: 1rem;
+    }
+    .view-details dt { color: var(--muted); margin: 0; }
+    .view-details dd { margin: 0; }
+    .view-scope-panel {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--input-bg);
+      padding: 0.75rem 0.9rem;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .view-scope-panel h4 {
+      margin: 0 0 0.65rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .view-scope-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .view-scope-list ul {
+      list-style: none;
+      margin: 0.35rem 0 0.5rem 1rem;
+      padding: 0 0 0 0.75rem;
+      border-left: 1px solid var(--border);
+    }
+    .view-scope-list li { margin: 0.25rem 0; line-height: 1.45; }
+    .view-scope-list .item-title { font-weight: 600; }
+    .view-scope-list .item-meta { color: var(--muted); font-size: 0.82rem; }
+    .modal-view { max-width: min(96vw, 640px); }
     .modal-backdrop {
       position: fixed; inset: 0;
       background: rgba(15, 20, 25, 0.9);
@@ -450,6 +495,18 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="userViewModal">
+    <div class="modal modal-view">
+      <button type="button" class="modal-close" id="closeUserViewModal">&times;</button>
+      <h3 id="userViewTitle">User details</h3>
+      <div id="userViewBody"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="closeUserViewBtn">Close</button>
+        <button type="button" class="btn btn-primary" id="viewModalEditBtn">Edit user</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/common.js"></script>
   <script>
     const API = "";
@@ -470,24 +527,109 @@
       return match ? match.label : roleId;
     }
 
-    function scopeSummary(user) {
+    function scopeCountLabel(user) {
       if (user.role === "system_admin") return "All sites";
       const ids = user.scope_ids || [];
-      if (!ids.length) return "—";
-      if (user.scope_type === "location") return ids.join(", ");
-      if (user.scope_type === "zone") {
-        return ids.map(id => {
-          const z = scopeOptions.zones.find(x => x.id === id);
-          return z ? z.name : id;
-        }).join(", ");
+      if (!ids.length) return "No scope";
+      const n = ids.length;
+      const type = (user.scope_type || scopeTypeForRole(user.role) || "camera").toLowerCase();
+      if (type === "location") return n === 1 ? "1 location" : `${n} locations`;
+      if (type === "zone") return n === 1 ? "1 zone" : `${n} zones`;
+      return n === 1 ? "1 camera" : `${n} cameras`;
+    }
+
+    function buildAssignedScopeTreeHtml(user) {
+      if (user.role === "system_admin") {
+        return '<p class="scope-hint" style="margin:0;">Full access to all locations, zones, and cameras.</p>';
       }
-      if (user.scope_type === "camera") {
-        return ids.map(id => {
-          const c = scopeOptions.cameras.find(x => x.id === id);
-          return c ? `${c.name} (${id})` : id;
-        }).join(", ");
+      const ids = new Set((user.scope_ids || []).map(x => String(x).trim()).filter(Boolean));
+      if (!ids.size) {
+        return '<p class="scope-hint" style="margin:0;">No scope assigned.</p>';
       }
-      return ids.join(", ");
+      const scopeType = (user.scope_type || scopeTypeForRole(user.role) || "camera").toLowerCase();
+      const tree = buildScopeTree();
+      const parts = [];
+
+      tree.forEach(loc => {
+        const locName = (loc.name || "").trim();
+        const zoneParts = [];
+
+        loc.zones.forEach(zone => {
+          const zid = (zone.id || "").trim();
+          const assignedCameras = (zone.cameras || []).filter(c => ids.has((c.id || "").trim()));
+          let showZone = false;
+          if (scopeType === "location") showZone = ids.has(locName);
+          else if (scopeType === "zone") showZone = ids.has(zid);
+          else showZone = assignedCameras.length > 0;
+
+          if (!showZone) return;
+
+          const camerasToShow = scopeType === "camera" ? assignedCameras : (zone.cameras || []);
+          const camItems = camerasToShow.map(c => {
+            const cid = (c.id || "").trim();
+            return `<li><span class="item-title">${esc(c.name || cid)}</span>`
+              + `<span class="item-meta"> · ${esc(cid)}</span></li>`;
+          }).join("");
+
+          zoneParts.push(
+            `<li><span class="item-title">${esc(zone.name || zid)}</span>`
+            + `<span class="item-meta"> · Zone · ${esc(zid)}</span>`
+            + (camItems ? `<ul>${camItems}</ul>` : "")
+            + `</li>`
+          );
+        });
+
+        const showLocation = zoneParts.length > 0
+          || (scopeType === "location" && ids.has(locName));
+        if (!showLocation) return;
+
+        parts.push(
+          `<li><span class="item-title">${esc(locName || "Location")}</span>`
+          + `<span class="item-meta"> · Location</span>`
+          + (zoneParts.length ? `<ul>${zoneParts.join("")}</ul>` : "")
+          + `</li>`
+        );
+      });
+
+      if (!parts.length) {
+        const fallback = [...ids].map(id => `<li><span class="item-title">${esc(id)}</span></li>`).join("");
+        return `<ul class="view-scope-list">${fallback}</ul>`;
+      }
+      return `<ul class="view-scope-list">${parts.join("")}</ul>`;
+    }
+
+    function renderUserViewContent(user) {
+      const statusText = user.active !== false ? "Active — can sign in" : "Inactive — cannot sign in";
+      const statusClass = user.active !== false ? "active" : "inactive";
+      document.getElementById("userViewTitle").textContent = user.name || user.email || "User details";
+      document.getElementById("userViewBody").innerHTML = `
+        <dl class="view-details">
+          <dt>Name</dt><dd>${esc(user.name || "—")}</dd>
+          <dt>Email</dt><dd>${esc(user.email || "—")}</dd>
+          <dt>Role</dt><dd>${esc(roleLabel(user.role))}</dd>
+          <dt>Status</dt><dd><span class="status-label ${statusClass}">${esc(statusText)}</span></dd>
+          <dt>Access</dt><dd>${esc(scopeCountLabel(user))}</dd>
+        </dl>
+        <div class="view-scope-panel">
+          <h4>Assigned scope</h4>
+          ${buildAssignedScopeTreeHtml(user)}
+        </div>
+      `;
+      document.getElementById("viewModalEditBtn").dataset.editId = user.id || "";
+    }
+
+    let viewModalUserId = "";
+
+    function openUserViewModal(user) {
+      if (!user) return;
+      viewModalUserId = user.id || "";
+      renderUserViewContent(user);
+      document.getElementById("userViewModal").classList.add("open");
+    }
+
+    function closeUserViewModal() {
+      document.getElementById("userViewModal").classList.remove("open");
+      viewModalUserId = "";
     }
 
     function renderUsersTable() {
@@ -500,9 +642,8 @@
         <tr>
           <td>${esc(u.name || "—")}<br><span style="color:var(--muted);font-size:0.82rem;">${esc(u.email)}</span></td>
           <td>${esc(roleLabel(u.role))}</td>
-          <td>${esc(scopeSummary(u))}</td>
-          <td>${u.active !== false ? '<span class="badge">Active</span>' : '<span class="badge inactive">Inactive</span>'}</td>
           <td>
+            <button type="button" class="btn btn-sm" data-view="${esc(u.id)}">View</button>
             <button type="button" class="btn btn-sm" data-edit="${esc(u.id)}">Edit</button>
             <button type="button" class="btn btn-sm btn-danger" data-delete="${esc(u.id)}">Delete</button>
           </td>
@@ -511,7 +652,7 @@
       el.innerHTML = `
         <table>
           <thead>
-            <tr><th>User</th><th>Role</th><th>Scope</th><th>Status</th><th>Actions</th></tr>
+            <tr><th>User</th><th>Role</th><th>Actions</th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>
@@ -1072,7 +1213,7 @@
       const meRes = await fetch(API + "/api/me", { credentials: "same-origin" });
       if (meRes.status === 401) { window.location.href = "/login"; return; }
       const me = meRes.ok ? await meRes.json() : {};
-      if (!me.can_manage_users) { window.location.href = "/dashboard-v2"; return; }
+      if (!me.can_manage_users) { window.location.href = "/dashboard"; return; }
 
       const [rolesRes, scopeRes, usersRes] = await Promise.all([
         fetch(API + "/api/users/roles", { credentials: "same-origin" }),
@@ -1135,6 +1276,7 @@
       }
       closeUserModal();
       await loadAll();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
     }
 
     async function deleteUser(userId) {
@@ -1149,6 +1291,7 @@
         return;
       }
       await loadAll();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
     }
 
     document.getElementById("addUserBtn").addEventListener("click", () => openUserModal(null));
@@ -1156,13 +1299,29 @@
     document.getElementById("saveUserBtn").addEventListener("click", saveUser);
     document.getElementById("userRole").addEventListener("change", onRoleChange);
     document.getElementById("usersTable").addEventListener("click", e => {
+      const viewId = e.target.closest("[data-view]")?.getAttribute("data-view");
       const editId = e.target.closest("[data-edit]")?.getAttribute("data-edit");
       const deleteId = e.target.closest("[data-delete]")?.getAttribute("data-delete");
+      if (viewId) {
+        const user = users.find(u => u.id === viewId);
+        if (user) openUserViewModal(user);
+      }
       if (editId) {
         const user = users.find(u => u.id === editId);
         if (user) openUserModal(user);
       }
       if (deleteId) void deleteUser(deleteId);
+    });
+    document.getElementById("closeUserViewModal").addEventListener("click", closeUserViewModal);
+    document.getElementById("closeUserViewBtn").addEventListener("click", closeUserViewModal);
+    document.getElementById("viewModalEditBtn").addEventListener("click", () => {
+      const id = document.getElementById("viewModalEditBtn").dataset.editId || viewModalUserId;
+      const user = users.find(u => u.id === id);
+      closeUserViewModal();
+      if (user) openUserModal(user);
+    });
+    document.getElementById("userViewModal").addEventListener("click", e => {
+      if (e.target.id === "userViewModal") closeUserViewModal();
     });
     document.getElementById("userModal").addEventListener("click", e => {
       if (e.target.id === "userModal") closeUserModal();
@@ -1176,6 +1335,9 @@
       return applyUserManagementFromUrl();
     });
     initAppSidebar("user-management");
+    if (typeof startLiveSync === "function") {
+      startLiveSync(() => { void loadAll(); });
+    }
   </script>
 </body>
 </html>

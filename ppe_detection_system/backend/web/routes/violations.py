@@ -42,10 +42,33 @@ def _saved_filter_user_key(access):
 
 @router.get("/api/me")
 def api_me(request: Request):
-    access = get_user_access(request)
+    access = get_user_access(request, refresh=True)
     if not access:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
     return access
+
+
+@router.get("/api/live-sync")
+def api_live_sync(request: Request):
+    """
+    Lightweight heartbeat for open pages:
+    - 401 when session expired / user deactivated
+    - config revision so clients reload after admin saves
+    """
+    from services import live_sync
+
+    access = get_user_access(request, refresh=True)
+    if not access:
+        return JSONResponse({"error": "Not logged in", "session": "expired"}, status_code=401)
+    snap = live_sync.snapshot()
+    return {
+        "ok": True,
+        "revision": snap["revision"],
+        "updated_at": snap["updated_at"],
+        "user_id": access.get("id") or "",
+        "role": access.get("role") or "",
+        "must_reset_password": bool(access.get("must_reset_password")),
+    }
 
 
 @router.get("/api/kpis")
@@ -178,7 +201,7 @@ p {{ margin: 0; line-height: 1.5; color: #b8c5d6; }}
 a {{ color: #60a5fa; }}
 </style></head><body><div class="card">
 <h1>{title}</h1><p>Invalid or expired response link.</p>
-<p style="margin-top:1rem"><a href="/dashboard-v2">Open dashboard</a></p>
+<p style="margin-top:1rem"><a href="/dashboard">Open dashboard</a></p>
 </div></body></html>"""
     return HTMLResponse(html)
 

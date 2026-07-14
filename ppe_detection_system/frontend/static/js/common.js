@@ -1,4 +1,31 @@
 /** Shared helpers for dashboard HTML pages. */
+(function() {
+  const path = (window.location.pathname || "").replace(/\/+$/, "") || "/";
+  if (path === "/login" || path === "/set-password" || path === "/logout") {
+    try {
+      sessionStorage.clear();
+    } catch (_) {}
+  }
+})();
+
+function readCachedUser() {
+  try {
+    const data = sessionStorage.getItem("session_user");
+    return data ? JSON.parse(data) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeCachedUser(user) {
+  try {
+    if (user) {
+      sessionStorage.setItem("session_user", JSON.stringify(user));
+    } else {
+      sessionStorage.removeItem("session_user");
+    }
+  } catch (_) {}
+}
 function esc(s) {
   const d = document.createElement("div");
   d.textContent = s == null ? "" : String(s);
@@ -148,28 +175,28 @@ function renderSidebarNavItem(item, active, asButton) {
 
 /** Same sidebar on every page — activeId matches item id (e.g. "location-setup"). */
 const APP_SIDEBAR_LINKS = [
-  { id: "dashboard", label: "Dashboard", href: "/dashboard-v2", icon: "dashboard" },
+  { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: "dashboard" },
   { id: "location-setup", label: "Location & Zone Setup", href: "/location-setup", adminOnly: true, icon: "location-setup" },
   { id: "camera-setup", label: "Camera Setup", href: "/camera-setup", adminOnly: true, icon: "camera-setup" },
   { id: "user-management", label: "User Assignment", href: "/user-management", adminOnly: true, icon: "user-management" },
-  { id: "violation-lookup", label: "Violation lookup", href: "/dashboard-v2?view=violation-lookup", icon: "violation-lookup" },
-  { id: "all-cameras", label: "All Cameras", href: "/dashboard-v2?view=all-cameras", icon: "all-cameras" },
+  { id: "violation-lookup", label: "Violation lookup", href: "/dashboard?view=violation-lookup", icon: "violation-lookup" },
+  { id: "all-cameras", label: "All Cameras", href: "/dashboard?view=all-cameras", icon: "all-cameras" },
 ];
 
 const PPE_SIDEBAR_LINKS = [
-  { id: "dashboard", label: "Dashboard", href: "/dashboard-v2", view: "dashboard-2", inApp: true, icon: "dashboard" },
+  { id: "dashboard", label: "Dashboard", href: "/dashboard", view: "dashboard-2", inApp: true, icon: "dashboard" },
   { id: "location-setup", label: "Location & Zone Setup", href: "/location-setup", adminOnly: true, icon: "location-setup" },
   { id: "camera-setup", label: "Camera Setup", href: "/camera-setup", adminOnly: true, icon: "camera-setup" },
   { id: "user-management", label: "User Assignment", href: "/user-management", adminOnly: true, icon: "user-management" },
-  { id: "violation-lookup", label: "Violation lookup", href: "/dashboard-v2?view=violation-lookup", view: "violation-lookup", inApp: true, icon: "violation-lookup" },
-  { id: "all-cameras", label: "All Cameras", href: "/dashboard-v2?view=all-cameras", view: "all-cameras", inApp: true, icon: "all-cameras" },
+  { id: "violation-lookup", label: "Violation lookup", href: "/dashboard?view=violation-lookup", view: "violation-lookup", inApp: true, icon: "violation-lookup" },
+  { id: "all-cameras", label: "All Cameras", href: "/dashboard?view=all-cameras", view: "all-cameras", inApp: true, icon: "all-cameras" },
 ];
 
 async function fetchSessionUser() {
   try {
-    const res = await fetch("/api/me", { credentials: "same-origin" });
+    const res = await fetch("/api/me", { credentials: "same-origin", cache: "no-store" });
     if (res.status === 401) {
-      window.location.href = "/login";
+      redirectToLogin("session");
       return null;
     }
     return res.ok ? await res.json() : null;
@@ -178,23 +205,213 @@ async function fetchSessionUser() {
   }
 }
 
+/** Redirect to login when the session is gone (browser closed cookie, deactivated user, etc.). */
+function redirectToLogin(reason) {
+  if (window.__loginRedirecting) return;
+  window.__loginRedirecting = true;
+  const next = encodeURIComponent(window.location.pathname + window.location.search);
+  let url = "/login?next=" + next;
+  if (reason) url += "&reason=" + encodeURIComponent(reason);
+  window.location.href = url;
+}
+
+const LIVE_SYNC_INTERVAL_MS = 8000;
+const LIVE_SYNC_STORAGE_KEY = "ppe_config_revision";
+let _liveSyncRevision = null;
+let _liveSyncTimer = null;
+const _liveSyncCallbacks = [];
+let _liveSyncInFlight = false;
+
+async function checkLiveSync() {
+  if (_liveSyncInFlight) return null;
+  _liveSyncInFlight = true;
+  try {
+    const res = await fetch("/api/live-sync", {
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (res.status === 401) {
+      redirectToLogin("session");
+      return null;
+    }
+    if (res.status === 403) {
+      const body = await res.json().catch(() => ({}));
+      if (body && body.must_reset_password) {
+        window.location.href = "/set-password";
+        return null;
+      }
+    }
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data && data.must_reset_password) {
+      window.location.href = "/set-password";
+      return null;
+    }
+    const rev = Number(data.revision);
+    if (!Number.isFinite(rev)) return data;
+    const prev = _liveSyncRevision;
+    _liveSyncRevision = rev;
+    try {
+      localStorage.setItem(LIVE_SYNC_STORAGE_KEY, String(rev));
+    } catch (_) {}
+    if (prev != null && rev !== prev) {
+      _liveSyncCallbacks.forEach((cb) => {
+        try { cb(data); } catch (_) {}
+      });
+    }
+    return data;
+  } catch (_) {
+    return null;
+  } finally {
+    _liveSyncInFlight = false;
+  }
+}
+
+/**
+ * Keep open pages in sync:
+ * 1) Session out → redirect to login
+ * 2) Browser refresh / tab focus → re-check session + config
+ * 3) Admin save → revision bump → onConfigChange reloads page data
+ */
+function startLiveSync(onConfigChange) {
+  if (typeof onConfigChange === "function") {
+    _liveSyncCallbacks.push(onConfigChange);
+  }
+  if (_liveSyncTimer) return;
+  const tick = () => { void checkLiveSync(); };
+  tick();
+  _liveSyncTimer = setInterval(tick, LIVE_SYNC_INTERVAL_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") tick();
+  });
+  window.addEventListener("focus", tick);
+  window.addEventListener("pageshow", (e) => {
+    tick();
+    if (e.persisted) {
+      _liveSyncCallbacks.forEach((cb) => {
+        try { cb({ revision: _liveSyncRevision, persisted: true }); } catch (_) {}
+      });
+    }
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key !== LIVE_SYNC_STORAGE_KEY || e.newValue == null) return;
+    const rev = Number(e.newValue);
+    if (!Number.isFinite(rev)) return;
+    if (_liveSyncRevision != null && rev !== _liveSyncRevision) {
+      _liveSyncRevision = rev;
+      _liveSyncCallbacks.forEach((cb) => {
+        try { cb({ revision: rev, fromStorage: true }); } catch (_) {}
+      });
+    } else {
+      _liveSyncRevision = rev;
+    }
+  });
+}
+
+/** Call after a successful admin save so other open tabs refresh quickly. */
+function notifyConfigSaved() {
+  void checkLiveSync().then((data) => {
+    if (!data) return;
+    try {
+      localStorage.setItem(LIVE_SYNC_STORAGE_KEY, String(data.revision));
+    } catch (_) {}
+  });
+}
+
+/** Patch page fetch helpers: any 401 JSON API response sends the user to login. */
+function installSessionFetchGuard() {
+  if (window.__sessionFetchGuardInstalled) return;
+  window.__sessionFetchGuardInstalled = true;
+  const originalFetch = window.fetch.bind(window);
+  window.fetch = async function guardedFetch(input, init) {
+    const res = await originalFetch(input, init);
+    try {
+      const path = (window.location.pathname || "").replace(/\/+$/, "") || "/";
+      if (path === "/login" || path === "/set-password") return res;
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      if (
+        res.status === 401
+        && /\/api\//.test(url)
+        && !/\/api\/live-sync/.test(url)
+      ) {
+        redirectToLogin("session");
+      }
+    } catch (_) {}
+    return res;
+  };
+}
+
+installSessionFetchGuard();
+
+function getSidebarCacheKey(isPpeSidebar) {
+  return isPpeSidebar ? "ppe_sidebar_cache_v2" : "app_sidebar_cache_v2";
+}
+
+function readSidebarCache(isPpeSidebar) {
+  try {
+    const key = getSidebarCacheKey(isPpeSidebar);
+    return sessionStorage.getItem(key) || "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function writeSidebarCache(isPpeSidebar, html) {
+  try {
+    const key = getSidebarCacheKey(isPpeSidebar);
+    sessionStorage.setItem(key, html);
+  } catch (_) {}
+}
+
+function renderSidebarMarkup(items, activeId, asButton) {
+  return items
+    .map((item) => renderSidebarNavItem(item, item.id === activeId, asButton === true ? !!item.inApp : asButton))
+    .join("");
+}
+
+function hydrateSidebarNav(nav, html, activeId) {
+  if (!nav) return;
+  if (!html) return;
+  nav.innerHTML = html;
+  decorateIconButtons(nav);
+  if (activeId) highlightSidebarNav(activeId);
+}
+
 async function initAppSidebar(activeId) {
   ensureAppIconStyles();
   initSidebarBrand();
   const nav = document.getElementById("appSidebarNav");
   if (!nav) return;
 
+  const cachedHtml = readSidebarCache(false);
+  if (cachedHtml) {
+    hydrateSidebarNav(nav, cachedHtml, activeId);
+  }
+
+  const cachedUser = readCachedUser();
+  if (cachedUser) {
+    renderUserMenuDOM(cachedUser);
+  }
+
   const me = await fetchSessionUser();
-  if (!me) return;
+  if (!me) {
+    writeCachedUser(null);
+    if (!cachedHtml) return;
+    ensureAppBreadcrumbNav();
+    return;
+  }
+  writeCachedUser(me);
+
   const role = (me.role || "").toLowerCase();
   const isSystemAdmin = me.full_access === true || role === "system_admin";
 
   const items = APP_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
-  nav.innerHTML = items
-    .map((item) => renderSidebarNavItem(item, item.id === activeId, false))
-    .join("");
-  decorateIconButtons(document);
-  await initUserMenu(me);
+  const html = renderSidebarMarkup(items, activeId, false);
+  if (html) {
+    writeSidebarCache(false, html);
+    hydrateSidebarNav(nav, html, activeId);
+  }
+  renderUserMenuDOM(me);
   ensureAppBreadcrumbNav();
 }
 
@@ -236,22 +453,39 @@ async function initPpeSidebar() {
   const nav = document.getElementById("appSidebarNav");
   if (!nav) return null;
 
+  const cachedHtml = readSidebarCache(true);
+  if (cachedHtml) {
+    hydrateSidebarNav(nav, cachedHtml, null);
+  }
+
+  const cachedUser = readCachedUser();
+  if (cachedUser) {
+    renderUserMenuDOM(cachedUser);
+  }
+
   const me = await fetchSessionUser();
-  if (!me) return null;
+  if (!me) {
+    writeCachedUser(null);
+    if (!cachedHtml) return null;
+    highlightPpeSidebarFromUrl(window.__ppeActiveView);
+    ensureAppBreadcrumbNav();
+    return null;
+  }
+  writeCachedUser(me);
+
   const role = (me.role || "").toLowerCase();
   const isSystemAdmin = me.full_access === true || role === "system_admin";
 
-  if (nav.dataset.sidebarReady !== "1") {
-    const items = PPE_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
-    nav.innerHTML = items
-      .map((item) => renderSidebarNavItem(item, false, !!item.inApp))
-      .join("");
+  const items = PPE_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
+  const html = renderSidebarMarkup(items, null, !!items.some((item) => item.inApp));
+  if (html) {
+    writeSidebarCache(true, html);
     nav.dataset.sidebarReady = "1";
-    decorateIconButtons(nav);
+    hydrateSidebarNav(nav, html, null);
   }
 
   highlightPpeSidebarFromUrl(window.__ppeActiveView);
-  await initUserMenu(me);
+  renderUserMenuDOM(me);
   ensureAppBreadcrumbNav();
   return me;
 }
@@ -448,16 +682,11 @@ function bindSidebarProfileEvents() {
   });
 }
 
-/** Sidebar account block: profile details and logout. */
-async function initUserMenu(me) {
+function renderUserMenuDOM(me) {
   const root = ensureSidebarAccountRoot();
-  if (!root) return null;
+  if (!root) return;
   ensureSidebarAccountStyles();
   ensureAppIconStyles();
-  if (!me) {
-    me = await fetchSessionUser();
-  }
-  if (!me) return null;
 
   const displayName = (me.name || me.username || me.email || "User").trim() || "User";
   const email = (me.email || "—").trim() || "—";
@@ -492,19 +721,39 @@ async function initUserMenu(me) {
 
   const legacyTopMenu = document.getElementById("userMenuRoot");
   if (legacyTopMenu) legacyTopMenu.remove();
+}
 
+/** Sidebar account block: profile details and logout. */
+async function initUserMenu(me) {
+  const root = ensureSidebarAccountRoot();
+  if (!root) return null;
+  
+  if (!me) {
+    const cached = readCachedUser();
+    if (cached) {
+      renderUserMenuDOM(cached);
+    }
+    me = await fetchSessionUser();
+  }
+  if (!me) {
+    writeCachedUser(null);
+    return null;
+  }
+
+  writeCachedUser(me);
+  renderUserMenuDOM(me);
   return me;
 }
 
 /* ── App breadcrumbs + browser history (File Explorer style) ── */
 
 const APP_PAGE_CRUMBS = {
-  dashboard: { label: "Dashboard", href: "/dashboard-v2" },
+  dashboard: { label: "Dashboard", href: "/dashboard" },
   "location-setup": { label: "Location & Zone Setup", href: "/location-setup" },
   "camera-setup": { label: "Camera Setup", href: "/camera-setup" },
   "user-management": { label: "User Assignment", href: "/user-management" },
-  "all-cameras": { label: "All Cameras", href: "/dashboard-v2?view=all-cameras" },
-  "violation-lookup": { label: "Violation lookup", href: "/dashboard-v2?view=violation-lookup" },
+  "all-cameras": { label: "All Cameras", href: "/dashboard?view=all-cameras" },
+  "violation-lookup": { label: "Violation lookup", href: "/dashboard?view=violation-lookup" },
 };
 
 function ensureBreadcrumbStyles() {

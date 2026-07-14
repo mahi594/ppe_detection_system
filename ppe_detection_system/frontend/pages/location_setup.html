@@ -289,7 +289,7 @@
     async function loadLocations() {
       const res = await fetch(API + "/api/locations", { credentials: "same-origin" });
       if (res.status === 401) { window.location.href = "/login"; return; }
-      if (res.status === 403) { window.location.href = "/dashboard-v2"; return; }
+      if (res.status === 403) { window.location.href = "/dashboard"; return; }
       locations = res.ok ? await res.json() : [];
       for (const loc of locations) {
         const aRes = await fetch(
@@ -412,6 +412,7 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { alert(data.error || "Failed to save location"); return; }
       await loadLocations();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
       const savedId = id || data.id || "";
       if (savedId) {
         // Keep the combined modal open in edit mode so zones can be managed right away.
@@ -429,6 +430,7 @@
       });
       if (!res.ok) { alert("Failed to delete location"); return; }
       loadLocations();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
     }
 
     function openLocationAreaModal(locationId, locationName, editAreaId, opts) {
@@ -465,6 +467,7 @@
       editingAreaName = "";
       syncLocationSetupUrl({ loc: currentLocationId, zone: "" }, !appNavShouldPush());
       await loadLocations();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
       if (currentLocationId) renderLocationZones();
     }
 
@@ -502,6 +505,9 @@
       return applyLocationSetupFromUrl();
     });
     initAppSidebar("location-setup");
+    if (typeof startLiveSync === "function") {
+      startLiveSync(() => { void loadLocations(); });
+    }
   </script>
 </body>
 </html>

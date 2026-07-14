@@ -100,6 +100,8 @@ async def api_create_user(request: Request):
         )
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+    from services import live_sync
+    live_sync.bump_revision("user-create")
     return {
         "ok": True,
         "user": user,
@@ -118,6 +120,8 @@ async def api_update_user(request: Request, user_id: str):
         user = users.update_user(user_id, data)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+    from services import live_sync
+    live_sync.bump_revision("user-update")
     return {"ok": True, "user": user}
 
 
@@ -133,4 +137,6 @@ def api_delete_user(request: Request, user_id: str):
         users.delete_user(user_id)
     except ValueError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
+    from services import live_sync
+    live_sync.bump_revision("user-delete")
     return {"ok": True}

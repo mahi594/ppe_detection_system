@@ -275,6 +275,45 @@ def authenticate(login_id, password):
     return access
 
 
+def reload_access_from_db(session_user):
+    """
+    Re-resolve access from the current user store.
+    Returns None when the account was deleted or deactivated (session should end).
+    """
+    if not session_user:
+        return None
+    email_key = _norm_email_key(session_user.get("email"))
+    uid = (session_user.get("id") or "").strip()
+    username_key = (session_user.get("username") or "").strip().casefold()
+    data = _read_data()
+    users = data.get("users", [])
+    matches = []
+    if email_key:
+        matches = [
+            u for u in users
+            if u.get("active", True) and _norm_email_key(u.get("email")) == email_key
+        ]
+    if not matches and uid:
+        matches = [
+            u for u in users
+            if u.get("active", True) and (u.get("id") or "").strip() == uid
+        ]
+    if not matches and username_key:
+        matches = [
+            u for u in users
+            if u.get("active", True)
+            and (u.get("username") or "").strip().casefold() == username_key
+        ]
+    if not matches:
+        return None
+    accesses = [resolve_user_access(u) for u in matches]
+    access = merge_user_accesses(accesses)
+    if not access:
+        return None
+    access["must_reset_password"] = any(u.get("must_reset_password") for u in matches)
+    return access
+
+
 def change_password(login_id, current_password, new_password, confirm_password):
     """Verify current password and set a new one for all rows with the same email."""
     current = (current_password or "").strip()

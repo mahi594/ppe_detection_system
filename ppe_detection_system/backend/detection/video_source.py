@@ -1,8 +1,40 @@
 """IP camera / MJPEG stream access when OpenCV fails."""
+import time
+
 import cv2
 import numpy as np
 import requests
 
+
+def frame_is_usable(frame, min_std=12.0):
+    return (
+        frame is not None
+        and getattr(frame, "size", 0) > 0
+        and float(frame.std()) >= min_std
+    )
+
+
+def _configure_webcam_capture(cap):
+    try:
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+    except Exception:
+        pass
+    try:
+        cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+    except Exception:
+        pass
+
+
+def warmup_capture(cap, max_frames=45, min_std=12.0):
+    """Discard startup frames until a usable image arrives."""
+    if cap is None:
+        return False
+    for _ in range(max_frames):
+        ret, frame = cap.read()
+        if ret and frame_is_usable(frame, min_std=min_std):
+            return True
+        time.sleep(0.03)
+    return False
 def test_stream_accessible(url):
     """Test if the stream URL is accessible via HTTP"""
     try:
@@ -97,6 +129,38 @@ class MJPEGStreamReader:
                 pass
             self._response = None
         self._stream = None
+
+def open_local_capture(source):
+    """Open webcam index or video file path."""
+    import sys
+
+    idx = None
+    if isinstance(source, (int, float)):
+        idx = int(source)
+    elif isinstance(source, str):
+        stripped = source.strip()
+        if stripped.isdigit():
+            idx = int(stripped)
+
+    if idx is not None:
+        backends = [cv2.CAP_DSHOW, cv2.CAP_ANY] if sys.platform == "win32" else [cv2.CAP_ANY]
+        for backend in backends:
+            cap = cv2.VideoCapture(idx, backend)
+            if not cap.isOpened():
+                cap.release()
+                continue
+            _configure_webcam_capture(cap)
+            if warmup_capture(cap):
+                return cap
+            cap.release()
+        return None
+
+    cap = cv2.VideoCapture(source)
+    if cap.isOpened() and warmup_capture(cap, max_frames=10):
+        return cap
+    if cap is not None:
+        cap.release()
+    return None
 
 def open_ip_camera(url):
     """Try OpenCV first, then fall back to HTTP MJPEG stream reader"""

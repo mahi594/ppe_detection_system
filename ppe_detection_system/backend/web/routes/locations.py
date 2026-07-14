@@ -28,6 +28,8 @@ async def api_locations_post(request: Request):
         new_id = loc_policies.save_location(loc_id, name=name)
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
+    from services import live_sync
+    live_sync.bump_revision("location-save")
     return {"ok": True, "id": new_id}
 
 
@@ -38,6 +40,8 @@ def api_delete_location(request: Request, location_id: str):
         return err
     if not loc_policies.delete_location(location_id or ""):
         return JSONResponse({"error": "Location not found"}, status_code=404)
+    from services import live_sync
+    live_sync.bump_revision("location-delete")
     return {"ok": True}
 
 
@@ -76,6 +80,8 @@ async def api_save_location_area(request: Request):
         )
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
+    from services import live_sync
+    live_sync.bump_revision("zone-save")
     return {"ok": True, "id": new_id}
 
 
@@ -86,4 +92,6 @@ def api_delete_location_area(request: Request, area_id: str):
         return err
     if not loc_policies.delete_location_area(area_id or ""):
         return JSONResponse({"error": "Area not found"}, status_code=404)
+    from services import live_sync
+    live_sync.bump_revision("zone-delete")
     return {"ok": True}

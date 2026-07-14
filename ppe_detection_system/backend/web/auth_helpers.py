@@ -11,11 +11,24 @@ from services.user_scope import (
 )
 
 
-def get_user_access(request: Request):
-    """Return resolved access dict for the logged-in user."""
+def get_user_access(request: Request, refresh: bool = False):
+    """Return resolved access dict for the logged-in user.
+
+    When refresh=True, re-load from the user store so admin edits / deactivations
+    take effect without requiring a manual logout.
+    """
     u = request.session.get("user")
     if not u:
         return None
+    if refresh:
+        from services import users as users_svc
+
+        access = users_svc.reload_access_from_db(u)
+        if access is None:
+            request.session.pop("user", None)
+            return None
+        request.session["user"] = access
+        return access
     if u.get("can_manage_users") is not None:
         return u
     access = resolve_user_access(u)
@@ -118,7 +131,7 @@ def require_set_password_page(request: Request):
         return RedirectResponse("/login", status_code=302)
     access = get_user_access(request)
     if not password_reset_required(access):
-        return RedirectResponse("/dashboard-v2", status_code=302)
+        return RedirectResponse("/dashboard", status_code=302)
     return None
 
 
@@ -127,7 +140,7 @@ def require_system_admin_page(request: Request):
     if redirect_resp is not None:
         return redirect_resp
     if require_system_admin(request) is not None:
-        return RedirectResponse("/dashboard-v2", status_code=302)
+        return RedirectResponse("/dashboard", status_code=302)
     return None
 
 
@@ -137,7 +150,7 @@ def require_user_management_page(request: Request):
         return redirect_resp
     access = get_user_access(request)
     if not access or not access.get("can_manage_users"):
-        return RedirectResponse("/dashboard-v2", status_code=302)
+        return RedirectResponse("/dashboard", status_code=302)
     return None
 
 

@@ -63,7 +63,7 @@ def violation_lookup_url(violation_id="", image_basename="", ack_token=""):
     tok = (ack_token or "").strip()
     if tok:
         parts.append("ack=" + quote(tok, safe=""))
-    return f"{_ack_base_url()}/dashboard-v2?" + "&".join(parts)
+    return f"{_ack_base_url()}/dashboard?" + "&".join(parts)
 
 
 def _format_wait(delay_sec):

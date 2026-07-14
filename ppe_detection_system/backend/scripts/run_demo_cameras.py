@@ -32,6 +32,23 @@ JOIN_TIMEOUT_SEC = 8
 PARALLEL_START_STAGGER_SEC = 3.0 if sys.platform == "win32" else 0.0
 
 
+def _source_is_runnable(source):
+    """True for video files, RTSP/HTTP streams, and webcam indices (including 0)."""
+    if source is None:
+        return False
+    if isinstance(source, (int, float)):
+        return int(source) >= 0
+    src = str(source).strip()
+    if not src or src.lower() == "virtual":
+        return False
+    if src.isdigit():
+        return True
+    lower = src.lower()
+    if lower.startswith(("http://", "https://", "rtsp://")):
+        return True
+    return os.path.isfile(src)
+
+
 def _configure_parallel_runtime():
     """Allow multiple PyTorch/OpenMP workers (required for 3 parallel cameras on Windows)."""
     os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
@@ -65,6 +82,65 @@ def _sigint_handler(_signum, _frame):
     raise KeyboardInterrupt
 
 
+def _is_webcam_source(source):
+    if isinstance(source, (int, float)):
+        return int(source) >= 0
+    return isinstance(source, str) and str(source).strip().isdigit()
+
+
+def _probe_mjpeg_url(url: str, timeout: int = 12) -> None:
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(url)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        if resp.status != 200:
+            raise OSError(f"HTTP {resp.status}")
+        got = 0
+        while got < 4096:
+            chunk = resp.read(1024)
+            if not chunk:
+                break
+            got += len(chunk)
+        if got < 512:
+            raise OSError("stream returned no video data")
+
+
+def _resolve_worker_source(cam):
+    """Use server MJPEG for webcams so dashboard live view + detection can share one camera."""
+    src = cam.get("source")
+    cam_id = (cam.get("id") or "").strip()
+    name = (cam.get("name") or "Camera").strip()
+    if not cam_id or not _is_webcam_source(src):
+        return src
+    base = os.environ.get("PPE_SERVER_URL", "http://127.0.0.1:5000").rstrip("/")
+    feed_urls = [
+        f"{base}/api/camera-policies/cameras/{cam_id}/detection-feed",
+        f"{base}/api/camera-policies/cameras/{cam_id}/live-stream",
+    ]
+    errors = []
+    for url in feed_urls:
+        try:
+            _probe_mjpeg_url(url)
+            print(f"[{name}] Using shared server webcam feed: {url}")
+            return url
+        except Exception as exc:
+            errors.append(f"{url}: {exc}")
+    print(f"[{name}] Server video feed unavailable:")
+    for line in errors:
+        print(f"  - {line}")
+    if any("404" in line for line in errors):
+        print(
+            f"[{name}] Restart server.py from the project folder, then run detection again "
+            "(the running server is missing the latest webcam-sharing endpoints)."
+        )
+    print(
+        f"[{name}] Falling back to direct webcam open — close dashboard live view "
+        "if frames are black or OpenCV cannot grab frames."
+    )
+    return src
+
+
 def _process_camera_worker(cam):
     """Process one camera video in a separate process."""
     _configure_parallel_runtime()
@@ -73,15 +149,19 @@ def _process_camera_worker(cam):
     from detection.runner import main
     from paths import MODEL_PATH
 
-    src = cam.get("source")
+    src = _resolve_worker_source(cam)
     loc = (cam.get("location_name") or "").strip()
     name = (cam.get("name") or "Camera").strip()
-    if not src:
-        print(f"[{name}] SKIP: no source path configured.")
-        return False
-    if not os.path.isfile(str(src)):
-        print(f"[{name}] SKIP: video not found at {src}")
-        return False
+    if _is_webcam_source(src) and cam_id:
+        print(
+            f"[{name}] ERROR: Webcam is in use by the dashboard/server. "
+            "Stop run_demo_cameras, restart server.py, open the dashboard live view once, "
+            "then run detection again so it can use the shared server feed."
+        )
+        sys.exit(1)
+    if not _source_is_runnable(src):
+        print(f"[{name}] SKIP: no runnable video source configured ({src!r}).")
+        sys.exit(1)
 
     cam_id = (cam.get("id") or "").strip()
     print(f"[{name}] Starting | Location: {loc} | Camera ID: {cam_id or 'n/a'}")
@@ -95,7 +175,9 @@ def _process_camera_worker(cam):
         model=model,
     )
     print(f"[{name}] Finished.")
-    return ok is not False
+    if ok is False:
+        sys.exit(1)
+    return True
 
 
 def _camera_name_for_process(proc, processes, valid_cams):
@@ -330,4 +412,4 @@ if __name__ == "__main__":
     total = len(valid_cams)
     print(f"\n=== All cameras complete: {processed}/{total} processed successfully ({mode} mode) ===")
     print("run_demo_cameras.py is exiting. You can close this terminal or run again.")
-    print("Open http://127.0.0.1:5000/dashboard-v2 -> All Cameras -> Refresh.")
+    print("Open http://127.0.0.1:5000/dashboard -> All Cameras -> Refresh.")

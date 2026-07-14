@@ -246,6 +246,8 @@ def camera_has_video_source(cam):
     src = str(source).strip()
     if not src or src.lower() == "virtual":
         return False
+    if src.isdigit():
+        return True
     lower = src.lower()
     if lower.startswith(("http://", "https://", "rtsp://")):
         return True

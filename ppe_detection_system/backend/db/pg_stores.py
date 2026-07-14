@@ -12,6 +12,25 @@ def _jb(value):
     return Jsonb(value if value is not None else [])
 
 
+def _camera_source_to_db(source):
+    if source is None:
+        return ""
+    if isinstance(source, (int, float)):
+        return str(int(source))
+    return str(source)
+
+
+def _camera_source_from_db(raw):
+    if raw is None:
+        return ""
+    s = str(raw).strip()
+    if not s:
+        return ""
+    if s.isdigit():
+        return int(s)
+    return s
+
+
 def _ensure_users_columns(conn):
     conn.execute(
         """
@@ -189,7 +208,7 @@ def read_camera_policies() -> dict:
                 {
                     "id": row["id"],
                     "name": row["name"],
-                    "source": row["source"],
+                    "source": _camera_source_from_db(row["source"]),
                     "location_name": row["location_name"] or "",
                     "violations_since": row["violations_since"] or "",
                     "detail_violations_since": row["detail_violations_since"] or "",
@@ -271,7 +290,7 @@ def write_camera_policies(data: dict) -> None:
                 (
                     cid,
                     cam.get("name") or "",
-                    cam.get("source") or "",
+                    _camera_source_to_db(cam.get("source")),
                     cam.get("location_name") or "",
                     cam.get("violations_since") or "",
                     cam.get("detail_violations_since") or "",

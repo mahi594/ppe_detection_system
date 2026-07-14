@@ -1584,6 +1584,24 @@
       } else {
         window.__ppeActiveView = "dashboard-2";
       }
+
+      const targetSectionId = activeView === "dashboard-2" ? "view-dashboard-2" : 
+                              activeView === "all-cameras" ? "view-all-cameras" :
+                              activeView === "violation-lookup" ? "view-violation-lookup" :
+                              activeView === "camera-detail" ? "view-camera-detail" : "";
+      if (targetSectionId && targetSectionId !== "view-dashboard-2") {
+        const dash = document.getElementById("view-dashboard-2");
+        const target = document.getElementById(targetSectionId);
+        if (dash) dash.classList.add("hidden");
+        if (target) target.classList.remove("hidden");
+        
+        const pageTitle = document.getElementById("pageTitle");
+        if (pageTitle) {
+          if (activeView === "all-cameras") pageTitle.textContent = "All Cameras";
+          else if (activeView === "violation-lookup") pageTitle.textContent = "Violation lookup";
+          else if (activeView === "camera-detail") pageTitle.textContent = "Camera Detail";
+        }
+      }
     })();
     let dataRefreshInFlight = false;
     let violationChart = null;
@@ -3183,19 +3201,42 @@
       });
     }
 
+    function cameraSourceString(camera) {
+      const s = camera && camera.source;
+      if (s === 0 || s === "0") return "0";
+      if (s === undefined || s === null) return "";
+      return String(s).trim();
+    }
+
     function cameraHasVideoSource(camera) {
       if (!camera) return false;
       if (camera.has_video_source === true) return true;
       if (camera.has_video_source === false) return false;
-      const src = String(camera.source || "").trim();
+      const src = cameraSourceString(camera);
       if (!src || src.toLowerCase() === "virtual") return false;
+      if (/^\d+$/.test(src)) return true;
       if (/^(https?:\/\/|rtsp:\/\/)/i.test(src)) return true;
       return /\.(mp4|avi|webm|mov|mkv)$/i.test(src);
     }
 
+    function cameraLiveStreamUrl(camera) {
+      if (!camera || !camera.id) return null;
+      const src = cameraSourceString(camera);
+      if (/^(https?:\/\/|rtsp:\/\/)/i.test(src) || /^\d+$/.test(src)) {
+        return "/api/camera-policies/cameras/" + encodeURIComponent(camera.id) + "/live-stream";
+      }
+      return null;
+    }
+
+    function cameraSourceIsLiveStream(camera) {
+      return !!cameraLiveStreamUrl(camera);
+    }
+
     function cameraSourceUrl(camera) {
       if (!camera || !camera.id || !cameraHasVideoSource(camera)) return null;
-      const src = String(camera.source || "");
+      const live = cameraLiveStreamUrl(camera);
+      if (live) return live;
+      const src = cameraSourceString(camera);
       if (/\.(mp4|avi|webm|mov|mkv)$/i.test(src)) {
         return "/camera-media/" + encodeURIComponent(camera.id);
       }
@@ -3212,6 +3253,9 @@
 
     function activeStatus(camera) {
       const list = byCameraDetail(camera);
+      if (cameraSourceIsLiveStream(camera)) {
+        return { label: "Live", cls: "live" };
+      }
       if (cameraSourceUrl(camera)) {
         return { label: list.length ? "Active" : "Ready", cls: "live" };
       }
@@ -3262,6 +3306,13 @@
     function cameraCardMediaHtml(camera, latestViolation) {
       const sourceUrl = cameraSourceUrl(camera);
       if (sourceUrl) {
+        if (cameraSourceIsLiveStream(camera)) {
+          return `
+          <div class="camera-media-wrap">
+            <img class="camera-shot camera-source-live" src="${sourceUrl}" alt="Live CCTV">
+            <div class="camera-shutdown hidden">Camera is offline</div>
+          </div>`;
+        }
         return `
           <div class="camera-media-wrap">
             <video class="camera-video camera-source-video" src="${sourceUrl}" muted autoplay playsinline preload="metadata"></video>
@@ -3292,6 +3343,20 @@
     }
 
     function bindCameraSourceVideos() {
+      document.querySelectorAll(".camera-source-live").forEach(img => {
+        if (img.dataset.bound === "1") return;
+        img.dataset.bound = "1";
+        const wrap = img.closest(".camera-media-wrap");
+        const shutdownEl = wrap ? wrap.querySelector(".camera-shutdown") : null;
+        const footStatus = img.closest(".camera-card")?.querySelector(".camera-foot-status");
+        img.addEventListener("error", () => {
+          img.classList.add("hidden");
+          if (shutdownEl) shutdownEl.classList.remove("hidden");
+          if (footStatus) {
+            footStatus.innerHTML = '<span class="dot offline"></span>Camera offline';
+          }
+        });
+      });
       document.querySelectorAll(".camera-source-video").forEach(video => {
         if (video.dataset.bound === "1") return;
         video.dataset.bound = "1";
@@ -4358,7 +4423,26 @@
       });
     }
 
-    document.getElementById("refreshBtn").addEventListener("click", load);
+    document.getElementById("refreshBtn").addEventListener("click", async () => {
+      if (dataRefreshInFlight) return;
+      dataRefreshInFlight = true;
+      const refreshBtn = document.getElementById("refreshBtn");
+      try {
+        if (refreshBtn) refreshBtn.disabled = true;
+        const dateHint = document.getElementById("violationDateHint");
+        if (dateHint) {
+          dateHint.textContent = "Refreshing data…";
+          dateHint.style.display = "block";
+          dateHint.removeAttribute("hidden");
+        }
+        await loadData();
+      } catch (e) {
+        console.error(e);
+      } finally {
+        dataRefreshInFlight = false;
+        if (refreshBtn) refreshBtn.disabled = false;
+      }
+    });
     document.getElementById("cameraSnapshots").addEventListener("click", (e) => {
       const deleteBtn = e.target.closest("[data-delete-image]");
       if (deleteBtn) {
@@ -4570,6 +4654,13 @@
     load();
     bindViolationMediaViewer();
     setInterval(refreshDashboardData, 30000);
+    if (typeof startLiveSync === "function") {
+      startLiveSync(() => {
+        // Admin saved cameras/locations/users — refresh full dashboard data.
+        void loadData();
+        void loadUser();
+      });
+    }
   </script>
 </body>
 </html>

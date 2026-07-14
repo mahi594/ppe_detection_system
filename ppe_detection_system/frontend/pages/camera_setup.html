@@ -220,7 +220,7 @@
     async function loadHierarchy() {
       const res = await fetch(API + "/api/camera-policies/hierarchy", { credentials: "same-origin" });
       if (res.status === 401) { window.location.href = "/login"; return; }
-      if (res.status === 403) { window.location.href = "/dashboard-v2"; return; }
+      if (res.status === 403) { window.location.href = "/dashboard"; return; }
       hierarchyTree = res.ok ? await res.json() : [];
       renderHierarchy();
       const urlCam = new URLSearchParams(window.location.search).get("camera") || "";
@@ -391,17 +391,43 @@
       return types.map(r => `<option value="${esc(r.id)}"${r.id === selected ? " selected" : ""}>${esc(r.label)}</option>`).join("");
     }
 
+    function cameraSourceString(cam) {
+      const s = cam && cam.source;
+      if (s === 0 || s === "0") return "0";
+      if (s === undefined || s === null) return "";
+      return String(s).trim();
+    }
+
     function cameraHasPreview(cam) {
-      const src = String(cam?.source || "").trim();
-      if (/^https?:\/\//i.test(src) || /^rtsp:\/\//i.test(src)) return true;
+      const src = cameraSourceString(cam);
+      if (/^(https?:\/\/|rtsp:\/\/)/i.test(src) || /^\d+$/.test(src)) return true;
       return /\.(mp4|avi|webm|mov|mkv)$/i.test(src);
     }
 
+    function previewHintText(cam) {
+      if (previewUsesLiveStream(cam)) {
+        return "Live CCTV feed — click the video to open zone editor (freezes one frame to draw areas).";
+      }
+      const src = cameraSourceString(cam);
+      if (/\.(mp4|avi|webm|mov|mkv)$/i.test(src)) {
+        return "Saved video plays here — click to draw detection zones.";
+      }
+      return "Enter RTSP URL or video path, click Update camera, then live preview appears.";
+    }
+
     function previewSrc(cam) {
-      const src = String(cam?.source || "").trim();
+      const src = cameraSourceString(cam);
+      if (/^(https?:\/\/|rtsp:\/\/)/i.test(src) || /^\d+$/.test(src)) {
+        return API + "/api/camera-policies/cameras/" + encodeURIComponent(cam.id) + "/live-stream";
+      }
       if (/^https?:\/\//i.test(src)) return src;
       if (/\.(mp4|avi|webm|mov|mkv)$/i.test(src)) return API + "/camera-media/" + encodeURIComponent(cam.id);
       return "";
+    }
+
+    function previewUsesLiveStream(cam) {
+      const src = cameraSourceString(cam);
+      return /^(https?:\/\/|rtsp:\/\/)/i.test(src) || /^\d+$/.test(src);
     }
 
     let polygonEditor = { areas: [], activeId: null, drawing: null, drag: null, undoStack: [], shapeTool: "custom", addingNew: false };
@@ -1359,10 +1385,11 @@
       const video = document.getElementById("detailPreviewVideo");
       const img = document.getElementById("detailPreviewCapture");
       const placeholder = document.getElementById("detailPreviewPlaceholder");
-      if (!video || !img) return false;
+      if (!img) return false;
 
-      video.pause();
-      let dataUrl = await capturePreviewFrameAsync(video);
+      const liveEl = (!img.classList.contains("hidden") && img.src) ? img : video;
+      if (liveEl) liveEl.pause?.();
+      let dataUrl = await capturePreviewFrameAsync(liveEl);
       if (!dataUrl && cam?.id) {
         try {
           const res = await fetch(
@@ -1399,11 +1426,34 @@
       return canvas.toDataURL("image/jpeg", 0.92);
     }
 
-    async function capturePreviewFrameAsync(video) {
-      if (!video || video.classList.contains("hidden")) return null;
-      if (video.readyState < 2 || !video.videoWidth) {
+    async function capturePreviewFrameAsync(el) {
+      if (!el || el.classList.contains("hidden")) return null;
+      if (el.tagName === "IMG") {
+        if (!el.complete || !el.naturalWidth) {
+          await new Promise((resolve) => {
+            if (el.complete && el.naturalWidth) {
+              resolve();
+              return;
+            }
+            const timeout = setTimeout(resolve, 4000);
+            el.addEventListener("load", () => {
+              clearTimeout(timeout);
+              resolve();
+            }, { once: true });
+          });
+        }
+        const w = el.naturalWidth;
+        const h = el.naturalHeight;
+        if (!w || !h) return null;
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d").drawImage(el, 0, 0, w, h);
+        return canvas.toDataURL("image/jpeg", 0.92);
+      }
+      if (el.readyState < 2 || !el.videoWidth) {
         await new Promise((resolve) => {
-          if (video.readyState >= 2 && video.videoWidth) {
+          if (el.readyState >= 2 && el.videoWidth) {
             resolve();
             return;
           }
@@ -1412,14 +1462,14 @@
             clearTimeout(timeout);
             resolve();
           };
-          video.addEventListener("loadeddata", onReady, { once: true });
-          video.addEventListener("loadedmetadata", onReady, { once: true });
+          el.addEventListener("loadeddata", onReady, { once: true });
+          el.addEventListener("loadedmetadata", onReady, { once: true });
           try {
-            if (video.currentTime === 0) video.currentTime = 0.001;
+            if (el.currentTime === 0) el.currentTime = 0.001;
           } catch (_) {}
         });
       }
-      return capturePreviewFrame(video);
+      return capturePreviewFrame(el);
     }
 
     function blobToDataUrl(blob) {
@@ -1434,7 +1484,11 @@
     async function resolvePreviewFrameDataUrl(cam) {
       const captured = document.getElementById("detailPreviewCapture");
       if (captured && !captured.classList.contains("hidden") && captured.src) {
-        return captured.src;
+        if (!String(captured.src).includes("/live-stream")) {
+          return captured.src;
+        }
+        const fromLive = await capturePreviewFrameAsync(captured);
+        if (fromLive) return fromLive;
       }
       const video = document.getElementById("detailPreviewVideo");
       const fromVideo = await capturePreviewFrameAsync(video);
@@ -1602,20 +1656,47 @@
       const placeholder = document.getElementById("detailPreviewPlaceholder");
       const img = document.getElementById("detailPreviewCapture");
       if (!video) return;
-      if (img) {
+      const src = previewSrc(cam);
+      const useLiveImg = previewUsesLiveStream(cam);
+      if (img && !useLiveImg) {
         img.classList.add("hidden");
         img.removeAttribute("src");
       }
-      const src = previewSrc(cam);
       if (!src) {
         video.classList.add("hidden");
         if (placeholder) {
           placeholder.classList.remove("hidden");
-          placeholder.textContent = cameraHasPreview(cam)
-            ? "Could not load preview."
-            : "Preview for RTSP streams may not work in browser; detection still uses the source.";
+          placeholder.textContent = "No video source configured.";
         }
         return;
+      }
+      if (useLiveImg) {
+        video.pause();
+        video.removeAttribute("src");
+        video.classList.add("hidden");
+        if (img) {
+          img.classList.remove("hidden");
+          if (placeholder) {
+            placeholder.classList.remove("hidden");
+            placeholder.textContent = "Connecting live CCTV…";
+          }
+          img.onload = () => {
+            if (placeholder) placeholder.classList.add("hidden");
+          };
+          img.onerror = () => {
+            if (placeholder) {
+              placeholder.classList.remove("hidden");
+              placeholder.textContent = "Could not open live stream — check RTSP URL and network.";
+            }
+          };
+          img.src = src;
+          img.classList.add("zone-preview-video");
+        }
+        return;
+      }
+      if (img) {
+        img.classList.add("hidden");
+        img.removeAttribute("src");
       }
       video.pause();
       video.loop = false;
@@ -1726,12 +1807,12 @@
             </div>
             <div class="zone-preview-toolbar zone-preview-summary">
               <span class="zone-zoom-status">—</span>
-              <span class="field-hint" style="margin:0">Click the snapshot to open the zone editor.</span>
+              <span class="field-hint" id="detailPreviewHint" style="margin:0">${esc(previewHintText(cam))}</span>
             </div>
           </div>
           <div>
             <div class="form-field"><label>Camera name</label><input type="text" id="detailName" value="${esc(String(cam.name || ""))}"></div>
-            <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(String(cam.source))}"></div>
+            <div class="form-field"><label>RTSP / video source</label><input type="text" id="detailSource" value="${esc(cameraSourceString(cam))}" placeholder="rtsp://... or C:\videos\file.mp4 or 0 for webcam"></div>
             <div class="form-field">
               <label class="checkbox-inline"><input type="checkbox" id="detailEmailAlerts" ${emailOn ? "checked" : ""}> Send email alerts for this camera</label>
             </div>
@@ -1829,7 +1910,9 @@
         alert("Camera name is required.");
         return;
       }
-      if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
+      if (source === "" || /^\d+$/.test(source)) {
+        source = source === "" ? 0 : parseInt(source, 10);
+      }
 
       const res = await fetch(API + "/api/camera-policies/cameras", {
         method: "POST",
@@ -1850,13 +1933,18 @@
       alert("Camera updated.");
       selectedCameraId = cam.id;
       await loadHierarchy();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
+      const updated = findCamera(cam.id);
+      if (updated) initDetailPreview(updated);
     }
 
     async function saveCameraConfig(cam) {
       const panel = document.getElementById("cameraDetailPanel");
       const sourceRaw = panel.querySelector("#detailSource").value.trim();
       let source = sourceRaw;
-      if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
+      if (source === "" || /^\d+$/.test(source)) {
+        source = source === "" ? 0 : parseInt(source, 10);
+      }
       const rules = normalizeCameraRules(cam);
       const rule = rules[0];
       const emailAlerts = panel.querySelector("#detailEmailAlerts").checked;
@@ -1910,6 +1998,7 @@
       alert(msg);
       selectedCameraId = cam.id;
       await loadHierarchy();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
     }
 
     function openAddCameraModal(locId, locName, zoneId, zoneName) {
@@ -1930,7 +2019,9 @@
       const name = document.getElementById("addCamName").value.trim();
       let source = document.getElementById("addCamSource").value.trim();
       if (!name) { alert("Camera name is required."); return; }
-      if (source === "" || /^\d+$/.test(source)) source = source ? parseInt(source, 10) : 0;
+      if (source === "" || /^\d+$/.test(source)) {
+        source = source === "" ? 0 : parseInt(source, 10);
+      }
 
       const camRes = await fetch(API + "/api/camera-policies/cameras", {
         method: "POST", credentials: "same-origin",
@@ -1960,6 +2051,7 @@
       document.getElementById("addCameraModal").style.display = "none";
       selectedCameraId = camData.id;
       await loadHierarchy();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
     }
 
     async function clearCameraDetail(id, name) {
@@ -1977,6 +2069,7 @@
       await fetch(API + "/api/camera-policies/cameras/" + encodeURIComponent(id), { method: "DELETE", credentials: "same-origin" });
       selectedCameraId = "";
       await loadHierarchy();
+      if (typeof notifyConfigSaved === "function") notifyConfigSaved();
     }
 
     document.getElementById("hierarchyRoot").addEventListener("click", (e) => {
@@ -2023,6 +2116,9 @@
       return loadHierarchy();
     });
     initAppSidebar("camera-setup");
+    if (typeof startLiveSync === "function") {
+      startLiveSync(() => { void loadHierarchy(); });
+    }
   </script>
 </body>
 </html>
