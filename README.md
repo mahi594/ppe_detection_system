@@ -1,29 +1,39 @@
 # PPE Detection System
 
-Real-time **Personal Protective Equipment (PPE) monitoring** for construction and industrial sites. Uses **YOLOv8** to detect missing helmets, vests, masks, and glasses from webcam, IP camera, or video files. Violations are saved with snapshots and clips, reviewed on a **FastAPI web dashboard**, and sent via **hierarchical email alerts** to assigned users.
+Real-time PPE monitoring for construction, manufacturing, and industrial workplaces. This project uses computer vision and a web-based dashboard to detect missing personal protective equipment such as helmets, vests, masks, and glasses, record violations, and notify responsible users.
+
+This README is written as a handover guide so that a new maintainer or operator can understand the system quickly and run it without guesswork.
+
+For a deeper technical and academic document, see [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ---
 
-## Table of contents
+## 1. What this project does
 
-1. [Quick start](#quick-start)
-2. [What the system does](#what-the-system-does)
-3. [Tech stack](#tech-stack)
-4. [Project structure](#project-structure)
-5. [Setup & run](#setup--run)
-6. [Configuration](#configuration)
-7. [Scripts](#scripts)
-8. [Dashboard pages & API](#dashboard-pages--api)
-9. [Default users & roles](#default-users--roles)
-10. [Data storage](#data-storage)
-11. [Troubleshooting](#troubleshooting)
-12. [Related docs](#related-docs)
+The system monitors video input from one or more cameras and detects whether workers are wearing required safety gear. When a violation is detected, it can:
+
+- save evidence in the form of snapshots and clips,
+- store violation records in the system database,
+- show the information on a dashboard,
+- send escalation emails to assigned users.
+
+In short, this project helps organizations improve workplace safety by automating PPE compliance monitoring.
 
 ---
 
-## Quick start
+## 2. Who should use this system
 
-All commands run from the **`ppe_detection_system/`** app folder (where `app.py` and `server.py` live).
+This project is intended for:
+
+- site supervisors who need to monitor compliance,
+- safety administrators who configure cameras and zones,
+- developers who need to maintain or extend the platform.
+
+---
+
+## 3. Quick start
+
+Run all commands from the project root folder:
 
 ```bash
 cd ppe_detection_system
@@ -31,293 +41,305 @@ pip install -r requirements.txt
 python backend/scripts/download_model.py
 ```
 
-**Terminal 1 — dashboard**
+### Start the dashboard
+
+Open one terminal and run:
 
 ```bash
 python server.py
 ```
 
-Open http://127.0.0.1:5000 — login: `admin` / `admin` (change before production).
+Then open:
 
-**Terminal 2 — detection (all cameras from Camera Setup)**
+- http://127.0.0.1:5000
+
+Default login credentials:
+
+- username: admin
+- password: admin
+
+Change these before using the system in production.
+
+### Start detection
+
+Open a second terminal and run:
 
 ```bash
 python backend/scripts/run_demo_cameras.py
 ```
 
-Or single-source detection: `python app.py`
-
----
-
-## What the system does
-
-| Capability | Description |
-|------------|-------------|
-| **Detection** | YOLOv8 on webcam, IP/MJPEG stream, RTSP, or video file |
-| **PPE rules** | Flags missing helmet, vest, mask, glasses with multi-frame confirmation |
-| **Zones** | Per-camera polygon areas: PPE violation, person in restricted area, vehicle detected |
-| **Dedup** | Same person / vehicle not re-reported while still in frame |
-| **Evidence** | Annotated snapshot + raw frame + ~1 min before/after video clip |
-| **Dashboard** | KPIs, violation lookup, camera detail, filters, saved filters |
-| **Email alerts** | Hierarchical L1/L2/L3 escalation to users assigned per camera |
-| **Multi-camera** | Parallel or sequential processing of registered cameras |
-
----
-
-## Tech stack
-
-| Layer | Technology |
-|-------|------------|
-| Backend | Python 3, FastAPI, SQLite |
-| AI | YOLOv8 (Ultralytics), PyTorch |
-| Vision | OpenCV, NumPy |
-| Frontend | HTML, CSS, vanilla JavaScript |
-| Clips | FFmpeg via `imageio-ffmpeg` |
-| Email | SMTP (`python-dotenv` for `.env`) |
-
----
-
-## Project structure
-
-```
-ppe_detection_system/              ← run all commands from here
-│
-├── app.py                         # Entry: single-source PPE detection
-├── server.py                      # Entry: FastAPI dashboard (uvicorn)
-├── requirements.txt
-├── .env / .env.example            # SMTP and secrets
-├── TRAINING.md                    # Fine-tuning guide
-│
-├── backend/                       # All Python code
-│   ├── paths.py                   # PROJECT_ROOT, data/, models/, frontend/
-│   ├── bounds.py                  # Zone bounds helpers
-│   ├── detection_areas.py         # Polygon zone helpers
-│   ├── config/settings.py         # Detection thresholds & tuning
-│   ├── detection/                 # YOLO pipeline (runner.py, clips, snapshots, …)
-│   ├── services/                  # SQLite, cameras, users, email, escalation
-│   ├── web/                       # FastAPI app + API routes
-│   └── scripts/                   # CLI utilities
-│
-├── frontend/                      # Dashboard UI
-│   ├── pages/                     # HTML (login, ppe, camera_setup, …)
-│   └── static/js/common.js        # Shared sidebar & helpers
-│
-├── data/                          # JSON config (users, cameras, locations)
-├── violations/                    # SQLite DB + snapshot/clip files
-├── models/best.pt                 # YOLO weights
-└── training/                      # Dataset YAML examples
-```
-
-**Where to edit**
-
-| Task | Location |
-|------|----------|
-| Dashboard page | `frontend/pages/` |
-| Shared JS / sidebar | `frontend/static/js/common.js` |
-| API route | `backend/web/routes/` |
-| Camera / zone / user logic | `backend/services/` |
-| Detection tuning | `backend/config/settings.py` |
-| Detection pipeline | `backend/detection/` |
-
-### Architecture
-
-```
-backend/config/settings.py
-         │
-    ┌────┴────┬────────────┐
-    ▼         ▼            ▼
-detection/  services/    web/
-(YOLO)      (SQLite,     (FastAPI
-            JSON, email)  + serves UI)
-    │         │            │
-    └────┬────┴────────────┘
-         ▼
-   violations/ + data/
-         ▲
-   app.py / backend/scripts/run_demo_cameras.py
-         │
-   server.py → browser :5000
-```
-
-Two processes: **detection** writes violations; **dashboard** reads them. They share `violations/` and `data/`.
-
----
-
-## Setup & run
-
-### 1. Install dependencies
+You may also run the single-camera entry point:
 
 ```bash
-cd ppe_detection_system
-pip install -r requirements.txt
+python app.py
 ```
 
-### 2. Download or place model
+---
+
+## 4. System overview
+
+The project has three main parts:
+
+1. Detection engine
+   - reads video frames,
+   - detects persons and PPE items,
+   - decides whether a violation should be recorded.
+
+2. Backend services
+   - stores violation data,
+   - manages users, cameras, locations, and policies,
+   - handles email escalations.
+
+3. Web dashboard
+   - displays violations and system status,
+   - provides admin pages for setup and configuration.
+
+---
+
+## 5. Tech stack
+
+| Layer | Technology |
+|---|---|
+| Backend | Python, FastAPI |
+| AI / Vision | YOLOv8, PyTorch, OpenCV, NumPy |
+| Frontend | HTML, CSS, JavaScript |
+| Storage | JSON files and SQLite/PostgreSQL support |
+| Media processing | FFmpeg via imageio-ffmpeg |
+| Alerts | SMTP email notifications |
+
+---
+
+## 6. Project structure
+
+```text
+ppe_detection_system/
+├── app.py
+├── server.py
+├── requirements.txt
+├── README.md
+├── DOCUMENTATION.md
+├── TRAINING.md
+├── backend/
+│   ├── config/
+│   │   └── settings.py
+│   ├── detection/
+│   │   ├── runner.py
+│   │   ├── model_loader.py
+│   │   └── ...
+│   ├── services/
+│   │   ├── users.py
+│   │   ├── email_alert.py
+│   │   └── ...
+│   ├── web/
+│   │   └── routes/
+│   └── scripts/
+├── frontend/
+│   ├── pages/
+│   └── static/js/common.js
+├── data/
+├── models/
+├── output_frames/
+├── training/
+└── violations/
+```
+
+### Important folders and files
+
+| Path | Purpose |
+|---|---|
+| app.py | Launches single-source detection |
+| server.py | Starts the web dashboard |
+| backend/detection/ | Core detection pipeline |
+| backend/services/ | Rules, alerts, cameras, users, and violation handling |
+| backend/web/routes/ | API and page routing |
+| frontend/pages/ | HTML pages for login, dashboard, camera setup, and user management |
+| frontend/static/js/common.js | Shared dashboard UI and sidebar logic |
+| backend/config/settings.py | Detection thresholds and configuration |
+| data/ | JSON-based configuration data |
+| violations/ | Stored violation evidence and database files |
+| models/ | YOLO model weights such as best.pt |
+
+---
+
+## 7. How the system works
+
+### Detection flow
+
+1. A camera source provides video input.
+2. The detection engine analyzes each frame.
+3. PPE items are identified and compared with safety rules.
+4. If a violation is confirmed, evidence is stored.
+5. The dashboard and alert system are updated.
+
+### Dashboard flow
+
+1. Open the dashboard in the browser.
+2. Review violations and system status.
+3. Configure locations, cameras, and users from the admin pages.
+4. Assign alert recipients for escalation.
+
+---
+
+## 8. Model source and setup
+
+The detection system relies on a trained YOLO model for PPE recognition. The model file is expected to be stored in the models folder as best.pt.
+
+### Where the model comes from
+
+The project is designed to use a YOLOv8-based weights file. The model is sourced from the Construction-PPE-Detection repository:
+
+- https://github.com/Ansarimajid/Construction-PPE-Detection
+- Model file used: Model/ppe.pt
+
+The repository also includes a fallback download option from Hugging Face:
+
+- https://huggingface.co/Hansung-Cho/yolov8-ppe-detection
+
+In this repository, the recommended way to obtain it is by running:
 
 ```bash
 python backend/scripts/download_model.py
-# or copy your weights to models/best.pt
 ```
 
-### 3. Configure video source (optional for `app.py`)
+This script helps download or prepare the model into the expected location so the detection pipeline can load it correctly.
 
-Edit `backend/config/settings.py`:
+### Important note
 
-```python
-VIDEO_SOURCE = 0                              # webcam
-# VIDEO_SOURCE = "http://192.168.1.10/video"  # IP camera
-# VIDEO_SOURCE = r"C:\path\to\video.mp4"      # file
-LOCATION_NAME = "Main Gate"
-```
+If the model file is missing, the system will not be able to run detection properly. The expected file path is:
 
-For production, configure cameras in the dashboard under **Camera Setup** instead.
+- models/best.pt
 
-### 4. Email (optional)
+If you already have a trained model, you can place it there manually instead of downloading it.
+
+### Why this is important
+
+The model is the core intelligence behind the system. Without it, the application can start the dashboard but cannot perform PPE detection effectively.
+
+---
+
+## 9. Configuration
+
+### Environment variables
+
+Create a local environment file if email support is needed:
 
 ```bash
-cp .env.example .env   # Windows: copy .env.example .env
+copy .env.example .env
 ```
 
-Set `SENDER_EMAIL`, `EMAIL_PASSWORD`, and `DASHBOARD_BASE_URL` in `.env`. Violation alerts go to users assigned in **User Assignment** (L1/L2/L3), not a single receiver address.
+Important settings include:
 
-Test SMTP:
+- SENDER_EMAIL
+- EMAIL_PASSWORD
+- DASHBOARD_BASE_URL
+- ALERT_ESCALATION_DELAY_SEC
+
+### Main configuration file
+
+Edit [backend/config/settings.py](backend/config/settings.py) to adjust:
+
+- video source,
+- detection sensitivity,
+- confirmation rules,
+- clip length,
+- alert timing.
+
+### Default users
+
+On first run, the system may use built-in users such as:
+
+| Username | Password | Role |
+|---|---|---|
+| admin | admin | system admin |
+| supervisor | supervisor | supervisor |
+| viewer | viewer | viewer |
+
+Change these before production use.
+
+---
+
+## 10. How to use the dashboard
+
+The main dashboard can be accessed at:
+
+- /dashboard
+- /dashboard-v2 (legacy redirect)
+
+### Sidebar navigation
+
+The sidebar provides access to:
+
+- Dashboard: main monitoring screen
+- Location & Zone Setup: configure locations and restricted zones
+- Camera Setup: add and manage camera sources
+- User Assignment: assign users and alert contacts
+- Violation Lookup: search past violations
+- All Cameras: overview across multiple cameras
+
+---
+
+## 11. Common maintenance tasks
+
+### Install dependencies
+
+```bash
+pip install -r requirements.txt
+```
+
+### Download the model
+
+```bash
+python backend/scripts/download_model.py
+```
+
+### Test email sending
 
 ```bash
 python backend/scripts/send_test_email.py
 ```
 
-### 5. Typical workflow
+### Re-encode violation clips if playback fails
 
-| Step | Command / action |
-|------|------------------|
-| 1 | `python server.py` |
-| 2 | `python backend/scripts/run_demo_cameras.py` |
-| 3 | Browser → `/dashboard-v2` — review violations |
-| 4 | `/location-setup` → `/camera-setup` — configure zones (admin) |
-| 5 | `/user-management` — assign alert recipients |
+```bash
+python backend/scripts/reencode_violation_clips.py
+```
 
----
+### Train or improve the model
 
-## Configuration
-
-### `backend/config/settings.py`
-
-| Group | Examples | Purpose |
-|-------|----------|---------|
-| Video | `VIDEO_SOURCE`, `DEMO_CAMERAS` | Default source and demo seed |
-| Thresholds | `CONFIDENCE_THRESHOLD`, `NO_HELMET_MIN_CONFIDENCE` | Sensitivity |
-| Confirmation | `HELMET_CONFIRM_REQUIRED_FRAMES` | Reduce false alarms |
-| Tracking | `PERSON_LEFT_FRAME_SEC`, `VEHICLE_RE_ALERT_SEC` | Dedup / re-alert timing |
-| Clips | `CLIP_PRE_SEC`, `CLIP_POST_SEC` | Evidence video length |
-| Escalation | `ALERT_ESCALATION_DELAY_SEC` | Time between L1/L2/L3 emails |
-
-### `.env`
-
-See `.env.example` for SMTP, `DASHBOARD_BASE_URL`, `ALERT_ESCALATION_DELAY_SEC`, and optional `EMAIL_ALERT_CAMERAS` filter.
+See [TRAINING.md](TRAINING.md) for training guidance.
 
 ---
 
-## Scripts
+## 12. Data and storage locations
 
-All scripts live in `backend/scripts/`:
+| Location | What it contains |
+|---|---|
+| data/ | JSON configuration such as users, locations, and camera policies |
+| violations/ | violation metadata, snapshots, and clips |
+| models/ | trained detection weights |
 
-| Script | Command | Purpose |
-|--------|---------|---------|
-| Multi-camera | `python backend/scripts/run_demo_cameras.py` | All cameras from Camera Setup |
-| Single camera | `python backend/scripts/run_demo_cameras.py --camera "camera 2"` | One camera only |
-| Sequential | `python backend/scripts/run_demo_cameras.py --sequential` | Lower CPU usage |
-| Test email | `python backend/scripts/send_test_email.py` | Verify SMTP |
-| Download model | `python backend/scripts/download_model.py` | Get `models/best.pt` |
-| Train | `python backend/scripts/train_ppe.py --data ...` | Fine-tune YOLO (see TRAINING.md) |
-| Re-encode clips | `python backend/scripts/reencode_violation_clips.py` | Fix clips that won't play in browser |
+Make sure these folders are preserved during deployment or migration.
 
 ---
 
-## Dashboard pages & API
+## 13. Troubleshooting
 
-### Pages
-
-| URL | Access | Page file |
-|-----|--------|-----------|
-| `/login` | Public | `frontend/pages/login.html` |
-| `/dashboard-v2` | Logged in | `frontend/pages/ppe.html` (main dashboard) |
-| `/camera-setup` | Admin | `frontend/pages/camera_setup.html` |
-| `/location-setup` | Admin | `frontend/pages/location_setup.html` |
-| `/user-management` | Admin | `frontend/pages/user_management.html` |
-
-### API (sample)
-
-| Endpoint | Description |
-|----------|-------------|
-| `GET /api/me` | Current user |
-| `GET /api/kpis` | Violation counts |
-| `GET /api/violations` | Filtered violation list |
-| `GET/POST /api/camera-policies/cameras` | Camera CRUD |
-| `GET/POST /api/locations` | Location CRUD |
-| `GET /violations/<filename>` | Snapshot or clip file |
-| `POST /api/escalation/ack-by-token/<token>` | Respond to email alert |
-
-Non-admin users only see violations for their assigned **locations**.
+| Problem | Suggested fix |
+|---|---|
+| Model not found | Ensure models/best.pt exists |
+| Dashboard shows nothing | Start the detection process and refresh the page |
+| Email alerts are not sent | Check .env values and assigned users |
+| Clip files do not play | Re-encode them with the script above |
+| Camera feed fails | Check the camera URL or source configuration |
+| Windows OpenMP warning | Run with KMP_DUPLICATE_LIB_OK=TRUE |
 
 ---
 
-## Default users & roles
+## 14. Production checklist
 
-Seeded in `data/users.json` on first run:
-
-| Username | Password | Role | Notes |
-|----------|----------|------|-------|
-| admin | admin | system admin | Full access |
-| supervisor | supervisor | supervisor | Assigned locations |
-| viewer | viewer | viewer | Read-only |
-
-**Change passwords before production.** Set `FLASK_SECRET_KEY` in `.env`.
-
----
-
-## Data storage
-
-| Location | Contents |
-|----------|----------|
-| `violations/violations.db` | SQLite — violation metadata, image blobs |
-| `violations/*.jpg` | Snapshot files |
-| `violations/*_clip.mp4` | Pre/post violation clips |
-| `data/users.json` | Users, roles, password hashes |
-| `data/camera_policies.json` | Cameras, sources, detection zones |
-| `data/locations.json` | Locations and zone templates |
-| `models/best.pt` | YOLO weights |
-
----
-
-## Troubleshooting
-
-| Issue | Fix |
-|-------|-----|
-| Model not found | Ensure `models/best.pt` exists; run from `ppe_detection_system/` |
-| Dashboard empty | Run detection first; refresh dashboard |
-| Email not sent | Check `.env`; assign users in User Assignment; run `send_test_email.py` |
-| Clips won't play | `python backend/scripts/reencode_violation_clips.py` |
-| IP camera fails | Test URL in VLC/browser; detection uses `backend/detection/video_source.py` |
-| OpenMP warning (Windows) | `set KMP_DUPLICATE_LIB_OK=TRUE` before running |
-| Zone editor / RTSP preview | Click snapshot in Camera Setup → fullscreen editor fetches frame from server |
-
----
-
-## Related docs
-
-| File | Topic |
-|------|-------|
-| [TRAINING.md](ppe_detection_system/TRAINING.md) | Fine-tuning YOLO for your site |
-| [.env.example](ppe_detection_system/.env.example) | Email and escalation settings |
-
----
-
-## Production checklist
-
-- [ ] Change default passwords in `data/users.json`
-- [ ] Set `FLASK_SECRET_KEY` in `.env`
-- [ ] Set `DASHBOARD_BASE_URL` for email escalation links
-- [ ] Set `ALERT_ESCALATION_DELAY_SEC=7200` (2 hours) for production
-- [ ] Train or download a PPE-capable YOLOv8 model
-- [ ] Configure cameras and zones in Camera Setup
-- [ ] Assign L1/L2/L3 users per camera in User Assignment
+- [ ] Change default passwords
+- [ ] Configure email settings
+- [ ] Set dashboard URL for escalation links
+- [ ] Add or verify the model file
+- [ ] Configure cameras and zones
+- [ ] Assign users to locations and alert levels

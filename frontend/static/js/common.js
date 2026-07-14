@@ -1,4 +1,31 @@
 /** Shared helpers for dashboard HTML pages. */
+(function() {
+  const path = (window.location.pathname || "").replace(/\/+$/, "") || "/";
+  if (path === "/login" || path === "/set-password" || path === "/logout") {
+    try {
+      sessionStorage.clear();
+    } catch (_) {}
+  }
+})();
+
+function readCachedUser() {
+  try {
+    const data = sessionStorage.getItem("session_user");
+    return data ? JSON.parse(data) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeCachedUser(user) {
+  try {
+    if (user) {
+      sessionStorage.setItem("session_user", JSON.stringify(user));
+    } else {
+      sessionStorage.removeItem("session_user");
+    }
+  } catch (_) {}
+}
 function esc(s) {
   const d = document.createElement("div");
   d.textContent = s == null ? "" : String(s);
@@ -316,23 +343,75 @@ function installSessionFetchGuard() {
 
 installSessionFetchGuard();
 
+function getSidebarCacheKey(isPpeSidebar) {
+  return isPpeSidebar ? "ppe_sidebar_cache_v2" : "app_sidebar_cache_v2";
+}
+
+function readSidebarCache(isPpeSidebar) {
+  try {
+    const key = getSidebarCacheKey(isPpeSidebar);
+    return sessionStorage.getItem(key) || "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function writeSidebarCache(isPpeSidebar, html) {
+  try {
+    const key = getSidebarCacheKey(isPpeSidebar);
+    sessionStorage.setItem(key, html);
+  } catch (_) {}
+}
+
+function renderSidebarMarkup(items, activeId, asButton) {
+  return items
+    .map((item) => renderSidebarNavItem(item, item.id === activeId, asButton === true ? !!item.inApp : asButton))
+    .join("");
+}
+
+function hydrateSidebarNav(nav, html, activeId) {
+  if (!nav) return;
+  if (!html) return;
+  nav.innerHTML = html;
+  decorateIconButtons(nav);
+  if (activeId) highlightSidebarNav(activeId);
+}
+
 async function initAppSidebar(activeId) {
   ensureAppIconStyles();
   initSidebarBrand();
   const nav = document.getElementById("appSidebarNav");
   if (!nav) return;
 
+  const cachedHtml = readSidebarCache(false);
+  if (cachedHtml) {
+    hydrateSidebarNav(nav, cachedHtml, activeId);
+  }
+
+  const cachedUser = readCachedUser();
+  if (cachedUser) {
+    renderUserMenuDOM(cachedUser);
+  }
+
   const me = await fetchSessionUser();
-  if (!me) return;
+  if (!me) {
+    writeCachedUser(null);
+    if (!cachedHtml) return;
+    ensureAppBreadcrumbNav();
+    return;
+  }
+  writeCachedUser(me);
+
   const role = (me.role || "").toLowerCase();
   const isSystemAdmin = me.full_access === true || role === "system_admin";
 
   const items = APP_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
-  nav.innerHTML = items
-    .map((item) => renderSidebarNavItem(item, item.id === activeId, false))
-    .join("");
-  decorateIconButtons(document);
-  await initUserMenu(me);
+  const html = renderSidebarMarkup(items, activeId, false);
+  if (html) {
+    writeSidebarCache(false, html);
+    hydrateSidebarNav(nav, html, activeId);
+  }
+  renderUserMenuDOM(me);
   ensureAppBreadcrumbNav();
 }
 
@@ -374,22 +453,39 @@ async function initPpeSidebar() {
   const nav = document.getElementById("appSidebarNav");
   if (!nav) return null;
 
+  const cachedHtml = readSidebarCache(true);
+  if (cachedHtml) {
+    hydrateSidebarNav(nav, cachedHtml, null);
+  }
+
+  const cachedUser = readCachedUser();
+  if (cachedUser) {
+    renderUserMenuDOM(cachedUser);
+  }
+
   const me = await fetchSessionUser();
-  if (!me) return null;
+  if (!me) {
+    writeCachedUser(null);
+    if (!cachedHtml) return null;
+    highlightPpeSidebarFromUrl(window.__ppeActiveView);
+    ensureAppBreadcrumbNav();
+    return null;
+  }
+  writeCachedUser(me);
+
   const role = (me.role || "").toLowerCase();
   const isSystemAdmin = me.full_access === true || role === "system_admin";
 
-  if (nav.dataset.sidebarReady !== "1") {
-    const items = PPE_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
-    nav.innerHTML = items
-      .map((item) => renderSidebarNavItem(item, false, !!item.inApp))
-      .join("");
+  const items = PPE_SIDEBAR_LINKS.filter((item) => !item.adminOnly || isSystemAdmin);
+  const html = renderSidebarMarkup(items, null, !!items.some((item) => item.inApp));
+  if (html) {
+    writeSidebarCache(true, html);
     nav.dataset.sidebarReady = "1";
-    decorateIconButtons(nav);
+    hydrateSidebarNav(nav, html, null);
   }
 
   highlightPpeSidebarFromUrl(window.__ppeActiveView);
-  await initUserMenu(me);
+  renderUserMenuDOM(me);
   ensureAppBreadcrumbNav();
   return me;
 }
@@ -586,16 +682,11 @@ function bindSidebarProfileEvents() {
   });
 }
 
-/** Sidebar account block: profile details and logout. */
-async function initUserMenu(me) {
+function renderUserMenuDOM(me) {
   const root = ensureSidebarAccountRoot();
-  if (!root) return null;
+  if (!root) return;
   ensureSidebarAccountStyles();
   ensureAppIconStyles();
-  if (!me) {
-    me = await fetchSessionUser();
-  }
-  if (!me) return null;
 
   const displayName = (me.name || me.username || me.email || "User").trim() || "User";
   const email = (me.email || "—").trim() || "—";
@@ -630,7 +721,27 @@ async function initUserMenu(me) {
 
   const legacyTopMenu = document.getElementById("userMenuRoot");
   if (legacyTopMenu) legacyTopMenu.remove();
+}
 
+/** Sidebar account block: profile details and logout. */
+async function initUserMenu(me) {
+  const root = ensureSidebarAccountRoot();
+  if (!root) return null;
+  
+  if (!me) {
+    const cached = readCachedUser();
+    if (cached) {
+      renderUserMenuDOM(cached);
+    }
+    me = await fetchSessionUser();
+  }
+  if (!me) {
+    writeCachedUser(null);
+    return null;
+  }
+
+  writeCachedUser(me);
+  renderUserMenuDOM(me);
   return me;
 }
 

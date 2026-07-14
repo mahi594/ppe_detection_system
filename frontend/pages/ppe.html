@@ -1584,6 +1584,24 @@
       } else {
         window.__ppeActiveView = "dashboard-2";
       }
+
+      const targetSectionId = activeView === "dashboard-2" ? "view-dashboard-2" : 
+                              activeView === "all-cameras" ? "view-all-cameras" :
+                              activeView === "violation-lookup" ? "view-violation-lookup" :
+                              activeView === "camera-detail" ? "view-camera-detail" : "";
+      if (targetSectionId && targetSectionId !== "view-dashboard-2") {
+        const dash = document.getElementById("view-dashboard-2");
+        const target = document.getElementById(targetSectionId);
+        if (dash) dash.classList.add("hidden");
+        if (target) target.classList.remove("hidden");
+        
+        const pageTitle = document.getElementById("pageTitle");
+        if (pageTitle) {
+          if (activeView === "all-cameras") pageTitle.textContent = "All Cameras";
+          else if (activeView === "violation-lookup") pageTitle.textContent = "Violation lookup";
+          else if (activeView === "camera-detail") pageTitle.textContent = "Camera Detail";
+        }
+      }
     })();
     let dataRefreshInFlight = false;
     let violationChart = null;
@@ -4405,7 +4423,26 @@
       });
     }
 
-    document.getElementById("refreshBtn").addEventListener("click", load);
+    document.getElementById("refreshBtn").addEventListener("click", async () => {
+      if (dataRefreshInFlight) return;
+      dataRefreshInFlight = true;
+      const refreshBtn = document.getElementById("refreshBtn");
+      try {
+        if (refreshBtn) refreshBtn.disabled = true;
+        const dateHint = document.getElementById("violationDateHint");
+        if (dateHint) {
+          dateHint.textContent = "Refreshing data…";
+          dateHint.style.display = "block";
+          dateHint.removeAttribute("hidden");
+        }
+        await loadData();
+      } catch (e) {
+        console.error(e);
+      } finally {
+        dataRefreshInFlight = false;
+        if (refreshBtn) refreshBtn.disabled = false;
+      }
+    });
     document.getElementById("cameraSnapshots").addEventListener("click", (e) => {
       const deleteBtn = e.target.closest("[data-delete-image]");
       if (deleteBtn) {
