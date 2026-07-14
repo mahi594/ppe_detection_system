@@ -1,0 +1,178 @@
+PPE DETECTION SYSTEM - HANDOVER GUIDE
+====================================
+
+1. PROJECT PURPOSE
+-----------------
+The PPE Detection System is a workplace safety monitoring application.
+It uses computer vision to detect whether workers are wearing required personal protective equipment such as helmets, vests, masks, and glasses.
+The system also records violations, stores evidence, displays information on a dashboard, and sends email alerts to responsible users.
+
+2. HOW THE SYSTEM WORKS
+-----------------------
+The system has three main parts:
+
+- Detection engine:
+  Reads camera video, detects persons and PPE items, and decides whether a violation should be logged.
+
+- Backend services:
+  Stores violation data, manages users, locations, cameras, policies, and sends alerts.
+
+- Web dashboard:
+  Provides the single main interface for viewing violations and configuring the system.
+
+3. MAIN PAGES AND WHAT THEY DO
+--------------------------------
+
+3.1 Login Page
+- Purpose: Allows users to sign in to the system.
+- Who uses it: All users.
+- What happens: Users enter their username and password. After successful login, they are redirected to the dashboard.
+- Important note: Default credentials should be changed in production.
+
+3.2 Dashboard Page
+- Purpose: Main monitoring page for viewing violations and system activity.
+- Who uses it: Supervisors, administrators, and other authorized users.
+- What happens: The page displays violation data, status information, and navigation options.
+- Key role: This is the central screen for monitoring PPE compliance.
+
+3.3 Location & Zone Setup Page
+- Purpose: Allows administrators to define locations and restricted zones.
+- Who uses it: Admin users.
+- What happens: Admins can create or update locations and zone boundaries that are linked to camera monitoring areas.
+- Why it matters: Helps the system understand where violations occur and which locations are under supervision.
+
+3.4 Camera Setup Page
+- Purpose: Used to configure camera sources and related settings.
+- Who uses it: Admin users.
+- What happens: Admins can add or update cameras, set their sources, define monitoring rules, and connect camera feeds to locations.
+- Why it matters: Without configured cameras, detection cannot run properly.
+
+3.5 User Assignment Page
+- Purpose: Used to assign users to locations or camera-related alert responsibilities.
+- Who uses it: Admin users.
+- What happens: Admins can manage user roles and assign recipients for escalation alerts.
+- Why it matters: This page controls who receives violation-related notifications.
+
+3.6 Violation Lookup Page
+- Purpose: Used to search and review past violations.
+- Who uses it: Authorized users.
+- What happens: Users can search violation records, inspect past incidents, and review evidence.
+- Why it matters: Helpful for audits, review, and investigation.
+
+3.7 All Cameras Page
+- Purpose: Gives a broad overview of all monitored cameras.
+- Who uses it: Users who need a high-level view of the system.
+- What happens: Displays a consolidated view of camera status and monitoring activity.
+- Why it matters: Useful for a quick system-wide check.
+
+4. SIDEBAR COMPONENTS AND WHAT THEY DO
+---------------------------------------
+The sidebar is the main navigation area in the dashboard.
+
+- Dashboard
+  Opens the main monitoring dashboard.
+
+- Location & Zone Setup
+  Opens the location and restricted zone configuration page.
+
+- Camera Setup
+  Opens the camera configuration page.
+
+- User Assignment
+  Opens the page for managing users and alert assignments.
+
+- Violation Lookup
+  Opens the violation history and search view.
+
+- All Cameras
+  Opens the overview screen for all available cameras.
+
+5. EMAIL ALERT PROCESS
+----------------------
+The system can send email alerts when a violation is detected or escalated.
+
+5.1 When emails are sent
+- When a PPE violation is detected and confirmed.
+- When the system escalates the issue to a higher level of responsibility.
+- When a test email is manually triggered for system verification.
+- When a new user is created with a temporary password and the system sends account setup information.
+
+5.2 Who receives the email
+- Emails are sent to assigned users based on the configuration.
+- These recipients are usually set through the User Assignment page.
+- The recipients may correspond to different alert levels depending on the escalation policy.
+- For new user creation, the email is sent to the newly created user’s email address.
+
+5.3 What the email contains
+- A notification about the violation.
+- Information about the relevant camera or location.
+- A link or reference that helps the recipient review the issue.
+- For newly created accounts, the email includes a temporary password and instructions to change it at first login.
+
+5.4 Important setup for email
+- SMTP settings must be configured correctly.
+- The dashboard base URL should be set so links work properly.
+- Users must be assigned correctly for the alerts to reach the right people.
+- For new account emails, the user must have a valid email address in the system so the message can be delivered.
+
+5.5 Temporary password flow for new users
+- When an administrator creates a new user account, the system can send an email with a temporary password.
+- The new user receives the temporary password in the email.
+- On the first login, the user is prompted to change the password to a new personal password.
+- This ensures secure access while allowing the account to be created and activated quickly.
+
+6. HOW TO RUN THE SYSTEM
+-------------------------
+1. Install dependencies:
+   pip install -r requirements.txt
+
+2. Download or place the model file:
+   python backend/scripts/download_model.py
+
+3. Start the dashboard:
+   python server.py
+
+4. Start detection:
+   python backend/scripts/run_demo_cameras.py
+
+5. Open the dashboard in the browser and log in.
+
+7. DEFAULT USERS
+-----------------
+The system may include a default system administrator account such as:
+
+- admin / admin
+
+Additional users are created and assigned by the system administrator as needed. The default password should be changed before deployment in a real environment.
+
+8. IMPORTANT FOLDERS
+--------------------
+- backend/ : contains the main application logic
+- frontend/ : contains HTML pages and shared JavaScript for the dashboard
+- data/ : stores configuration data such as users and policies
+- violations/ : stores violation evidence and related records
+- models/ : stores the trained detection model
+
+9. MODEL SOURCE AND SETUP
+-------------------------
+The PPE detection feature depends on a trained YOLO model file named best.pt in the models directory.
+The project is configured to obtain the model from the Construction-PPE-Detection repository:
+- https://github.com/Ansarimajid/Construction-PPE-Detection
+- Model file used: Model/ppe.pt
+
+A fallback download source is also available from Hugging Face:
+- https://huggingface.co/Hansung-Cho/yolov8-ppe-detection
+
+To download or prepare the model automatically, run:
+- python backend/scripts/download_model.py
+
+If the model file is missing, the detection system cannot work correctly.
+
+10. MAINTENANCE NOTES
+--------------------
+- Keep the model file present in the models folder.
+- Ensure the camera configuration is correct.
+- Make sure email settings are valid.
+- Update user assignments when responsibilities change.
+- Preserve the data and violations folders during backups or transfers.
+
