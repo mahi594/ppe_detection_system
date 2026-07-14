@@ -18,7 +18,7 @@ The system has three main parts:
   Stores violation data, manages users, locations, cameras, policies, and sends alerts.
 
 - Web dashboard:
-  Displays violations and allows administrators to configure the system.
+  Provides the single main interface for viewing violations and configuring the system.
 
 3. MAIN PAGES AND WHAT THEY DO
 --------------------------------
@@ -139,13 +139,11 @@ The system can send email alerts when a violation is detected or escalated.
 
 7. DEFAULT USERS
 -----------------
-The system may include default users such as:
+The system may include a default system administrator account such as:
 
 - admin / admin
-- supervisor / supervisor
-- viewer / viewer
 
-These should be changed before deployment in a real environment.
+Additional users are created and assigned by the system administrator as needed. The default password should be changed before deployment in a real environment.
 
 8. IMPORTANT FOLDERS
 --------------------

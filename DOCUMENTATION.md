@@ -58,7 +58,7 @@ The system is designed as a multi-layered application comprising:
 
 - a detection layer responsible for video analysis and PPE classification,
 - a service layer responsible for rules, persistence, and alerting,
-- a web layer responsible for dashboard access and administrative control.
+- a web layer responsible for access to the single unified dashboard and administrative control.
 
 This architecture allows the system to separate image processing from business logic and user interaction, making the solution modular and extendable.
 
@@ -74,7 +74,7 @@ The system also supports account creation workflows in which a newly created use
 
 ### 3.4 Administrative Functionality
 
-The system includes a dashboard for administrators to configure locations, define restricted zones, connect cameras, manage users, and assign alert recipients. This administrative layer is essential for tailoring the monitoring solution to the physical layout and operational requirements of a workplace.
+The system includes a dashboard for the system administrator to configure locations, define restricted zones, connect cameras, manage users, and assign alert recipients. This administrative layer is essential for tailoring the monitoring solution to the physical layout and operational requirements of a workplace.
 
 ---
 
@@ -99,7 +99,7 @@ The system is organized into several functional modules:
 - detection pipeline for image analysis and violation identification,
 - services for user management, camera policies, escalation, and violation logging,
 - web routes for dashboard pages and API access,
-- frontend pages for monitoring and administration,
+- frontend pages for the single unified monitoring and administration dashboard,
 - data and storage directories for configuration and evidence files,
 - model loading and download support for the YOLO weights required by detection.
 
@@ -154,4 +154,4 @@ Intelligent PPE Compliance Monitoring System Using Computer Vision, Rule-Based S
 
 ## 9. Summary for Academic Submission
 
-This project investigates the application of artificial intelligence for occupational safety management by developing a PPE violation detection and monitoring system. The solution uses a YOLO-based detection model, rule-based confirmation logic, and a dashboard-driven management interface to identify unsafe behaviour and support intervention. The research demonstrates the potential of intelligent systems to reduce reliance on manual inspection while improving compliance monitoring, evidence capture, and response coordination.
+This project investigates the application of artificial intelligence for occupational safety management by developing a PPE violation detection and monitoring system. The solution uses a YOLO-based detection model, rule-based confirmation logic, and a dashboard-driven management interface to identify unsafe behaviour and support intervention. The research demonstrates the potential of intelligent systems to reduce reliance on manual inspection while improving compliance monitoring, evidence capture, and response coordination under a system-administrator-led access model.

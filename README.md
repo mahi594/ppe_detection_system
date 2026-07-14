@@ -25,8 +25,8 @@ In short, this project helps organizations improve workplace safety by automatin
 
 This project is intended for:
 
-- site supervisors who need to monitor compliance,
-- safety administrators who configure cameras and zones,
+- system administrators who monitor compliance and configure the platform,
+- users assigned by the system administrator for operational access,
 - developers who need to maintain or extend the platform.
 
 ---
@@ -91,6 +91,7 @@ The project has three main parts:
    - handles email escalations.
 
 3. Web dashboard
+   - provides one unified monitoring interface,
    - displays violations and system status,
    - provides admin pages for setup and configuration.
 
@@ -246,24 +247,23 @@ Edit [backend/config/settings.py](backend/config/settings.py) to adjust:
 
 ### Default users
 
-On first run, the system may use built-in users such as:
+On first run, the system may use a default system administrator account such as:
 
 | Username | Password | Role |
 |---|---|---|
 | admin | admin | system admin |
-| supervisor | supervisor | supervisor |
-| viewer | viewer | viewer |
 
-Change these before production use.
+Additional users are created and assigned by the system administrator as needed. Change the default password before production use.
 
 ---
 
 ## 10. How to use the dashboard
 
-The main dashboard can be accessed at:
+The project has one main dashboard interface, which is served at:
 
 - /dashboard
-- /dashboard-v2 (legacy redirect)
+
+The older /dashboard-v2 path is only a legacy redirect to the same dashboard.
 
 ### Sidebar navigation
 
