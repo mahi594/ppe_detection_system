@@ -8,6 +8,8 @@ It uses computer vision to detect whether workers are wearing required personal 
 The system also records violations, stores evidence, displays information on a dashboard, and sends email alerts to responsible users.
 
 2. HOW THE SYSTEM WORKS
+
+Project images and screenshots can be stored in the images_project folder for documentation and presentation purposes.
 -----------------------
 The system has three main parts:
 

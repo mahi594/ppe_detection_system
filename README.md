@@ -6,6 +6,14 @@ This README is written as a handover guide so that a new maintainer or operator 
 
 For a deeper technical and academic document, see [DOCUMENTATION.md](DOCUMENTATION.md).
 
+Project screenshots and visual evidence can be stored in the [images_project](images_project) folder and referenced from the documentation when needed.
+
+Example images already available in the project:
+
+- [Screenshot 2026-07-14 161732.png](images_project/Screenshot%202026-07-14%20161732.png)
+- [Screenshot 2026-07-14 161800.png](images_project/Screenshot%202026-07-14%20161800.png)
+- [Screenshot 2026-07-14 162655.png](images_project/Screenshot%202026-07-14%20162655.png)
+
 ---
 
 ## 1. What this project does

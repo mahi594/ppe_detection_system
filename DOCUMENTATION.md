@@ -8,6 +8,16 @@ This thesis presents the design, development, and evaluation of an intelligent w
 
 ## 1. Introduction
 
+### Project Images and Visual Evidence
+
+Screenshots and supporting images for the project can be stored in the [images_project](images_project) directory. These images may include dashboard screenshots, camera setup views, violation evidence, and workflow examples. Keeping them in a dedicated folder makes the project easier to present, review, and document.
+
+Example images already included in the repository:
+
+- [Screenshot 2026-07-14 161732.png](images_project/Screenshot%202026-07-14%20161732.png)
+- [Screenshot 2026-07-14 161800.png](images_project/Screenshot%202026-07-14%20161800.png)
+- [Screenshot 2026-07-14 162655.png](images_project/Screenshot%202026-07-14%20162655.png)
+
 ### 1.1 Background
 
 Occupational safety remains a critical concern in construction sites, manufacturing facilities, warehouses, and similar workplaces where workers are exposed to potentially hazardous conditions. The use of personal protective equipment is a fundamental control measure for preventing injuries and reducing workplace accidents. However, manual supervision of PPE compliance is often inconsistent, labour-intensive, and difficult to sustain over time.
