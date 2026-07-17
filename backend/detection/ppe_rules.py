@@ -69,6 +69,24 @@ def _is_positive_vest_label(label):
         return False
     return any(token in label for token in POSITIVE_VEST_KEYWORDS)
 
+
+def filter_ppe_flags_for_rules(no_helmet, no_vest, no_glasses, no_mask, rule_ids=None):
+    """Apply configured rule selection to the detected PPE flags."""
+    if not rule_ids:
+        return no_helmet, no_vest, no_glasses, no_mask
+    selected = {str(r).strip().lower() for r in rule_ids if str(r).strip()}
+    if not selected:
+        return False, False, False, False
+    if "ppe" in selected:
+        return no_helmet, no_vest, no_glasses, no_mask
+    return (
+        bool(no_helmet and "no_helmet" in selected),
+        bool(no_vest and "no_vest" in selected),
+        bool(no_glasses and ("no_glasses" in selected or "no_gloves" in selected)),
+        bool(no_mask and "no_mask" in selected),
+    )
+
+
 def _region_for_violation_key(key, person_box):
     if key == "no_helmet":
         return _head_region_for_person(person_box)
@@ -89,7 +107,7 @@ def _is_positive_hardhat_label(label):
     label = _normalize_label(label)
     return any(token in label for token in POSITIVE_HARDHAT_KEYWORDS) and not _is_negative_ppe_label(label)
 
-def get_violation_types_for_person(person, detections, frame=None):
+def get_violation_types_for_person(person, detections, frame=None, rule_ids=None):
     """PPE violation flags for one person only (not whole frame)."""
     no_helmet = no_vest = no_glasses = no_mask = False
     runtime_notes = []
@@ -115,7 +133,7 @@ def get_violation_types_for_person(person, detections, frame=None):
                 no_helmet = True
             elif key == "no_vest" and conf >= NO_VEST_MIN_CONFIDENCE:
                 no_vest = True
-            elif key == "no_glasses" and conf >= NO_GLASSES_MIN_CONFIDENCE:
+            elif key in {"no_glasses", "no_gloves"} and conf >= NO_GLASSES_MIN_CONFIDENCE:
                 no_glasses = True
             elif key == "no_mask" and conf >= NO_MASK_MIN_CONFIDENCE:
                 no_mask = True
@@ -130,6 +148,9 @@ def get_violation_types_for_person(person, detections, frame=None):
     if has_vest:
         no_vest = False
 
+    no_helmet, no_vest, no_glasses, no_mask = filter_ppe_flags_for_rules(
+        no_helmet, no_vest, no_glasses, no_mask, rule_ids
+    )
     return no_helmet, no_vest, no_glasses, no_mask, runtime_notes
 
 def _person_has_confident_vest(person, detections):
@@ -143,8 +164,8 @@ def _person_has_confident_vest(person, detections):
             return True
     return False
 
-def person_has_ppe_violation(person, detections, frame=None):
-    nh, nv, ng, nm, _ = get_violation_types_for_person(person, detections, frame)
+def person_has_ppe_violation(person, detections, frame=None, rule_ids=None):
+    nh, nv, ng, nm, _ = get_violation_types_for_person(person, detections, frame, rule_ids=rule_ids)
     return nh or nv or ng or nm
 
 def _person_has_suspicious_hardhat(frame, person_detection, hardhat_detections):
@@ -167,7 +188,7 @@ def _person_has_suspicious_hardhat(frame, person_detection, hardhat_detections):
             suspicious_matches += 1
     return bool(matched_hardhats) and suspicious_matches == len(matched_hardhats)
 
-def get_violation_types_from_results(results, frame=None):
+def get_violation_types_from_results(results, frame=None, rule_ids=None):
     """Frame-level PPE flags: OR across all detected persons (per-person logic)."""
     detections = extract_detections(results)
     zone_persons = [
@@ -177,10 +198,12 @@ def get_violation_types_from_results(results, frame=None):
     ]
     if not zone_persons:
         return False, False, False, False, []
-    nh, nv, ng, nm, _violators, notes = get_zone_ppe_violations(zone_persons, detections, frame)
+    nh, nv, ng, nm, _violators, notes = get_zone_ppe_violations(
+        zone_persons, detections, frame, rule_ids=rule_ids
+    )
     return nh, nv, ng, nm, notes
 
-def get_zone_ppe_violations(zone_persons, detections, frame=None):
+def get_zone_ppe_violations(zone_persons, detections, frame=None, rule_ids=None):
     """
     Aggregate PPE flags across people in zone (OR per flag).
     Returns flags plus list of persons who have any PPE violation.
@@ -189,7 +212,9 @@ def get_zone_ppe_violations(zone_persons, detections, frame=None):
     all_notes = []
     violators = []
     for person in zone_persons or []:
-        nh, nv, ng, nm, notes = get_violation_types_for_person(person, detections, frame)
+        nh, nv, ng, nm, notes = get_violation_types_for_person(
+            person, detections, frame, rule_ids=rule_ids
+        )
         if nh or nv or ng or nm:
             violators.append(person)
             no_helmet = no_helmet or nh

@@ -22,6 +22,10 @@ VIOLATION_CLASS_MAP = {
         "no mask", "no_mask", "no-mask", "without mask", "missing mask",
         "mask off", "no face mask", "without face mask",
     ],
+    "no_gloves": [
+        "no gloves", "no_gloves", "without gloves", "missing gloves", "gloves off",
+        "no hand protection", "without hand protection", "missing hand protection",
+    ],
 }
 
 PERSON_CLASS_KEYWORDS = ["person", "human", "worker", "people", "man", "woman"]

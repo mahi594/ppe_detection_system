@@ -351,7 +351,7 @@
       return null;
     }
 
-    const SELECTABLE_RULES = ["ppe", "person_detected", "vehicle_detected"];
+    const SELECTABLE_RULES = ["ppe", "no_helmet", "no_vest", "no_glasses", "no_mask", "no_gloves", "person_detected", "vehicle_detected"];
 
     function normalizeCameraRules(cam) {
       const raw = cam?.zone_rules || cam?.rules;
@@ -970,7 +970,16 @@
     }
 
     const ZONE_PICKER_COLORS = ["#00d4aa", "#5b9cff", "#f59e0b", "#f472b6", "#a78bfa"];
-    const RULE_SHORT = { ppe: "PPE", person_detected: "Person", vehicle_detected: "Vehicle" };
+    const RULE_SHORT = {
+      ppe: "PPE",
+      no_helmet: "Helmet",
+      no_vest: "Vest",
+      no_glasses: "Glasses",
+      no_mask: "Mask",
+      no_gloves: "Gloves",
+      person_detected: "Person",
+      vehicle_detected: "Vehicle",
+    };
 
     function renderAreaRules(root) {
       const wrap = root?.querySelector(".zone-area-rules-checks");

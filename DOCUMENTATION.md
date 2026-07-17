@@ -12,12 +12,6 @@ This thesis presents the design, development, and evaluation of an intelligent w
 
 Screenshots and supporting images for the project can be stored in the [images_project](images_project) directory. These images may include dashboard screenshots, camera setup views, violation evidence, and workflow examples. Keeping them in a dedicated folder makes the project easier to present, review, and document.
 
-Example images already included in the repository:
-
-- [Screenshot 2026-07-14 161732.png](images_project/Screenshot%202026-07-14%20161732.png)
-- [Screenshot 2026-07-14 161800.png](images_project/Screenshot%202026-07-14%20161800.png)
-- [Screenshot 2026-07-14 162655.png](images_project/Screenshot%202026-07-14%20162655.png)
-
 ### 1.1 Background
 
 Occupational safety remains a critical concern in construction sites, manufacturing facilities, warehouses, and similar workplaces where workers are exposed to potentially hazardous conditions. The use of personal protective equipment is a fundamental control measure for preventing injuries and reducing workplace accidents. However, manual supervision of PPE compliance is often inconsistent, labour-intensive, and difficult to sustain over time.
@@ -85,6 +79,8 @@ The system also supports account creation workflows in which a newly created use
 ### 3.4 Administrative Functionality
 
 The system includes a dashboard for the system administrator to configure locations, define restricted zones, connect cameras, manage users, and assign alert recipients. This administrative layer is essential for tailoring the monitoring solution to the physical layout and operational requirements of a workplace.
+
+Changes made through the camera setup interface, including updates to violation rules and policy definitions, are propagated to the running detection process while the system is active. The updated configuration is used for subsequent frames and future detections, although previously recorded violations remain unchanged.
 
 ---
 

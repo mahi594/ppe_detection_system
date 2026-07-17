@@ -55,6 +55,15 @@ def get_polygon_for_box(box, camera_areas, frame_w, frame_h):
     return None, None
 
 
+def _rules_match_requested(rules, requested):
+    requested = {r.strip().lower() for r in requested if (r or "").strip()}
+    if not requested:
+        return True
+    if "ppe" in requested:
+        return bool(rules & {"ppe", "no_helmet", "no_vest", "no_glasses", "no_mask", "no_gloves"})
+    return bool(rules & requested)
+
+
 def box_matches_rule(box, camera_areas, frame_w, frame_h, rule_id):
     """True when box center lies in a polygon/area that enables rule_id."""
     rid = (rule_id or "").strip().lower()
@@ -64,9 +73,9 @@ def box_matches_rule(box, camera_areas, frame_w, frame_h, rule_id):
         return True
     poly, area = get_polygon_for_box(box, camera_areas, frame_w, frame_h)
     if poly is not None:
-        return rid in _polygon_rules(poly, area)
+        return _rules_match_requested(_polygon_rules(poly, area), {rid})
     if area is not None:
-        return rid in _polygon_rules(None, area)
+        return _rules_match_requested(_polygon_rules(None, area), {rid})
     return False
 
 
@@ -81,7 +90,7 @@ def get_area_names_for_box(box, areas, frame_w, frame_h, rules=None):
     for poly, area in _iter_polygons(areas):
         if poly is not None:
             poly_rules = _polygon_rules(poly, area)
-            if rules_set is not None and not (poly_rules & rules_set):
+            if rules_set is not None and not _rules_match_requested(poly_rules, rules_set):
                 continue
             if box_center_in_polygons(box, [poly], frame_w, frame_h):
                 n = (poly.get("name") or area.get("name") or "Area").strip() or "Area"
@@ -89,7 +98,7 @@ def get_area_names_for_box(box, areas, frame_w, frame_h, rules=None):
                     names.append(n)
         elif _box_in_area(box, area, frame_w, frame_h):
             area_rules = _polygon_rules(None, area)
-            if rules_set is not None and not (area_rules & rules_set):
+            if rules_set is not None and not _rules_match_requested(area_rules, rules_set):
                 continue
             n = (area.get("name") or "Area").strip() or "Area"
             if n not in names:

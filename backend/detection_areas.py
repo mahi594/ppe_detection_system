@@ -6,7 +6,7 @@ from bounds import normalize_bounds
 
 log = logging.getLogger(__name__)
 
-SELECTABLE_POLYGON_RULES = frozenset({"ppe", "person_detected", "vehicle_detected"})
+SELECTABLE_POLYGON_RULES = frozenset({"ppe", "no_helmet", "no_vest", "no_glasses", "no_mask", "no_gloves", "person_detected", "vehicle_detected"})
 
 
 def normalize_polygon_rules(rules=None, rule=None, default_rules=None):

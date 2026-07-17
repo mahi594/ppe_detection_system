@@ -112,6 +112,17 @@ from detection.clips import _write_clip_thread
 from detection.video_source import open_ip_camera, open_local_capture, frame_is_usable, warmup_capture
 
 
+PPE_RULE_IDS = frozenset({"ppe", "no_helmet", "no_vest", "no_glasses", "no_mask", "no_gloves"})
+
+
+def _selected_ppe_rules(enabled_rules):
+    if not enabled_rules:
+        return {"ppe"}
+    if "ppe" in enabled_rules:
+        return {"no_helmet", "no_vest", "no_glasses", "no_mask", "no_gloves"}
+    return {rid.strip().lower() for rid in enabled_rules if rid and str(rid).strip().lower() in PPE_RULE_IDS}
+
+
 def _persons_for_zone_check(persons, crop_meta):
     if not crop_meta:
         return list(persons or [])
@@ -620,22 +631,23 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                 else:
                     person_detected_history.append(False)
 
-                if "ppe" in enabled_rules:
+                selected_ppe_rules = _selected_ppe_rules(enabled_rules)
+                if selected_ppe_rules:
                     ppe_persons = get_persons_for_rule(
                         roi_persons, camera_areas, zone_w, zone_h, "ppe"
                     )
                     zone_persons = list(ppe_persons)
                     no_helmet, no_vest, no_glasses, no_mask, _, _ = (
-                        get_zone_ppe_violations(zone_persons, frame_detections, detect_frame)
+                        get_zone_ppe_violations(zone_persons, frame_detections, detect_frame, rule_ids=selected_ppe_rules)
                     )
-                    helmet_history.append(no_helmet)
-                    vest_history.append(no_vest)
-                    mask_history.append(no_mask)
-                    glasses_history.append(no_glasses)
-                    no_helmet = sum(1 for x in helmet_history if x) >= HELMET_CONFIRM_REQUIRED_FRAMES
-                    no_vest = sum(1 for x in vest_history if x) >= VEST_CONFIRM_REQUIRED_FRAMES
-                    no_mask = sum(1 for x in mask_history if x) >= MASK_CONFIRM_REQUIRED_FRAMES
-                    no_glasses = sum(1 for x in glasses_history if x) >= GLASSES_CONFIRM_REQUIRED_FRAMES
+                    helmet_history.append(no_helmet and ("no_helmet" in selected_ppe_rules or "ppe" in enabled_rules))
+                    vest_history.append(no_vest and ("no_vest" in selected_ppe_rules or "ppe" in enabled_rules))
+                    mask_history.append(no_mask and ("no_mask" in selected_ppe_rules or "ppe" in enabled_rules))
+                    glasses_history.append(no_glasses and ("no_glasses" in selected_ppe_rules or "no_gloves" in selected_ppe_rules or "ppe" in enabled_rules))
+                    no_helmet = sum(1 for x in helmet_history if x) >= HELMET_CONFIRM_REQUIRED_FRAMES if ("no_helmet" in selected_ppe_rules or "ppe" in enabled_rules) else False
+                    no_vest = sum(1 for x in vest_history if x) >= VEST_CONFIRM_REQUIRED_FRAMES if ("no_vest" in selected_ppe_rules or "ppe" in enabled_rules) else False
+                    no_mask = sum(1 for x in mask_history if x) >= MASK_CONFIRM_REQUIRED_FRAMES if ("no_mask" in selected_ppe_rules or "ppe" in enabled_rules) else False
+                    no_glasses = sum(1 for x in glasses_history if x) >= GLASSES_CONFIRM_REQUIRED_FRAMES if ("no_glasses" in selected_ppe_rules or "no_gloves" in selected_ppe_rules or "ppe" in enabled_rules) else False
                 else:
                     no_helmet = no_vest = no_glasses = no_mask = False
 
@@ -746,7 +758,9 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                         else:
                             unreported_violators = [
                                 p for p in unreported
-                                if person_has_ppe_violation(p, frame_detections, detect_frame)
+                                if person_has_ppe_violation(
+                                    p, frame_detections, detect_frame, rule_ids=selected_ppe_rules
+                                )
                                 and not person_matches_saved_violation(
                                     p,
                                     reported_persons,
@@ -766,7 +780,7 @@ def main(source=None, location_name=None, camera_id=None, camera_name=None, show
                                 save_nh = save_nv = save_ng = save_nm = False
                                 for p in unreported_violators:
                                     nh, nv, ng, nm, _ = get_violation_types_for_person(
-                                        p, frame_detections, detect_frame
+                                        p, frame_detections, detect_frame, rule_ids=selected_ppe_rules
                                     )
                                     save_nh = save_nh or nh
                                     save_nv = save_nv or nv

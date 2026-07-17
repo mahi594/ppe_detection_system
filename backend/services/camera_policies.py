@@ -29,14 +29,19 @@ log = logging.getLogger(__name__)
 
 # Rule types: what violation is generated when condition is met in that area that is being called in cameras.py
 RULE_TYPES = [
-    {"id": "ppe", "label": "PPE violation", "description": "No helmet, no vest, no glasses, no mask"},
+    {"id": "ppe", "label": "PPE violation", "description": "Any helmet, vest, glasses, mask, or gloves issue"},
+    {"id": "no_helmet", "label": "No helmet", "description": "Helmet missing or not detected"},
+    {"id": "no_vest", "label": "No vest", "description": "Vest missing or not detected"},
+    {"id": "no_glasses", "label": "No glasses", "description": "Eye protection missing or not detected"},
+    {"id": "no_mask", "label": "No mask", "description": "Mask missing or not detected"},
+    {"id": "no_gloves", "label": "No gloves", "description": "Gloves missing or not detected"},
     {"id": "person_detected", "label": "Person in restricted area", "description": "Any person in this area is a violation"},
     {"id": "person_out_of_lane", "label": "Person out of lane", "description": "Person outside defined walking lane"},
     {"id": "vehicle_detected", "label": "Vehicle detected", "description": "Any vehicle in this area is a violation"},
 ]
 
 # Multi-select violation types in Camera Setup (person_out_of_lane stays single-rule legacy).
-SELECTABLE_CAMERA_RULES = frozenset({"ppe", "person_detected", "vehicle_detected"})
+SELECTABLE_CAMERA_RULES = frozenset({"ppe", "no_helmet", "no_vest", "no_glasses", "no_mask", "no_gloves", "person_detected", "vehicle_detected"})
 
 
 def normalize_camera_rules(rules=None, rule=None):

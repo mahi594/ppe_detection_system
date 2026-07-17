@@ -8,12 +8,6 @@ For a deeper technical and academic document, see [DOCUMENTATION.md](DOCUMENTATI
 
 Project screenshots and visual evidence can be stored in the [images_project](images_project) folder and referenced from the documentation when needed.
 
-Example images already available in the project:
-
-- [Screenshot 2026-07-14 161732.png](images_project/Screenshot%202026-07-14%20161732.png)
-- [Screenshot 2026-07-14 161800.png](images_project/Screenshot%202026-07-14%20161800.png)
-- [Screenshot 2026-07-14 162655.png](images_project/Screenshot%202026-07-14%20162655.png)
-
 ---
 
 ## 1. What this project does
@@ -223,6 +217,12 @@ If you already have a trained model, you can place it there manually instead of 
 ### Why this is important
 
 The model is the core intelligence behind the system. Without it, the application can start the dashboard but cannot perform PPE detection effectively.
+
+### Updating violation policies during runtime
+
+If you change a violation rule or policy from the camera setup page and save it, the running detection process can pick up the updated configuration automatically. The new rule will be applied to later frames and future detections without needing a full restart of the system.
+
+Note that this applies to policy changes during live monitoring. Existing stored violations are not retroactively changed.
 
 ---
 
